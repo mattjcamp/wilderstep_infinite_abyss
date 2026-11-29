@@ -1,5 +1,4 @@
 # TODO
-- make Oracle of Good torchs be lit up
 
 # Varnfell
 
