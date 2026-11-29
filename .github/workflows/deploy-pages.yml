@@ -29,17 +29,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Upload and deploy run as separate jobs (GitHub's recommended
+  # layout). With both in one job, deploy-pages sometimes queried for
+  # the artifact before the just-uploaded "github-pages" artifact was
+  # listable, failing intermittently with "No artifacts named
+  # github-pages were found" even though the artifact existed.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: pages-redirect
+
   deploy:
+    needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: pages-redirect
-
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
