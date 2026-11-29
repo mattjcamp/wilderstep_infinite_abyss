@@ -1,7 +1,7 @@
 # TODO
+- make Oracle of Good torchs be lit up
 
 # Varnfell
-- Tighten up The Deep Ones narrative, plug the Cleric's healing ability hole
 
 # Notes
 

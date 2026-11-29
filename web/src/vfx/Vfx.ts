@@ -2766,6 +2766,189 @@ export function healingSparkles(
 }
 
 /**
+ * Liquid tint per potion icon id (items.json `icon`). Drives the flask
+ * colour and the swirl/bubbles in {@link potionDrink}. Unknown icons
+ * fall back to the plain red Healing Potion tint.
+ */
+export const POTION_TINTS: Readonly<Record<string, number>> = {
+  potion:        0xff4f6a, // Healing Potion — red
+  potion_blue:   0x5aa8ff, // Mana Potion
+  potion_teal:   0x3fe0c5, // Antidote
+  potion_orange: 0xff9a3a, // Elixir of Strength
+  potion_violet: 0xb07aff, // Elixir of Warding
+  potion_yellow: 0xffd84a,
+  potion_green:  0x7fe05a,
+  potion_olive:  0x9aa64a,
+  potion_pink:   0xff7ad0,
+  potion_murky:  0x7a6a5a,
+};
+
+/** Resolve an item icon id to its potion liquid colour. */
+export function potionTint(icon: string | null | undefined): number {
+  return (icon ? POTION_TINTS[icon] : undefined) ?? POTION_TINTS.potion;
+}
+
+/**
+ * Potion-drinking cue — fired whenever a character drinks a potion
+ * (combat "Use", or an Antidote from the Party screen). Three beats:
+ *
+ *   1. A little flask pops in above the drinker's head, tips toward
+ *      them, and drips a few drops of liquid down as it empties.
+ *   2. A soft pool of the liquid's colour blooms at the drinker's
+ *      body as the draught "lands".
+ *   3. Motes of the liquid spiral upward around the drinker while a
+ *      few bubbles rise and pop.
+ *
+ * The returned promise resolves when the flask has emptied (~480ms)
+ * so callers can chain the effect-specific cue (heal sparkles, buff
+ * aura) right after the drink; the swirl keeps playing on its own.
+ */
+export function potionDrink(
+  scene: Phaser.Scene,
+  at: Pt,
+  opts: { color?: number; depth?: number } = {},
+): Promise<void> {
+  const color = opts.color ?? POTION_TINTS.potion;
+  const depth = opts.depth ?? 58;
+  return new Promise((resolve) => {
+    // ── 1. Flask ────────────────────────────────────────────────
+    const fx = at.x + TILE * 0.35;
+    const fy = at.y - TILE * 0.85;
+    const liquid = scene.add.circle(0, 3, 5, color, 1);
+    const glass = scene.add.circle(0, 3, 6, 0xffffff, 0);
+    glass.setStrokeStyle(1.5, 0xeaf6ff, 0.95);
+    const neck = scene.add.rectangle(0, -5, 4, 6, 0xeaf6ff, 0.55);
+    const cork = scene.add.rectangle(0, -9, 5, 3, 0x9a6a3a, 1);
+    const shine = scene.add.circle(-2, 1, 1.4, 0xffffff, 0.85);
+    const flask = scene.add
+      .container(fx, fy, [liquid, glass, neck, cork, shine])
+      .setDepth(depth + 2)
+      .setScale(0);
+
+    scene.tweens.add({
+      targets: flask,
+      scale: 1.15,
+      duration: 120,
+      ease: "Back.Out",
+      onComplete: () => {
+        // Cork pops off and tumbles away.
+        scene.tweens.add({
+          targets: cork,
+          x: 6, y: -18, angle: 140, alpha: 0,
+          duration: 260, ease: "Quad.Out",
+        });
+        // Tip the flask toward the drinker's mouth.
+        scene.tweens.add({
+          targets: flask,
+          angle: -115,
+          x: at.x + TILE * 0.12,
+          y: at.y - TILE * 0.55,
+          duration: 240,
+          ease: "Sine.InOut",
+        });
+        // Liquid drains out of the glass.
+        scene.tweens.add({
+          targets: liquid,
+          scale: 0.2, alpha: 0.3,
+          duration: 300, delay: 160,
+        });
+        // A few drops fall from the lip toward the drinker.
+        for (let i = 0; i < 3; i++) {
+          const drop = scene.add
+            .circle(at.x + TILE * 0.05, at.y - TILE * 0.5, 1.8, color, 1)
+            .setDepth(depth + 1)
+            .setAlpha(0);
+          scene.tweens.add({
+            targets: drop,
+            alpha: { from: 1, to: 0 },
+            y: at.y - TILE * 0.15,
+            duration: 200,
+            delay: 200 + i * 70,
+            ease: "Quad.In",
+            onComplete: () => drop.destroy(),
+          });
+        }
+        // Flask fades out once empty.
+        scene.tweens.add({
+          targets: flask,
+          alpha: 0, scale: 0.6,
+          duration: 160, delay: 360,
+          onComplete: () => {
+            flask.destroy();
+            resolve();
+          },
+        });
+      },
+    });
+
+    // ── 2 + 3. Landing glow, spiral motes, bubbles ─────────────
+    scene.time.delayedCall(380, () => {
+      const pool = scene.add
+        .circle(at.x, at.y, TILE * 0.3, color, 0.45)
+        .setDepth(depth - 14);
+      scene.tweens.add({
+        targets: pool,
+        radius: TILE * 0.7, alpha: 0,
+        duration: 520, ease: "Quad.Out",
+        onComplete: () => pool.destroy(),
+      });
+
+      const MOTES = 10;
+      for (let i = 0; i < MOTES; i++) {
+        const mote = scene.add
+          .circle(at.x, at.y, 1.6 + Math.random(), i % 3 === 0 ? 0xffffff : color, 1)
+          .setDepth(depth);
+        const phase = (i / MOTES) * Math.PI * 2;
+        const radius = TILE * (0.38 + Math.random() * 0.12);
+        const rise = TILE * (1.0 + Math.random() * 0.3);
+        scene.tweens.addCounter({
+          from: 0, to: 1,
+          duration: 700 + Math.random() * 200,
+          delay: i * 25,
+          onUpdate: (tw) => {
+            const t = tw.getValue() ?? 0;
+            const a = phase + t * Math.PI * 2.5;
+            const r = radius * (1 - t * 0.55);
+            mote.setPosition(
+              at.x + Math.cos(a) * r,
+              at.y + TILE * 0.35 - t * rise + Math.sin(a) * r * 0.3,
+            );
+            mote.setAlpha(1 - t * t);
+          },
+          onComplete: () => mote.destroy(),
+        });
+      }
+
+      const BUBBLES = 5;
+      for (let i = 0; i < BUBBLES; i++) {
+        const bx = at.x + (Math.random() - 0.5) * TILE * 0.6;
+        const by = at.y + TILE * 0.2;
+        const bubble = scene.add.circle(bx, by, 2 + Math.random() * 1.5, color, 0.15)
+          .setDepth(depth + 1);
+        bubble.setStrokeStyle(1, 0xffffff, 0.85);
+        scene.tweens.add({
+          targets: bubble,
+          y: by - TILE * (0.7 + Math.random() * 0.4),
+          x: bx + (Math.random() - 0.5) * 6,
+          duration: 520 + Math.random() * 200,
+          delay: 80 + i * 70,
+          ease: "Sine.Out",
+          onComplete: () => {
+            // Pop: quick swell + fade.
+            scene.tweens.add({
+              targets: bubble,
+              scale: 1.8, alpha: 0,
+              duration: 90,
+              onComplete: () => bubble.destroy(),
+            });
+          },
+        });
+      }
+    });
+  });
+}
+
+/**
  * Campfire rest — fired when the party uses Camping Supplies on the
  * Party screen. Plays a stack of three cues so the rest reads as
  * something more substantial than a one-shot heal:

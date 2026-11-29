@@ -156,6 +156,17 @@
         "Destroyed families, weakened kingdoms, blight and famine all come from the echo of the god of Evil. ",
         "The throne behind this statue is in a perfect state as if the item was created yesterday, yet the remains of everything else in the area is destroyed and full of blight."
       ]
+    },
+    {
+      "id": "northpost",
+      "name": "History of North Post",
+      "tags": [
+        "History"
+      ],
+      "xp": 25,
+      "paragraphs": [
+        "North Post started as a keep in a far flung outpost of the Old Kingdom. When the king disappeared the knights who built the post left. Local traders and mercenaries eventually took over and the post grew into a town. North Post is the only habitable down in this part of the Old Kingdom and it's surrounded on all sides by creatures who raid and feed off the local population."
+      ]
     }
   ]
 }

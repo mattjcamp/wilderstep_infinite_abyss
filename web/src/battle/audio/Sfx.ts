@@ -2438,6 +2438,38 @@ function genHeal(ac: AudioContext, out: AudioNode, t0: number): void {
   }
 }
 
+/**
+ * Potion drink — cork pop, three throaty gulps, then a bubbly upward
+ * shimmer as the draught takes hold. Timed to line up with the
+ * `potionDrink` VFX (flask tips ~120ms, glow lands ~380ms).
+ */
+function genPotionDrink(ac: AudioContext, out: AudioNode, t0: number): void {
+  // Cork pop: a tiny upward chirp plus a click of noise.
+  sweep(ac, out, 600, 1400, t0, 0.04, 0.18, "sine");
+  noise(ac, out, t0, 0.025, 0.12, 0.001);
+  // Gulps: low sine "glunks" sliding downward, each a touch lower.
+  const gulps = [
+    { at: 0.14, from: 260, to: 150 },
+    { at: 0.27, from: 240, to: 135 },
+    { at: 0.40, from: 220, to: 120 },
+  ];
+  for (const g of gulps) {
+    sweep(ac, out, g.from, g.to, t0 + g.at, 0.09, 0.32, "sine");
+    tone(ac, out, g.to * 2, t0 + g.at + 0.01, 0.05, 0.05, "triangle");
+  }
+  // Bubbles: quick sine blips scattered up an arpeggio.
+  const bubbles = [520, 700, 610, 880, 760, 1040, 930, 1250];
+  for (let i = 0; i < bubbles.length; i++) {
+    const f = bubbles[i];
+    sweep(ac, out, f, f * 1.5, t0 + 0.52 + i * 0.045, 0.04, 0.10, "sine");
+  }
+  // Magical shimmer to finish.
+  const seq = ["E5", "G#5", "B5", "E6"];
+  for (let i = 0; i < seq.length; i++) {
+    tone(ac, out, noteHz(seq[i]), t0 + 0.6 + i * 0.06, 0.12, 0.08, "triangle", 0.005);
+  }
+}
+
 function genMonsterHit(ac: AudioContext, out: AudioNode, t0: number): void {
   tone(ac, out, 80, t0, 0.06, 0.35, "triangle", 0.002, 0.04);
   noise(ac, out, t0, 0.06, 0.25, 0.002, 0.04);
@@ -2705,6 +2737,7 @@ const GENERATORS: Record<string, Generator> = {
   pit_fall:           genPitFall,
   pit_land:           genPitLand,
   heal:               genHeal,
+  potion_drink:       genPotionDrink,
   shield:             genShield,
   turn_undead:        genTurnUndead,
   magic_burst:        genMagicBurst,

@@ -303,3 +303,14 @@ export function isCombatUsable(item: Item): boolean {
 export function _clearItemsCache(): void {
   _cache = null;
 }
+
+/**
+ * True when using this item means *drinking* it — a potion / elixir /
+ * antidote (potion icon) that isn't a throwable poison. Drives the
+ * shared potion-drink VFX + SFX in combat and on the Party screen.
+ */
+export function isDrinkable(item: Pick<Item, "icon" | "effect"> | null | undefined): boolean {
+  if (!item) return false;
+  if (!item.icon || !item.icon.startsWith("potion")) return false;
+  return !!item.effect && item.effect !== "combat_only" && item.effect !== "rest";
+}

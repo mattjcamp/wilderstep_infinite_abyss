@@ -2,17 +2,18 @@
 
 /**
  * Quests-specific browse view. Dispatched to from
- * /editor/[moduleId]/[modelKey] when modelKey === "quests". Same
- * shape as DungeonsBrowse — tag-tree of parents, expand-to-edit,
- * inline child management — but the children are Quest Steps with a
- * `kind` discriminator and a free-form `params` blob.
+ * /editor/[moduleId]/[modelKey] when modelKey === "quests". Laid out
+ * like the Dungeon Editor:
  *
- *   - Quests grouped by tag. Untagged quests fall into "(untagged)".
- *   - Each quest expands to edit metadata (name, description, tags)
- *     and manage its `steps[]` array.
- *   - Quest Steps are inline objects with id, name, kind, optional
- *     tags, optional description, and a JSON `params` blob (textarea
- *     today — kind-specific UIs land when the runtime is wired up).
+ *   - A picker toolbar (quests grouped by tag in the dropdown;
+ *     untagged land in "(untagged)") over the selected quest's editor.
+ *   - The editor's core is a spreadsheet-style Steps grid: one row per
+ *     `steps[]` entry, one column per step field. Cells that don't
+ *     apply to a row's `kind` show a dash. List-valued / rich cells
+ *     (encounter, positions, meet line, tags, step rewards) open an
+ *     editor under the grid.
+ *   - Quest-wide blocks (giver, rewards, start triggers, notice
+ *     boards) sit in panels below the grid.
  *
  * Same draft / publish / export flow as the rest of the editor.
  */
@@ -24,7 +25,7 @@ import {
   deleteRecordConfirmMessage,
   discardDraftConfirmMessage,
 } from "./editorShell";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   discardDraft,
   downloadJson,
@@ -314,7 +315,7 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [creating, setCreating] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [selectedId, setSelectedId] = useState<string>("");
 
   const refresh = async () => {
     try {
@@ -519,7 +520,7 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
     if (state.kind !== "ok") return;
     persist([...state.quests, rec]);
     setCreating(false);
-    setExpanded((prev) => new Set(prev).add(rec.id));
+    setSelectedId(rec.id);
   };
 
   /**
@@ -618,9 +619,16 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
     if (state.kind !== "ok") return;
     const parent = state.quests.find((q) => q.id === questId);
     if (!parent) return;
-    const newSteps = (parent.steps ?? []).map((s, i) =>
-      i === stepIdx ? { ...s, ...patch } : s,
-    );
+    const newSteps = (parent.steps ?? []).map((s, i) => {
+      if (i !== stepIdx) return s;
+      // Drop keys patched to `undefined` so clearing a cell removes
+      // the field from the JSON instead of writing `undefined`.
+      const merged = { ...s, ...patch };
+      for (const k of Object.keys(patch) as Array<keyof QuestStep>) {
+        if (patch[k] === undefined) delete (merged as Record<string, unknown>)[k];
+      }
+      return merged;
+    });
     onUpdateQuest(questId, { steps: newSteps });
   };
 
@@ -722,27 +730,22 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
     }))
     .filter((entry) => entry.records.length > 0);
 
-  const toggleExpanded = (id: string) =>
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const current =
+    state.quests.find((q) => q.id === selectedId) ?? state.quests[0] ?? null;
 
   return (
     <MapTagOrderContext.Provider value={state.mapTagOrder}>
     <div className="p-4">
       <header className="flex flex-wrap items-baseline justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl text-parchment">Quests</h1>
+          <h1 className="font-display text-3xl text-parchment">Quest Editor</h1>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-parchment/80">
             <span>
               {state.quests.length} quest
               {state.quests.length === 1 ? "" : "s"}
             </span>
             <span className="text-parchment/60">·</span>
-            <span>{FILE_NAME}</span>
+            <span className="font-mono">modules/{moduleId}/{FILE_NAME}</span>
             {state.isDraft ? (
               <span className="rounded bg-ember/30 px-2 py-0.5 text-[13px] text-parchment/90">
                 draft active
@@ -751,15 +754,6 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {!creating ? (
-            <button
-              type="button"
-              onClick={() => setCreating(true)}
-              className="rounded border border-ember/60 bg-ember/30 px-3 py-1 text-sm text-parchment hover:bg-ember/50"
-            >
-              + New Quest
-            </button>
-          ) : null}
           {state.isDraft ? (
             <button
               type="button"
@@ -791,6 +785,56 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
       </header>
       {state.isDraft ? <DraftBanner /> : null}
 
+      {/* Picker toolbar — same shape as the Dungeon Editor's. */}
+      <section className="mt-4 flex flex-wrap items-end gap-3">
+        <div className="flex flex-col gap-1">
+          <label className="text-xs uppercase tracking-wide text-parchment/65">
+            Quest
+          </label>
+          <select
+            value={current?.id ?? ""}
+            onChange={(e) => setSelectedId(e.target.value)}
+            disabled={state.quests.length === 0}
+            className="min-w-[260px] rounded border border-parchment/30 bg-ink/60 px-2 py-1 text-sm text-parchment focus:border-parchment/60 focus:outline-none"
+          >
+            {state.quests.length === 0 ? (
+              <option value="">(no quests)</option>
+            ) : (
+              [...groupedByTag.entries()].map(([tag, qs]) => (
+                <optgroup key={tag} label={tag}>
+                  {qs.map((q) => (
+                    <option key={`${tag}::${q.id}`} value={q.id}>
+                      {q.main_quest ? "★ " : ""}
+                      {q.name} — {q.steps?.length ?? 0} step
+                      {(q.steps?.length ?? 0) === 1 ? "" : "s"}
+                    </option>
+                  ))}
+                </optgroup>
+              ))
+            )}
+          </select>
+        </div>
+        {!creating ? (
+          <button
+            type="button"
+            onClick={() => setCreating(true)}
+            className="rounded border border-ember/60 bg-ember/30 px-3 py-1 text-sm text-parchment hover:bg-ember/50"
+          >
+            + New Quest
+          </button>
+        ) : null}
+        {current ? (
+          <button
+            type="button"
+            onClick={() => onDeleteQuest(current.id)}
+            className="rounded border border-parchment/20 px-3 py-1 text-sm text-parchment/80 hover:border-ember/60 hover:bg-ember/30 hover:text-parchment"
+            title="Delete this quest and all its steps."
+          >
+            Delete quest
+          </button>
+        ) : null}
+      </section>
+
       {creating ? (
         <div className="mt-4">
           <NewQuestForm
@@ -802,82 +846,27 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
         </div>
       ) : null}
 
-      <div className="mt-6 space-y-5">
-        {[...groupedByTag.entries()].map(([tag, quests]) => (
-          <section key={tag}>
-            <h2 className="mb-2 text-[13px] uppercase tracking-wide text-parchment/65">
-              {tag}
-              <span className="ml-2 text-parchment/55 normal-case tracking-normal">
-                ({quests.length})
-              </span>
-            </h2>
-            <ul className="space-y-2">
-              {quests.map((q) => (
-                <li
-                  key={`${tag}::${q.id}`}
-                  className="overflow-hidden rounded border border-parchment/10 bg-ink/20"
-                >
-                  <div className="flex items-center justify-between gap-3 px-3 py-2">
-                    <button
-                      type="button"
-                      onClick={() => toggleExpanded(q.id)}
-                      className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm text-parchment hover:text-parchment/100"
-                    >
-                      <span className="text-parchment/75">
-                        {expanded.has(q.id) ? "▾" : "▸"}
-                      </span>
-                      <span className="font-display">{q.name}</span>
-                      <span className="font-mono text-[13px] text-parchment/65">
-                        {q.id}
-                      </span>
-                      <span className="text-[13px] text-parchment/65">
-                        · {q.steps?.length ?? 0} step
-                        {(q.steps?.length ?? 0) === 1 ? "" : "s"}
-                      </span>
-                      {Array.isArray(q.tags) && q.tags.length > 1 ? (
-                        <span className="text-[13px] text-parchment/60">
-                          · also: {q.tags.filter((t) => t !== tag).join(", ")}
-                        </span>
-                      ) : null}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteQuest(q.id)}
-                      className="rounded border border-parchment/20 px-2 py-0.5 text-[13px] text-parchment/80 hover:border-ember/60 hover:bg-ember/30 hover:text-parchment"
-                      title="Delete this quest."
-                    >
-                      Delete
-                    </button>
-                  </div>
-                  {expanded.has(q.id) ? (
-                    <QuestEditor
-                      moduleId={moduleId}
-                      quest={q}
-                      items={state.items}
-                      maps={state.maps}
-                      dungeons={state.dungeons}
-                      npcs={state.npcs}
-                      encounters={state.encounters}
-                      existingTags={allTags}
-                      onUpdate={(patch) => onUpdateQuest(q.id, patch)}
-                      onAddStep={() => onAddStep(q.id)}
-                      onUpdateStep={(idx, patch) =>
-                        onUpdateStep(q.id, idx, patch)
-                      }
-                      onDeleteStep={(idx) => onDeleteStep(q.id, idx)}
-                    />
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-        {state.quests.length === 0 ? (
-          <p className="text-sm text-parchment/75">
-            No quests yet. Click <strong>+ New Quest</strong> to create one.
-          </p>
-        ) : null}
-      </div>
+      {current ? (
+        <QuestEditor
+          key={current.id}
+          moduleId={moduleId}
+          quest={current}
+          items={state.items}
+          maps={state.maps}
+          dungeons={state.dungeons}
+          npcs={state.npcs}
+          encounters={state.encounters}
+          existingTags={allTags}
+          onUpdate={(patch) => onUpdateQuest(current.id, patch)}
+          onAddStep={() => onAddStep(current.id)}
+          onUpdateStep={(idx, patch) => onUpdateStep(current.id, idx, patch)}
+          onDeleteStep={(idx) => onDeleteStep(current.id, idx)}
+        />
+      ) : (
+        <p className="mt-6 text-sm text-parchment/75">
+          No quests yet. Click <strong>+ New Quest</strong> to create one.
+        </p>
+      )}
 
       {/* Available from libraries (uses) — explicit import, not
           auto-merged. Each quest is a self-contained record (steps are
@@ -990,7 +979,7 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
   );
 }
 
-// ── Inline editor for a single quest (metadata + steps list) ────────
+// ── Editor for the selected quest: details, steps grid, quest-wide ──
 
 function QuestEditor({
   moduleId,
@@ -1020,138 +1009,743 @@ function QuestEditor({
   onDeleteStep: (idx: number) => void;
 }) {
   return (
-    <div className="border-t border-parchment/10 bg-ink/10 px-3 py-3">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block">
-          <span className="text-xs uppercase tracking-wide text-parchment/65">
-            Name
-          </span>
-          <input
-            type="text"
-            value={quest.name}
-            onChange={(e) => onUpdate({ name: e.target.value })}
-            className="mt-1 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-sm text-parchment/90"
-          />
-        </label>
-        <label className="block">
-          <span className="text-xs uppercase tracking-wide text-parchment/65">
-            Description
-          </span>
-          <input
-            type="text"
-            value={quest.description ?? ""}
-            onChange={(e) => onUpdate({ description: e.target.value })}
-            className="mt-1 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-sm text-parchment/90"
-          />
-        </label>
-      </div>
-      <label className="mt-3 flex items-start gap-2">
-        <input
-          type="checkbox"
-          checked={quest.main_quest === true}
-          onChange={(e) => onUpdate({ main_quest: e.target.checked })}
-          className="mt-0.5"
-        />
-        <span className="flex flex-col">
-          <span className="text-[13px] text-parchment/85">Main quest</span>
-          <span className="text-xs text-parchment/65">
-            Pinned to the top of the player&apos;s quest log and expanded by
-            default. Only one quest can be the main quest — checking this
-            clears it on any other.
-          </span>
-        </span>
-      </label>
-      <label className="mt-3 flex items-start gap-2">
-        <input
-          type="checkbox"
-          checked={quest.return_to_giver === true}
-          onChange={(e) => onUpdate({ return_to_giver: e.target.checked })}
-          className="mt-0.5"
-        />
-        <span className="flex flex-col">
-          <span className="text-[13px] text-parchment/85">
-            Return to quest giver
-          </span>
-          <span className="text-xs text-parchment/65">
-            When on, the party must go back to the quest giver to turn the
-            quest in and collect the rewards. Off (default): rewards are
-            granted the moment the last step completes.
-          </span>
-        </span>
-      </label>
-      <div className="mt-3">
-        <span className="text-xs uppercase tracking-wide text-parchment/65">
-          Tags
-        </span>
-        <TagsPicker
-          tags={quest.tags ?? []}
-          existing={existingTags}
-          onChange={(tags) => onUpdate({ tags })}
-        />
-      </div>
+    <div className="mt-4 space-y-4">
+      <Panel title="Details">
+        <div className="grid gap-3 lg:grid-cols-2">
+          <div className="space-y-2">
+            <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+              <label className="block">
+                <span className="text-xs uppercase tracking-wide text-parchment/65">
+                  Name
+                </span>
+                <input
+                  type="text"
+                  value={quest.name}
+                  onChange={(e) => onUpdate({ name: e.target.value })}
+                  className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-sm text-parchment/90"
+                />
+              </label>
+              <div>
+                <span className="text-xs uppercase tracking-wide text-parchment/65">
+                  ID
+                </span>
+                <div className="mt-0.5 px-1 py-1 font-mono text-[13px] text-parchment/60">
+                  {quest.id}
+                </div>
+              </div>
+            </div>
+            <label className="block">
+              <span className="text-xs uppercase tracking-wide text-parchment/65">
+                Description
+              </span>
+              <textarea
+                rows={2}
+                value={quest.description ?? ""}
+                onChange={(e) => onUpdate({ description: e.target.value })}
+                className="mt-0.5 w-full resize-y rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-sm text-parchment/90"
+              />
+            </label>
+            <div>
+              <span className="text-xs uppercase tracking-wide text-parchment/65">
+                Tags
+              </span>
+              <TagsPicker
+                tags={quest.tags ?? []}
+                existing={existingTags}
+                onChange={(tags) => onUpdate({ tags })}
+              />
+            </div>
+          </div>
+          <div className="space-y-3">
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                checked={quest.main_quest === true}
+                onChange={(e) => onUpdate({ main_quest: e.target.checked })}
+                className="mt-0.5"
+              />
+              <span className="flex flex-col">
+                <span className="text-[13px] text-parchment/85">Main quest</span>
+                <span className="text-xs text-parchment/65">
+                  Pinned to the top of the player&apos;s quest log and expanded
+                  by default. Only one quest can be the main quest — checking
+                  this clears it on any other.
+                </span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                checked={quest.return_to_giver === true}
+                onChange={(e) => onUpdate({ return_to_giver: e.target.checked })}
+                className="mt-0.5"
+              />
+              <span className="flex flex-col">
+                <span className="text-[13px] text-parchment/85">
+                  Return to quest giver
+                </span>
+                <span className="text-xs text-parchment/65">
+                  When on, the party must go back to the quest giver to turn
+                  the quest in and collect the rewards. Off (default): rewards
+                  are granted the moment the last step completes.
+                </span>
+              </span>
+            </label>
+          </div>
+        </div>
+      </Panel>
 
-      <QuestGiverEditor
-        giver={quest.quest_giver}
-        onUpdate={(giver) => onUpdate({ quest_giver: giver })}
-      />
-
-      <StartTriggersEditor
-        moduleId={moduleId}
-        triggers={quest.start_triggers ?? []}
-        maps={maps}
-        returnToGiver={quest.return_to_giver === true}
-        hasGiver={!!quest.quest_giver?.npc_name}
-        onChange={(start_triggers) => onUpdate({ start_triggers })}
-      />
-
-      <BoardsEditor
-        boards={quest.boards ?? []}
-        onChange={(boards) => onUpdate({ boards })}
-      />
-
-      <RewardsEditor
-        rewards={quest.rewards}
+      <StepsGrid
+        quest={quest}
+        existingTags={existingTags}
         items={items}
         maps={maps}
-        onUpdate={(rewards) => onUpdate({ rewards })}
+        dungeons={dungeons}
+        encounters={encounters}
+        npcs={npcs}
+        onAddStep={onAddStep}
+        onUpdateStep={onUpdateStep}
+        onDeleteStep={onDeleteStep}
       />
 
-      <h3 className="mt-4 text-[13px] uppercase tracking-wide text-parchment/75">
-        Steps ({quest.steps?.length ?? 0})
-      </h3>
-      {(quest.steps ?? []).length === 0 ? (
-        <p className="mt-1 text-[13px] text-parchment/65">
-          No steps yet. Click <strong>+ Add Step</strong> below.
-        </p>
-      ) : (
-        <ul className="mt-2 space-y-2">
-          {(quest.steps ?? []).map((s, i) => (
-            <StepRow
-              key={`${s.id}-${i}`}
-              step={s}
-              existingTags={existingTags}
-              indexLabel={i + 1}
-              maps={maps}
-              items={items}
-              dungeons={dungeons}
-              encounters={encounters}
-              npcs={npcs}
-              onUpdate={(patch) => onUpdateStep(i, patch)}
-              onDelete={() => onDeleteStep(i)}
-            />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="[&>section]:mt-0">
+          <QuestGiverEditor
+            giver={quest.quest_giver}
+            onUpdate={(giver) => onUpdate({ quest_giver: giver })}
+          />
+        </div>
+        <div className="[&>section]:mt-0">
+          <RewardsEditor
+            rewards={quest.rewards}
+            items={items}
+            maps={maps}
+            onUpdate={(rewards) => onUpdate({ rewards })}
+          />
+        </div>
+        <section className="rounded border border-parchment/10 bg-ink/30 p-2 [&>div]:mt-0">
+          <StartTriggersEditor
+            moduleId={moduleId}
+            triggers={quest.start_triggers ?? []}
+            maps={maps}
+            returnToGiver={quest.return_to_giver === true}
+            hasGiver={!!quest.quest_giver?.npc_name}
+            onChange={(start_triggers) => onUpdate({ start_triggers })}
+          />
+        </section>
+        <section className="rounded border border-parchment/10 bg-ink/30 p-2 [&>div]:mt-0">
+          <BoardsEditor
+            boards={quest.boards ?? []}
+            onChange={(boards) => onUpdate({ boards })}
+          />
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** Boxed section — same frame as the Dungeon Editor's panels. */
+function Panel({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="rounded border border-parchment/15 bg-ink/40 p-3">
+      <h2 className="text-[13px] uppercase tracking-wide text-parchment/75">
+        {title}
+      </h2>
+      {hint ? <p className="mb-2 text-xs text-parchment/60">{hint}</p> : null}
+      <div className={hint ? "" : "mt-2"}>{children}</div>
+    </section>
+  );
+}
+
+// ── Steps grid: one row per quest step ──────────────────────────────
+
+const CELL =
+  "w-full min-w-0 bg-transparent px-1.5 py-1 outline-none focus:bg-ink focus:ring-1 focus:ring-inset focus:ring-ember/70";
+const NO_SPIN =
+  "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
+const DASH = <span className="block px-1.5 py-1 text-parchment/25">—</span>;
+
+/** Which step kinds use which kind-specific columns. */
+const USES_COUNT = new Set(["kill", "clear_dungeon"]);
+const USES_CELL = new Set(["retrieve", "discover"]);
+/** Kinds where the step's Map is meaningless (leave it blank). */
+const NO_MAP = new Set(["reach", "clear_dungeon"]);
+
+/** The fields a step of this kind still needs before it can work —
+ *  surfaced in the row header so gaps are easy to spot. */
+function missingFields(step: QuestStep): string[] {
+  const out: string[] = [];
+  switch (step.kind) {
+    case "kill":
+      if (!step.encounter_id) out.push("encounter");
+      break;
+    case "retrieve":
+      if (!step.item_id) out.push("item");
+      if (!step.map_id) out.push("map");
+      break;
+    case "reach":
+      if (!step.dungeon_id) out.push("dungeon");
+      break;
+    case "discover":
+      if (!step.map_id) out.push("map");
+      break;
+    case "meet":
+      if (!step.npc_id) out.push("person");
+      break;
+  }
+  return out;
+}
+
+type StepDrawerField = "encounter" | "positions" | "meet_dialog" | "tags" | "rewards";
+const STEP_DRAWER_LABELS: Record<StepDrawerField, string> = {
+  encounter: "Encounter",
+  positions: "Encounter positions",
+  meet_dialog: "What they say when met",
+  tags: "Tags",
+  rewards: "Step rewards",
+};
+
+interface StepCol {
+  key: string;
+  group: string;
+  label: string;
+  hint: string;
+  /** Min width in px. */
+  w: number;
+  cell: (step: QuestStep, idx: number) => ReactNode;
+}
+
+function describeStepRewards(r: StepRewards | undefined): string {
+  if (!r) return "—";
+  const parts: string[] = [];
+  if (r.items?.length) parts.push(`${r.items.length} item${r.items.length === 1 ? "" : "s"}`);
+  if (r.return_items?.length) parts.push(`${r.return_items.length} reclaimed`);
+  if (r.tile_add?.length) parts.push(`${r.tile_add.length} tile${r.tile_add.length === 1 ? "" : "s"}`);
+  if (r.travel) parts.push("travel");
+  return parts.length > 0 ? parts.join(", ") : "(empty)";
+}
+
+function StepsGrid({
+  quest,
+  existingTags,
+  items,
+  maps,
+  dungeons,
+  encounters,
+  npcs,
+  onAddStep,
+  onUpdateStep,
+  onDeleteStep,
+}: {
+  quest: QuestRecord;
+  existingTags: string[];
+  items: ItemSummary[];
+  maps: MapSummary[];
+  dungeons: DungeonSummary[];
+  encounters: EncounterPickerEntry[];
+  npcs: NpcSummary[];
+  onAddStep: () => void;
+  onUpdateStep: (idx: number, patch: Partial<QuestStep>) => void;
+  onDeleteStep: (idx: number) => void;
+}) {
+  const [drawer, setDrawer] = useState<{ row: number; field: StepDrawerField } | null>(null);
+  const steps = quest.steps ?? [];
+
+  const drawerCell = (idx: number, field: StepDrawerField, text: string, set: boolean) => {
+    const active = drawer?.row === idx && drawer.field === field;
+    return (
+      <button
+        type="button"
+        onClick={() => setDrawer(active ? null : { row: idx, field })}
+        title={`${text} — click to edit`}
+        className={`flex w-full items-center gap-1 px-1.5 py-1 text-left hover:bg-parchment/5 ${active ? "bg-ember/20 ring-1 ring-inset ring-ember/70" : ""} ${set ? "text-parchment/90" : "text-parchment/45"}`}
+      >
+        <span className="min-w-0 flex-1 truncate">{text}</span>
+        <span className="text-[10px] text-parchment/40">{active ? "▴" : "▾"}</span>
+      </button>
+    );
+  };
+
+  /** Native select styled as a grid cell, with a "missing" option for
+   *  dangling ids so a broken reference is visible, not swallowed. */
+  const pickCell = (
+    value: string | undefined,
+    known: boolean,
+    onChange: (v: string | undefined) => void,
+    children: ReactNode,
+  ) => (
+    <select
+      value={value ?? ""}
+      onChange={(e) => onChange(e.target.value || undefined)}
+      className={`${CELL} cursor-pointer [&>*]:bg-ink [&>*]:text-parchment ${!value ? "text-parchment/45" : known ? "text-parchment/90" : "text-ember"}`}
+    >
+      <option value="">(pick one…)</option>
+      {value && !known ? <option value={value}>(missing) {value}</option> : null}
+      {children}
+    </select>
+  );
+
+  const intCell = (value: number | undefined, fallback: number, min: number, onChange: (v: number) => void) => (
+    <input
+      type="number"
+      min={min}
+      value={typeof value === "number" ? value : ""}
+      placeholder={String(fallback)}
+      onChange={(e) => onChange(Math.max(min, Number(e.target.value) || min))}
+      className={`${CELL} ${NO_SPIN} text-right placeholder:text-parchment/35 ${typeof value === "number" ? "text-parchment/90" : "text-parchment/45"}`}
+    />
+  );
+
+  const encounterName = (id: string) => {
+    const e = encounters.find((x) => x.id === id);
+    return e ? (e.name ?? e.id) : `(missing) ${id}`;
+  };
+
+  const cols: StepCol[] = [
+    // ── Step identity ──
+    {
+      key: "id",
+      group: "Step",
+      label: "ID",
+      hint: "Step id — referenced by saves.",
+      w: 170,
+      cell: (s, i) => (
+        <input
+          type="text"
+          value={s.id}
+          onChange={(e) => onUpdateStep(i, { id: e.target.value })}
+          className={`${CELL} font-mono text-parchment/85`}
+        />
+      ),
+    },
+    {
+      key: "name",
+      group: "Step",
+      label: "Name",
+      hint: "Step name shown in the player's quest log.",
+      w: 150,
+      cell: (s, i) => (
+        <input
+          type="text"
+          value={s.name}
+          onChange={(e) => onUpdateStep(i, { name: e.target.value })}
+          className={`${CELL} text-parchment/90`}
+        />
+      ),
+    },
+    {
+      key: "kind",
+      group: "Step",
+      label: "Kind",
+      hint: "kill · retrieve · reach (spelunking) · discover · meet · clear_dungeon",
+      w: 110,
+      cell: (s, i) => (
+        <select
+          value={s.kind}
+          onChange={(e) => onUpdateStep(i, { kind: e.target.value })}
+          className={`${CELL} cursor-pointer font-mono text-parchment/90 [&>*]:bg-ink [&>*]:text-parchment`}
+        >
+          {KNOWN_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {k}
+            </option>
           ))}
-        </ul>
-      )}
-      <div className="mt-3">
+          {/* Legacy kinds (visit / fetch / talk) show as a disabled
+              option so the author sees them but can only re-pick a
+              supported kind. */}
+          {!KNOWN_KINDS.includes(s.kind as (typeof KNOWN_KINDS)[number]) && s.kind ? (
+            <option value={s.kind} disabled>
+              {s.kind} (deprecated)
+            </option>
+          ) : null}
+        </select>
+      ),
+    },
+    {
+      key: "description",
+      group: "Step",
+      label: "Description",
+      hint: "Optional longer text for the quest log.",
+      w: 200,
+      cell: (s, i) => (
+        <input
+          type="text"
+          value={s.description ?? ""}
+          onChange={(e) => onUpdateStep(i, { description: e.target.value || undefined })}
+          className={`${CELL} text-parchment/90`}
+        />
+      ),
+    },
+    // ── Target (kind-specific) ──
+    {
+      key: "target",
+      group: "Target",
+      label: "Target",
+      hint: "kill → encounter · retrieve → item · reach → dungeon · meet → person.",
+      w: 180,
+      cell: (s, i) => {
+        switch (s.kind) {
+          case "kill":
+            return drawerCell(
+              i,
+              "encounter",
+              s.encounter_id ? encounterName(s.encounter_id) : "(pick encounter…)",
+              !!s.encounter_id,
+            );
+          case "retrieve":
+            return pickCell(
+              s.item_id,
+              items.some((it) => it.id === s.item_id),
+              (v) => onUpdateStep(i, { item_id: v }),
+              groupItemsByCategory(items).map((g) => (
+                <optgroup key={g.label} label={g.label}>
+                  {g.items.map((it) => (
+                    <option key={it.id} value={it.id}>
+                      {it.name ?? it.id}
+                    </option>
+                  ))}
+                </optgroup>
+              )),
+            );
+          case "reach":
+            return pickCell(
+              s.dungeon_id,
+              dungeons.some((d) => d.id === s.dungeon_id),
+              (v) => onUpdateStep(i, { dungeon_id: v }),
+              dungeons.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name ?? d.id}
+                  {typeof d.floors === "number"
+                    ? ` — ${d.floors} floor${d.floors === 1 ? "" : "s"}`
+                    : ""}
+                </option>
+              )),
+            );
+          case "meet":
+            return pickCell(
+              s.npc_id,
+              npcs.some((n) => n.id === s.npc_id),
+              (v) => onUpdateStep(i, { npc_id: v }),
+              npcs.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.name ?? n.id}
+                </option>
+              )),
+            );
+          case "discover":
+          case "clear_dungeon":
+            return DASH;
+          default:
+            return (
+              <span
+                className="block px-1.5 py-1 text-amber-200/85"
+                title="This kind is no longer supported — pick a supported Kind."
+              >
+                unsupported kind
+              </span>
+            );
+        }
+      },
+    },
+    {
+      key: "count",
+      group: "Target",
+      label: "Count",
+      hint: "kill → times to clear the encounter · clear_dungeon → dungeons to clear.",
+      w: 56,
+      cell: (s, i) =>
+        USES_COUNT.has(s.kind)
+          ? intCell(s.count, 1, 1, (n) => onUpdateStep(i, { count: n }))
+          : DASH,
+    },
+    // ── Where ──
+    {
+      key: "map",
+      group: "Where",
+      label: "Map",
+      hint: "Map the step takes place on. retrieve / discover need one; meet uses it only to flag entrances; reach / clear_dungeon leave it blank.",
+      w: 190,
+      cell: (s, i) =>
+        NO_MAP.has(s.kind) && !s.map_id ? (
+          DASH
+        ) : (
+          <MapPickerField
+            className="[&>button]:rounded-none [&>button]:border-0 [&>button]:bg-transparent"
+            title="Quest step map"
+            value={s.map_id ?? ""}
+            maps={maps}
+            allowNone
+            noneLabel="(no map)"
+            onChange={(id) =>
+              onUpdateStep(i, {
+                location_kind: id ? "map" : undefined,
+                map_id: id || undefined,
+              })
+            }
+          />
+        ),
+    },
+    {
+      key: "col",
+      group: "Where",
+      label: "Col",
+      hint: "Cell column on the map (retrieve: where the item appears; discover: the spot to find).",
+      w: 52,
+      cell: (s, i) =>
+        USES_CELL.has(s.kind)
+          ? intCell(s.col, 0, 0, (n) => onUpdateStep(i, { col: n }))
+          : DASH,
+    },
+    {
+      key: "row",
+      group: "Where",
+      label: "Row",
+      hint: "Cell row on the map.",
+      w: 52,
+      cell: (s, i) =>
+        USES_CELL.has(s.kind)
+          ? intCell(s.row, 0, 0, (n) => onUpdateStep(i, { row: n }))
+          : DASH,
+    },
+    {
+      key: "positions",
+      group: "Where",
+      label: "Spawn at",
+      hint: "kill → authored cells where encounter copies spawn, in order. Blank = random. Click to edit.",
+      w: 96,
+      cell: (s, i) =>
+        s.kind === "kill"
+          ? drawerCell(
+              i,
+              "positions",
+              s.positions?.length
+                ? s.positions.map((p) => `${p.col},${p.row}`).join(" · ")
+                : "random",
+              !!s.positions?.length,
+            )
+          : DASH,
+    },
+    // ── Extras ──
+    {
+      key: "meet_dialog",
+      group: "Extras",
+      label: "Meet line",
+      hint: "meet → optional line the person says when met. Click to edit.",
+      w: 130,
+      cell: (s, i) =>
+        s.kind === "meet"
+          ? drawerCell(i, "meet_dialog", s.meet_dialog || "—", !!s.meet_dialog)
+          : DASH,
+    },
+    {
+      key: "tags",
+      group: "Extras",
+      label: "Tags",
+      hint: "Tags on this step. Click to edit.",
+      w: 90,
+      cell: (s, i) =>
+        drawerCell(i, "tags", s.tags?.length ? s.tags.join(", ") : "—", !!s.tags?.length),
+    },
+    {
+      key: "rewards",
+      group: "Extras",
+      label: "Rewards",
+      hint: "Items / reclaimed items / tile changes / travel applied the moment this step completes. Click to edit.",
+      w: 130,
+      cell: (s, i) => drawerCell(i, "rewards", describeStepRewards(s.rewards), !!s.rewards),
+    },
+  ];
+
+  // Group header spans (consecutive columns sharing a group).
+  const groups: Array<{ label: string; span: number }> = [];
+  for (const c of cols) {
+    const last = groups[groups.length - 1];
+    if (last && last.label === c.group) last.span += 1;
+    else groups.push({ label: c.group, span: 1 });
+  }
+
+  const HEAD_BG = "bg-[#232339]";
+  const TH = `border-b border-r border-parchment/10 ${HEAD_BG} px-1.5 py-1 text-left font-normal`;
+  const openStep = drawer && drawer.row < steps.length ? steps[drawer.row] : null;
+  const updateOpen = (patch: Partial<QuestStep>) => {
+    if (drawer) onUpdateStep(drawer.row, patch);
+  };
+
+  return (
+    <Panel
+      title={`Steps (${steps.length})`}
+      hint={
+        <>
+          One row per step, in order. Cells that don&apos;t apply to a
+          step&apos;s kind show <span className="text-parchment/45">—</span>.
+          Cells with <span className="text-parchment/60">▾</span> open an editor
+          under the grid. Hover a column header for what it does.
+        </>
+      }
+    >
+      <div className="overflow-x-auto rounded border border-parchment/15">
+        <table className="border-separate border-spacing-0 text-[13px]">
+          <thead>
+            <tr>
+              <th
+                rowSpan={2}
+                className={`${TH} sticky left-0 z-20 min-w-[110px] align-bottom text-xs uppercase tracking-wide text-parchment/60`}
+              >
+                Step
+              </th>
+              {groups.map((g) => (
+                <th
+                  key={g.label}
+                  colSpan={g.span}
+                  className={`${TH} text-[11px] uppercase tracking-wide text-parchment/50`}
+                >
+                  {g.label}
+                </th>
+              ))}
+              <th rowSpan={2} className={`${TH} border-r-0`} />
+            </tr>
+            <tr>
+              {cols.map((c) => (
+                <th
+                  key={c.key}
+                  title={c.hint}
+                  style={{ minWidth: c.w }}
+                  className={`${TH} cursor-help whitespace-nowrap text-xs text-parchment/75`}
+                >
+                  {c.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {steps.map((s, i) => {
+              const bg = i % 2 === 0 ? "bg-[#1a1a2e]" : "bg-[#1e1e33]";
+              const border = "border-b border-b-parchment/10";
+              const missing = missingFields(s);
+              return (
+                <tr key={`${s.id}-${i}`} className={bg}>
+                  <td className={`sticky left-0 z-10 ${bg} ${border} border-r border-r-parchment/15 px-2 py-1`}>
+                    <div className="whitespace-nowrap text-parchment/90">Step {i + 1}</div>
+                    <div
+                      className={`whitespace-nowrap text-[11px] ${missing.length > 0 ? "text-amber-300/90" : "text-parchment/40"}`}
+                    >
+                      {missing.length > 0 ? `needs ${missing.join(", ")}` : "ready"}
+                    </div>
+                  </td>
+                  {cols.map((c) => (
+                    <td
+                      key={c.key}
+                      className={`${border} border-r border-r-parchment/10 p-0 align-middle`}
+                      style={{ minWidth: c.w, maxWidth: c.w * 1.6 }}
+                    >
+                      {c.cell(s, i)}
+                    </td>
+                  ))}
+                  <td className={`${border} px-1 text-center`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDrawer(null);
+                        onDeleteStep(i);
+                      }}
+                      title={`Delete step ${i + 1}`}
+                      className="rounded px-1.5 text-parchment/45 hover:bg-ember/30 hover:text-parchment"
+                    >
+                      ✕
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+            {steps.length === 0 ? (
+              <tr>
+                <td colSpan={cols.length + 2} className="px-3 py-3 text-[13px] text-parchment/60">
+                  No steps yet. Click <strong>+ Add step</strong> below.
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+
+      {drawer && openStep ? (
+        <div className="mt-2 rounded border border-ember/40 bg-ink/60 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[13px] uppercase tracking-wide text-parchment/75">
+              Step {drawer.row + 1} — {openStep.name} · {STEP_DRAWER_LABELS[drawer.field]}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setDrawer(null)}
+              className="rounded border border-parchment/20 px-2 py-0.5 text-[13px] text-parchment/75 hover:text-parchment"
+            >
+              Done
+            </button>
+          </div>
+          {drawer.field === "encounter" ? (
+            <div className="mt-2">
+              <EncounterPicker
+                value={openStep.encounter_id ?? ""}
+                encounters={encounters}
+                onChange={(id) => updateOpen({ encounter_id: id || undefined })}
+              />
+              <p className="mt-1 text-xs text-parchment/65">
+                The party clears the step by defeating this encounter the
+                number of times in the <strong>Count</strong> column.
+              </p>
+            </div>
+          ) : drawer.field === "positions" ? (
+            <PositionsList
+              positions={openStep.positions ?? []}
+              count={typeof openStep.count === "number" ? openStep.count : 1}
+              onChange={(arr) => updateOpen({ positions: arr.length === 0 ? undefined : arr })}
+            />
+          ) : drawer.field === "meet_dialog" ? (
+            <textarea
+              value={openStep.meet_dialog ?? ""}
+              onChange={(e) => updateOpen({ meet_dialog: e.target.value || undefined })}
+              rows={3}
+              className="mt-2 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
+            />
+          ) : drawer.field === "tags" ? (
+            <div className="mt-1">
+              <TagsPicker
+                tags={openStep.tags ?? []}
+                existing={existingTags}
+                onChange={(tags) => updateOpen({ tags })}
+              />
+            </div>
+          ) : (
+            <div className="mt-2 grid">
+              <StepRewardsEditor
+                rewards={openStep.rewards}
+                items={items}
+                maps={maps}
+                onUpdate={(rewards) => updateOpen({ rewards })}
+              />
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      <div className="mt-2">
         <button
           type="button"
           onClick={onAddStep}
           className="rounded border border-ember/50 bg-ember/20 px-2 py-1 text-[13px] text-parchment hover:bg-ember/40"
         >
-          + Add Step
+          + Add step
         </button>
       </div>
-    </div>
+    </Panel>
   );
 }
 
@@ -2019,516 +2613,6 @@ function TileOpsList({
         </ul>
       )}
     </div>
-  );
-}
-
-// ── Single step row ─────────────────────────────────────────────────
-
-function StepRow({
-  step,
-  existingTags,
-  indexLabel,
-  maps,
-  items,
-  dungeons,
-  encounters,
-  npcs,
-  onUpdate,
-  onDelete,
-}: {
-  step: QuestStep;
-  existingTags: string[];
-  indexLabel: number;
-  maps: MapSummary[];
-  items: ItemSummary[];
-  dungeons: DungeonSummary[];
-  encounters: EncounterPickerEntry[];
-  npcs: NpcSummary[];
-  onUpdate: (patch: Partial<QuestStep>) => void;
-  onDelete: () => void;
-}) {
-  return (
-    <li className="rounded border border-parchment/10 bg-ink/30 p-2">
-      <div className="grid gap-2 sm:grid-cols-4">
-        <label className="block">
-          <span className="text-xs uppercase tracking-wide text-parchment/65">
-            #{indexLabel} · ID
-          </span>
-          <input
-            type="text"
-            value={step.id}
-            onChange={(e) => onUpdate({ id: e.target.value })}
-            className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 font-mono text-[13px] text-parchment/90"
-          />
-        </label>
-        <label className="block sm:col-span-2">
-          <span className="text-xs uppercase tracking-wide text-parchment/65">
-            Name
-          </span>
-          <input
-            type="text"
-            value={step.name}
-            onChange={(e) => onUpdate({ name: e.target.value })}
-            className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
-          />
-        </label>
-        <label className="block">
-          <span className="text-xs uppercase tracking-wide text-parchment/65">
-            Kind
-          </span>
-          <select
-            value={step.kind}
-            onChange={(e) => onUpdate({ kind: e.target.value })}
-            className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 font-mono text-[13px] text-parchment/90"
-          >
-            {KNOWN_KINDS.map((k) => (
-              <option key={k} value={k}>
-                {k}
-              </option>
-            ))}
-            {/* Legacy data with `kind` set to a no-longer-supported
-                value (visit / fetch / talk) renders its current value
-                as a disabled option so the author SEES the deprecated
-                kind on the row, but the only re-selectable choice is
-                `kill`. Once they pick `kill` the legacy value drops
-                from the dropdown entirely. */}
-            {!KNOWN_KINDS.includes(step.kind as (typeof KNOWN_KINDS)[number]) &&
-            step.kind ? (
-              <option value={step.kind} disabled>
-                {step.kind} (deprecated)
-              </option>
-            ) : null}
-          </select>
-        </label>
-        <label className="block sm:col-span-4">
-          <span className="text-xs uppercase tracking-wide text-parchment/65">
-            Description
-          </span>
-          <input
-            type="text"
-            value={step.description ?? ""}
-            onChange={(e) => onUpdate({ description: e.target.value })}
-            className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
-          />
-        </label>
-        <div className="block sm:col-span-2">
-          <span className="text-xs uppercase tracking-wide text-parchment/65">
-            Tags
-          </span>
-          <TagsPicker
-            tags={step.tags ?? []}
-            existing={existingTags}
-            onChange={(tags) => onUpdate({ tags })}
-          />
-        </div>
-        {step.kind === "kill" ? (
-          // Kill steps: encounter picker + count input. Both write to
-          // top-level step fields (`encounter_id`, `count`) — the
-          // legacy `params: { encounter_id, count }` blob was removed
-          // in favour of first-class per-step attributes. Future step
-          // kinds will get their own dedicated fields the same way.
-          <fieldset className="sm:col-span-2 rounded border border-parchment/15 bg-ink/20 p-2">
-            <legend className="px-1 text-xs uppercase tracking-wide text-parchment/75">
-              Kill target
-            </legend>
-            <div className="grid gap-2 sm:grid-cols-[1fr_6rem]">
-              <div>
-                <span className="text-xs uppercase tracking-wide text-parchment/65">
-                  Encounter
-                </span>
-                <EncounterPicker
-                  value={step.encounter_id ?? ""}
-                  encounters={encounters}
-                  onChange={(id) =>
-                    onUpdate({ encounter_id: id || undefined })
-                  }
-                />
-              </div>
-              <label className="block">
-                <span className="text-xs uppercase tracking-wide text-parchment/65">
-                  Count
-                </span>
-                <input
-                  type="number"
-                  min={1}
-                  value={
-                    typeof step.count === "number" ? step.count : 1
-                  }
-                  onChange={(e) => {
-                    const n = Math.max(1, Number(e.target.value) || 1);
-                    onUpdate({ count: n });
-                  }}
-                  className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 font-mono text-[13px] text-parchment/90"
-                />
-              </label>
-            </div>
-            <p className="mt-1 text-xs text-parchment/65">
-              The party clears the kill step by defeating this encounter
-              the listed number of times. Pick a roster from the
-              encounter catalog — each row shows the lead monster's
-              sprite and the encounter's tier.
-            </p>
-            {/* Authored anchor cells on the step's map. The runtime
-                spawn pass consumes positions[0..count-1] in order
-                when each position is walkable; copies beyond
-                positions.length (or whose authored cell isn't
-                walkable at spawn time) fall back to random. Leave
-                empty for pure random placement (historical
-                behavior). */}
-            <PositionsList
-              positions={step.positions ?? []}
-              count={
-                typeof step.count === "number" ? step.count : 1
-              }
-              onChange={(arr) =>
-                onUpdate({ positions: arr.length === 0 ? undefined : arr })
-              }
-            />
-          </fieldset>
-        ) : step.kind === "retrieve" ? (
-          // Retrieve steps: item picker + (col, row) on the step's
-          // map. The runtime stamps `item_id` onto `grid[row][col].item`
-          // at quest-accept time so the item appears on the map with
-          // a quest glow; walking onto the cell credits the step and
-          // adds the item to the party's inventory. Use the Location
-          // block above to pick the map; this fieldset handles only
-          // the item + cell coords.
-          <fieldset className="sm:col-span-2 rounded border border-parchment/15 bg-ink/20 p-2">
-            <legend className="px-1 text-xs uppercase tracking-wide text-parchment/75">
-              Retrieve target
-            </legend>
-            <div className="grid gap-2 sm:grid-cols-[1fr_5rem_5rem]">
-              <label className="block">
-                <span className="text-xs uppercase tracking-wide text-parchment/65">
-                  Item
-                </span>
-                <select
-                  value={step.item_id ?? ""}
-                  onChange={(e) =>
-                    onUpdate({ item_id: e.target.value || undefined })
-                  }
-                  className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 font-mono text-[13px] text-parchment/90"
-                >
-                  <option value="">(pick one…)</option>
-                  {!items.some((it) => it.id === step.item_id) &&
-                  step.item_id ? (
-                    <option value={step.item_id}>
-                      (missing) {step.item_id}
-                    </option>
-                  ) : null}
-                  {groupItemsByCategory(items).map((g) => (
-                    <optgroup key={g.label} label={g.label}>
-                      {g.items.map((it) => (
-                        <option key={it.id} value={it.id}>
-                          {it.name ?? it.id} ({it.id})
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
-                <span className="text-xs uppercase tracking-wide text-parchment/65">
-                  Col
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  value={typeof step.col === "number" ? step.col : 0}
-                  onChange={(e) =>
-                    onUpdate({ col: Math.max(0, Number(e.target.value) || 0) })
-                  }
-                  className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 font-mono text-[13px] text-parchment/90"
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs uppercase tracking-wide text-parchment/65">
-                  Row
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  value={typeof step.row === "number" ? step.row : 0}
-                  onChange={(e) =>
-                    onUpdate({ row: Math.max(0, Number(e.target.value) || 0) })
-                  }
-                  className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 font-mono text-[13px] text-parchment/90"
-                />
-              </label>
-            </div>
-            <p className="mt-1 text-xs text-parchment/65">
-              When the quest is accepted, this item is placed at
-              (col, row) on the step's <strong>Map</strong> (set in
-              the Location block below) and glows with the
-              quest-relevance halo. The step credits when the party
-              walks onto the cell — the item moves to inventory and
-              the cell clears.
-            </p>
-          </fieldset>
-        ) : step.kind === "reach" ? (
-          // Reach (spelunking): pick the dungeon and leave the level
-          // implicit. At load time the runtime fans this single step
-          // out into one reach step per floor of the chosen dungeon,
-          // each credited just by arriving on that floor. No
-          // encounter, no item, no cell — the descent is the
-          // objective.
-          <fieldset className="sm:col-span-2 rounded border border-parchment/15 bg-ink/20 p-2">
-            <legend className="px-1 text-xs uppercase tracking-wide text-parchment/75">
-              Spelunking dungeon
-            </legend>
-            <label className="block">
-              <span className="text-xs uppercase tracking-wide text-parchment/65">
-                Dungeon
-              </span>
-              <select
-                value={step.dungeon_id ?? ""}
-                onChange={(e) =>
-                  onUpdate({ dungeon_id: e.target.value || undefined })
-                }
-                className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 font-mono text-[13px] text-parchment/90"
-              >
-                <option value="">(pick one…)</option>
-                {!dungeons.some((d) => d.id === step.dungeon_id) &&
-                step.dungeon_id ? (
-                  <option value={step.dungeon_id}>
-                    (missing) {step.dungeon_id}
-                  </option>
-                ) : null}
-                {dungeons.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name ?? d.id}
-                    {typeof d.floors === "number"
-                      ? ` — ${d.floors} floor${d.floors === 1 ? "" : "s"}`
-                      : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p className="mt-1 text-xs text-parchment/65">
-              This one step expands at play time into a step for each
-              floor of the chosen dungeon — the party credits each by
-              reaching it. Leave the rest of the step (and the Location
-              block) untouched; the dungeon picker is all this kind
-              needs.
-            </p>
-          </fieldset>
-        ) : step.kind === "discover" ? (
-          // Discover: the party stands on (col, row) of the step's Map.
-          // No item, no encounter; the destination itself is the
-          // objective.
-          <fieldset className="sm:col-span-2 rounded border border-parchment/15 bg-ink/20 p-2">
-            <legend className="px-1 text-xs uppercase tracking-wide text-parchment/75">
-              Discover target
-            </legend>
-            <div className="grid gap-2 sm:grid-cols-[5rem_5rem]">
-              <label className="block">
-                <span className="text-xs uppercase tracking-wide text-parchment/65">
-                  Col
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  value={typeof step.col === "number" ? step.col : 0}
-                  onChange={(e) =>
-                    onUpdate({ col: Math.max(0, Number(e.target.value) || 0) })
-                  }
-                  className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 font-mono text-[13px] text-parchment/90"
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs uppercase tracking-wide text-parchment/65">
-                  Row
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  value={typeof step.row === "number" ? step.row : 0}
-                  onChange={(e) =>
-                    onUpdate({ row: Math.max(0, Number(e.target.value) || 0) })
-                  }
-                  className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 font-mono text-[13px] text-parchment/90"
-                />
-              </label>
-            </div>
-            <p className="mt-1 text-xs text-parchment/65">
-              The step credits when the party walks onto this cell on
-              the step's <strong>Map</strong> (set in the Location block
-              below). The tile shows no marker, so the party discovers it
-              by exploring.
-            </p>
-          </fieldset>
-        ) : step.kind === "meet" ? (
-          // Meet person: credits when the party talks to (bumps) this
-          // NPC, wherever they are. The optional meet line opens that
-          // conversation, ahead of the NPC's usual dialog.
-          <fieldset className="sm:col-span-2 rounded border border-parchment/15 bg-ink/20 p-2">
-            <legend className="px-1 text-xs uppercase tracking-wide text-parchment/75">
-              Meet person
-            </legend>
-            <label className="block">
-              <span className="text-xs uppercase tracking-wide text-parchment/65">
-                Person (NPC)
-              </span>
-              <select
-                value={step.npc_id ?? ""}
-                onChange={(e) =>
-                  onUpdate({ npc_id: e.target.value || undefined })
-                }
-                className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 font-mono text-[13px] text-parchment/90"
-              >
-                <option value="">(pick one…)</option>
-                {!npcs.some((n) => n.id === step.npc_id) && step.npc_id ? (
-                  <option value={step.npc_id}>(missing) {step.npc_id}</option>
-                ) : null}
-                {npcs.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.name ? `${n.name} (${n.id})` : n.id}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="mt-2 block">
-              <span className="text-xs uppercase tracking-wide text-parchment/65">
-                What they say when met (optional)
-              </span>
-              <textarea
-                value={step.meet_dialog ?? ""}
-                onChange={(e) =>
-                  onUpdate({ meet_dialog: e.target.value || undefined })
-                }
-                rows={2}
-                className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
-              />
-            </label>
-            <p className="mt-1 text-xs text-parchment/65">
-              The step completes when the party talks to this person on
-              any map. Setting a <strong>Map</strong> in the Location
-              block below is optional — it only flags that map&apos;s
-              entrances as relevant to the quest.
-            </p>
-          </fieldset>
-        ) : step.kind === "clear_dungeon" ? (
-          <fieldset className="sm:col-span-2 rounded border border-parchment/15 bg-ink/20 p-2">
-            <legend className="px-1 text-xs uppercase tracking-wide text-parchment/75">
-              Clear dungeons
-            </legend>
-            <label className="block">
-              <span className="text-xs uppercase tracking-wide text-parchment/65">
-                How many dungeons
-              </span>
-              <input
-                type="number"
-                min={1}
-                value={typeof step.count === "number" ? step.count : 1}
-                onChange={(e) => {
-                  const n = Math.max(1, Number(e.target.value) || 1);
-                  onUpdate({ count: n });
-                }}
-                className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 font-mono text-[13px] text-parchment/90"
-              />
-            </label>
-            <p className="mt-1 text-xs text-parchment/65">
-              Each time the party <strong>clears any generated
-              dungeon</strong> (every monster on every floor) after
-              accepting the quest, it counts toward this number.
-              Hand-painted maps don&apos;t count. Leave the Location
-              block empty.
-            </p>
-          </fieldset>
-        ) : (
-          // A step whose `kind` is something other than the supported
-          // set (legacy `visit` / `fetch` / `talk` data carried over
-          // from before the cleanup). The dropdown shows the value
-          // as disabled and there's no editor surface for these — the
-          // author needs to switch the kind to a supported value to
-          // make the step actionable.
-          <p className="sm:col-span-2 rounded border border-amber-400/30 bg-amber-400/5 p-2 text-xs text-amber-200/85">
-            This step's <code>kind</code> is no longer supported by the
-            editor. Set <strong>Kind</strong> to <code>kill</code> or{" "}
-            <code>retrieve</code> (above) to author this step against
-            the current data model.
-          </p>
-        )}
-
-        {/* Location picker — kind dropdown + a map picker that renders
-            when the kind is "map". Setting kind back to "(none)"
-            clears `map_id` so the JSON doesn't carry a dead reference
-            the runtime would have to ignore. */}
-        <fieldset className="sm:col-span-4 rounded border border-parchment/15 bg-ink/20 p-2">
-          <legend className="px-1 text-xs uppercase tracking-wide text-parchment/75">
-            Location
-          </legend>
-          <div className="grid gap-2 sm:grid-cols-4">
-            <label className="block">
-              <span className="text-xs uppercase tracking-wide text-parchment/65">
-                Kind
-              </span>
-              <select
-                value={step.location_kind ?? ""}
-                onChange={(e) => {
-                  const next = e.target.value as "" | "map";
-                  if (next === "") {
-                    onUpdate({
-                      location_kind: undefined,
-                      map_id: undefined,
-                    });
-                  } else {
-                    onUpdate({ location_kind: "map" });
-                  }
-                }}
-                className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
-              >
-                <option value="">(none)</option>
-                <option value="map">Map</option>
-              </select>
-            </label>
-
-            {step.location_kind === "map" ? (
-              <label className="block sm:col-span-3">
-                <span className="text-xs uppercase tracking-wide text-parchment/65">
-                  Map
-                </span>
-                <MapPickerField
-                  className="mt-0.5"
-                  title="Quest step map"
-                  value={step.map_id ?? ""}
-                  maps={maps}
-                  placeholder="(pick one…)"
-                  onChange={(id) => onUpdate({ map_id: id || undefined })}
-                />
-                {step.map_id &&
-                !maps.some((m) => m.id === step.map_id) ? (
-                  <p className="mt-1 text-[13px] text-ember/80">
-                    Unknown map id — not present in maps.json.
-                  </p>
-                ) : null}
-              </label>
-            ) : null}
-          </div>
-        </fieldset>
-
-        {/* Per-step rewards — items granted + tile mutations applied
-            immediately on completion. Distinct from the quest-level
-            Rewards block above the steps list: those land at turn-in,
-            these land the moment THIS step completes so the next
-            step can depend on a map change or an item drop. */}
-        <StepRewardsEditor
-          rewards={step.rewards}
-          items={items}
-          maps={maps}
-          onUpdate={(rewards) => onUpdate({ rewards })}
-        />
-      </div>
-      <div className="mt-2 flex justify-end">
-        <button
-          type="button"
-          onClick={onDelete}
-          className="rounded border border-parchment/20 px-2 py-0.5 text-[13px] text-parchment/80 hover:border-ember/60 hover:bg-ember/30 hover:text-parchment"
-        >
-          Delete step
-        </button>
-      </div>
-    </li>
   );
 }
 

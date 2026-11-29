@@ -104,7 +104,7 @@ import {
   traceDirectionalPierce,
   useCombatItem,
 } from "../combat/CombatActions";
-import { isCombatUsable } from "../world/Items";
+import { isCombatUsable, isDrinkable } from "../world/Items";
 import type { Buff } from "../combat/Buffs";
 import { combatantsFromParty, syncCombatHpBack, abilityMod, refreshCombatantGear } from "../combat/CombatBridge";
 import {
@@ -119,6 +119,8 @@ import {
   spriteProjectile,
   radialBurst,
   healingSparkles,
+  potionDrink,
+  potionTint,
   glowAura,
   startHandFlame,
   screenShake,
@@ -4086,26 +4088,24 @@ export class CombatScene extends Phaser.Scene {
     this.mode = "default";
     this.clearPicker();
 
-    // VFX + HP/MP refresh so the heal sparkle lands on the caster and
-    // splash damage updates each enemy's bar.
-    if (result.effect === "heal_hp") {
+    // Drinkables (potions, elixirs, antidote) get the shared drink
+    // cue first — flask tips, gulp SFX — and the effect-specific
+    // visual (heal sparkles, buff aura) plays once the flask empties.
+    // Meters refresh immediately so the numbers never lag the log.
+    if (isDrinkable(opt.item)) {
+      Sfx.play("potion_drink");
+      this.refreshHp(me);
+      const effect = result.effect;
+      void potionDrink(this, this.bodyXY(me), { color: potionTint(opt.item.icon) })
+        .then(() => {
+          if (!this.bodies.has(me.id)) return; // scene torn down mid-drink
+          this.playUseItemEffectVfx(me, effect, potionTint(opt.item.icon));
+        });
+    } else if (result.effect === "heal_hp") {
+      // Non-drinkable heals (Healing Herb) keep the plain sparkle.
       void this.healTargetVfx(me);
       Sfx.play("heal");
       this.refreshHp(me);
-    } else if (result.effect === "heal_mp") {
-      void this.auraOn(me, VFX_COLOURS.arcane);
-      // refreshHp re-reads the live PartyMember and resizes the MP
-      // bar in tandem, so a single call covers both meters.
-      this.refreshHp(me);
-    } else if (result.effect === "buff_strength") {
-      // Crimson surge for STR — same colour family the renderer uses
-      // for damage flashes so the link to "you'll hit harder" reads.
-      void this.auraOn(me, VFX_COLOURS.fire);
-      Sfx.play("defend");
-    } else if (result.effect === "buff_ac") {
-      // Silver-tinged shield aura for AC.
-      void this.auraOn(me, VFX_COLOURS.shield);
-      Sfx.play("defend");
     } else if (result.effect === "combat_only" && result.enemyHits) {
       Sfx.play("attack");
       for (const hit of result.enemyHits) {
@@ -4119,6 +4119,9 @@ export class CombatScene extends Phaser.Scene {
         }
       }
       this.refreshLog();
+    } else {
+      this.playUseItemEffectVfx(me, result.effect, VFX_COLOURS.heal);
+      this.refreshHp(me);
     }
 
     if (this.combat.isOver) return this.endEncounter();
@@ -7458,6 +7461,33 @@ export class CombatScene extends Phaser.Scene {
       const body = this.bodies.get(this.shadowStepPulseId);
       if (body) body.setAlpha(1);
       this.shadowStepPulseId = null;
+    }
+  }
+
+  /** Effect-specific follow-up for a used item (after the potion-
+   *  drink cue, when there is one): heal sparkles for HP, an arcane
+   *  ring for MP, crimson / silver auras for the elixirs, and a
+   *  tinted sparkle for a cured poison. */
+  private playUseItemEffectVfx(c: Combatant, effect: string, tint: number): void {
+    const at = this.bodyXY(c);
+    if (effect === "heal_hp") {
+      void healingSparkles(this, at);
+      Sfx.play("heal");
+    } else if (effect === "heal_mp") {
+      void this.auraOn(c, VFX_COLOURS.arcane);
+      void healingSparkles(this, at, 8, { color: VFX_COLOURS.arcane, accent: 0xd9c2ff });
+      Sfx.play("heal");
+    } else if (effect === "buff_strength") {
+      // Crimson surge for STR — same colour family the renderer uses
+      // for damage flashes so the link to "you'll hit harder" reads.
+      void this.auraOn(c, VFX_COLOURS.fire);
+      Sfx.play("shield_up");
+    } else if (effect === "buff_ac") {
+      void this.auraOn(c, VFX_COLOURS.shield);
+      Sfx.play("shield_up");
+    } else if (effect === "cure_poison") {
+      void healingSparkles(this, at, 8, { color: tint, accent: 0xc8fff2 });
+      Sfx.play("heal");
     }
   }
 

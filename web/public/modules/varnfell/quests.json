@@ -99,6 +99,27 @@
       "boards": [
         "hollowmere_notice"
       ]
+    },
+    {
+      "id": "clear_the_halls",
+      "name": "Clear Out the Old Stone Hall",
+      "description": "Too many creatures have sough refuge in the Old Stone Hall north of North Post. We have rewards available for anyone willing to remove these creatures from the hall.",
+      "tags": [],
+      "steps": [
+        {
+          "id": "clear_the_halls_step_1",
+          "name": "Step 1 Clear out the old Stone Halls",
+          "kind": "clear_dungeon",
+          "description": "Remove all creatures from the Stone Halls or the nearby Deep Caves to claim the reward the town has put up"
+        }
+      ],
+      "boards": [
+        "northpost_notice"
+      ],
+      "rewards": {
+        "xp": 200,
+        "gold": 200
+      }
     }
   ]
 }

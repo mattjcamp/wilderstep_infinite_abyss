@@ -216,7 +216,10 @@ export function PlayPartyScreenOverlay({
    *  + SFX (e.g. camping_supplies → campfireRest + rest_complete).
    *  Items that have nothing visual to play (Torch, etc.) can just
    *  not be dispatched in the host. */
-  onItemUse?: (itemId: string, detail?: { campReport?: CampRestReport }) => void;
+  onItemUse?: (
+    itemId: string,
+    detail?: { campReport?: CampRestReport; potionIcon?: string },
+  ) => void;
   /** Use on a readable item (catalog `lore` id): the host closes this
    *  screen and opens the reading screen. The item isn't consumed. */
   onReadLore?: (loreId: string) => void;
@@ -988,6 +991,7 @@ export function PlayPartyScreenOverlay({
       let usedItemId: string | null = null;
       // Camp dialog report — set by the Camping Supplies branch.
       let campReport: CampRestReport | undefined;
+      let potionIcon: string | undefined;
 
       if (entry.item === "Torch" || entry.item === "torch") {
         // Torch burn duration. The items.json catalog DOES carry a
@@ -1056,6 +1060,8 @@ export function PlayPartyScreenOverlay({
         const who =
           state.characters.find((c) => c.id === cured.id)?.name ?? cured.id;
         setCastMessage(`${who} drinks the antidote and is cured of poison.`);
+        usedItemId = entry.item;
+        potionIcon = state.items.find((it) => it.id === entry.item)?.icon;
       } else {
         // Unknown / not-yet-wired usable (potions, herbs, …). Bail
         // without eating a charge, but tell the player instead of
@@ -1088,7 +1094,7 @@ export function PlayPartyScreenOverlay({
       // Fire the item-use VFX/SFX hook AFTER commit so the host's
       // animation always lines up with a successfully-committed
       // state (no flash of effect on a use we then rolled back).
-      if (usedItemId) onItemUse?.(usedItemId, { campReport });
+      if (usedItemId) onItemUse?.(usedItemId, { campReport, potionIcon });
     },
     [state, liveSave, commit, onItemUse, onReadLore, buildCampReport],
   );
@@ -1133,6 +1139,7 @@ export function PlayPartyScreenOverlay({
       let nextClockMinutes = cur.clockMinutes;
       let usedItemId: string | null = null;
       let campReport: CampRestReport | undefined;
+      let potionIcon: string | undefined;
 
       if (entry.item === "Torch" || entry.item === "torch") {
         torchSteps = Math.max(torchSteps, 0) + TORCH_DEFAULT_STEPS_LOCAL;
@@ -1186,6 +1193,8 @@ export function PlayPartyScreenOverlay({
         setCastMessage(
           `${state.characters.find((c) => c.id === memberId)?.name ?? memberId} drinks the antidote and is cured of poison.`,
         );
+        usedItemId = entry.item;
+        potionIcon = state.items.find((it) => it.id === entry.item)?.icon;
       } else {
         // Unknown / not-yet-wired usable. Bail without mutating —
         // don't silently eat a charge for a no-op.
@@ -1216,7 +1225,7 @@ export function PlayPartyScreenOverlay({
           members: nextMembers,
         },
       });
-      if (usedItemId) onItemUse?.(usedItemId, { campReport });
+      if (usedItemId) onItemUse?.(usedItemId, { campReport, potionIcon });
     },
     [state, liveSave, commit, onItemUse, onReadLore, buildCampReport],
   );

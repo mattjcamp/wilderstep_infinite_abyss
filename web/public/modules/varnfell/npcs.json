@@ -1339,6 +1339,22 @@
       "dialogs": [],
       "behavior": "wander",
       "exploration_xp": 0
+    },
+    {
+      "id": "mayor_aldric",
+      "name": "Mayor Aldric",
+      "sprite": "person/person_male_villager_wealthy.png",
+      "counter": null,
+      "personal_history": "Aldric is the regent of North Post. His family has been in control of the post for generations.",
+      "dialogs": [
+        {
+          "id": "dialog_1",
+          "title": "Hail Travelers",
+          "text": "Hail travelers,  you look like a hardy bunch which is a welcome sight in these parts. As you can see, our people are beset on all sides by the creatures of the wild. Please, if you will, help remove some of these dangers from our region. Check the notice board to see what are our most pressing concerns. I have ordered to provide any incentives that our poor town can part with to make this worth your while."
+        }
+      ],
+      "behavior": "still",
+      "exploration_xp": 100
     }
   ]
 }

@@ -20,6 +20,24 @@
       ],
       "custom_map": "volcano_battle",
       "darkness": false
+    },
+    {
+      "id": "ghosts",
+      "name": "Ghosts",
+      "area": "dungeon",
+      "theme": "undead",
+      "tags": [
+        "Undead"
+      ],
+      "level": 3,
+      "weight": 20,
+      "monster_party_tile": "monster/ghost.png",
+      "monsters": [
+        "ghost",
+        "ghost"
+      ],
+      "custom_map": "arena_graveyard",
+      "darkness": true
     }
   ]
 }

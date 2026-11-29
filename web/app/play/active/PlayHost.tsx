@@ -176,6 +176,8 @@ import {
   glowAura,
   healingSparkles,
   itemPickup,
+  potionDrink,
+  potionTint,
   radialBurst,
   screenShake,
   VFX_COLOURS,
@@ -8713,9 +8715,9 @@ export function PlayHost() {
             }
             // Mirror of onSpellCast for usable items. Same party-cell
             // pixel math, same try/catch so a disposed scene or
-            // unready audio context can't bubble up. Today only
-            // camping_supplies dispatches here; other items (Torch
-            // etc.) succeed without a VFX/SFX cue.
+            // unready audio context can't bubble up. Camping
+            // supplies and drinkable potions dispatch here; other
+            // items (Torch etc.) succeed without a VFX/SFX cue.
             const r = rendererRef.current;
             const sim = simRef.current;
             if (!r || !sim) return;
@@ -8726,6 +8728,16 @@ export function PlayHost() {
               if (itemId === "camping_supplies") {
                 void campfireRest(r.scene, { x: px, y: py });
                 Sfx.play("rest_complete");
+              } else if (detail?.potionIcon) {
+                // Drinking a potion (Antidote today) — flask + gulp
+                // cue on the party tile, lifted above the party
+                // sprite's depth band like itemPickup.
+                Sfx.play("potion_drink");
+                void potionDrink(
+                  r.scene,
+                  { x: px, y: py },
+                  { color: potionTint(detail.potionIcon), depth: 320 },
+                );
               }
             } catch {
               /* scene disposed / audio not ready — skip */

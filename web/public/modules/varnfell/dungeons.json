@@ -228,7 +228,7 @@
     {
       "id": "deep_one_shrine",
       "name": "Deep Ones Shrine",
-      "description": "A forbidding building decorated with the artifacts of The Deep Ones. This is the only place in Varnfell to get powerful healing, but it comes at a great cost and requires even ordinary people to descend to the buried grottos where The Deep Ones magic is powerful.",
+      "description": "A forbidding building decorated with the artifacts of The Deep Ones. This is the only place in Varnfell to get powerful healing, but it comes at a great cost and requires even ordinary people to descend to the buried depths where The Deep Ones magic still works.",
       "tags": [
         "Shrine"
       ],
@@ -258,7 +258,7 @@
           "id": "deep_one_shrine_l1",
           "name": "Level 1",
           "depth": 1,
-          "style": "manor",
+          "style": "cavern",
           "size": {
             "width": 16,
             "height": 20
@@ -282,7 +282,7 @@
               "weight": 1
             }
           ],
-          "style": "cavern"
+          "style": "deep_ones_hall"
         },
         {
           "id": "deep_one_shrine_l3",
@@ -302,7 +302,7 @@
             "width": 16,
             "height": 64
           },
-          "style": "cavern"
+          "style": "deep_ones_hall"
         },
         {
           "id": "deep_one_shrine_l4",
