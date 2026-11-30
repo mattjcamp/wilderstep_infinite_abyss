@@ -155,12 +155,25 @@ import type { Combatant, AttackResult } from "../types";
 import type { PartyMember } from "../world/Party";
 import { consumeOneFromStackAt } from "../world/Party";
 import { spriteUrl } from "@/data_model/spriteUrl";
+import { EnemyIntelTracker, describeAc, mergeIntel, blankIntel } from "../combat/enemyIntel";
+import type { BattleBestiaryReport } from "@/play/bestiary";
 
 /** Outcome the React-mounted host receives when the combat scene
  *  resolves. The v1 scene-switching path mutates `gameState.partyData`
  *  in place during the fight; the host can read post-fight HP/MP from
  *  there before unmounting. This payload focuses on the parts the
  *  host can't easily infer otherwise. */
+/** A party member's sheet to show over the battle (see
+ *  CombatSceneData.onCharacterSheet). `member` is a snapshot of the
+ *  live mid-fight member; prev / next page through the combatants
+ *  (enemies come back to the scene's own sheet), close closes. */
+export interface CombatSheetRequest {
+  member: PartyMember;
+  prev: () => void;
+  next: () => void;
+  close: () => void;
+}
+
 export interface CombatResolved {
   /** Who lived through the encounter. `enemies` means a party wipe —
    *  the host routes to the end screen. `party` means the host marks
@@ -172,6 +185,9 @@ export interface CombatResolved {
   /** Gold added to the party. Same caveat — mutated in place; this
    *  is the delta for surfacing in a "you found X gold" toast. */
   gold: number;
+  /** What this battle revealed about each kind of enemy in it — the
+   *  host folds it into the save's bestiary (journal "Enemies" lore). */
+  bestiary?: BattleBestiaryReport[];
 }
 
 interface CombatSceneData {
@@ -241,6 +257,11 @@ interface CombatSceneData {
    * the host can run its own transition.
    */
   onResolved?: (result: CombatResolved) => void;
+  /** Optional: the host draws party members' character sheets (the
+   *  play page shows the Party screen's sheet). Called with a request
+   *  when a party member's sheet opens and with null when it closes.
+   *  Absent (editor battle sim) → the scene draws its own sheet. */
+  onCharacterSheet?: (request: CombatSheetRequest | null) => void;
   /**
    * Per-cell arena data when launched against a custom arena map.
    *
@@ -728,6 +749,10 @@ export class CombatScene extends Phaser.Scene {
   private silent = false;
   /** Optional v2 host callback — see CombatSceneData.onResolved. */
   private onResolved: ((result: CombatResolved) => void) | null = null;
+  /** Host-drawn party sheets — see CombatSceneData.onCharacterSheet. */
+  private onCharacterSheet: ((request: CombatSheetRequest | null) => void) | null = null;
+  /** True while the host is showing a party member's sheet. */
+  private hostSheetOpen = false;
   /** Optional per-cell arena data — sprite + walkable + obstructs.
    *  See `arenaCells` on CombatSceneData for the contract. */
   private arenaCells: ReadonlyArray<ReadonlyArray<ArenaCellInfo | null>> | null = null;
@@ -1061,6 +1086,12 @@ export class CombatScene extends Phaser.Scene {
    *  Input handlers consult this so arrows scroll the list and other
    *  keys are inert until it's dismissed. */
   private inspectorOpen = false;
+  /** When set, the inspector shows one combatant's full character
+   *  sheet (this id) instead of the everyone-at-a-glance list. */
+  private inspectorSheetId: string | null = null;
+  /** What the party has learned about each enemy this battle — feeds
+   *  the enemy character sheets. Reset per combat in init(). */
+  private intel = new EnemyIntelTracker();
   /** Touch: big Cancel button shown in the Actions panel while aiming
    *  (target / tile / direction pickers), in place of the action icons
    *  — those can't be used mid-aim anyway. Synced in update(). */
@@ -1107,6 +1138,8 @@ export class CombatScene extends Phaser.Scene {
     this.fromWorld = !!data?.fromWorld;
     this.silent = !!data?.silent;
     this.onResolved = data?.onResolved ?? null;
+    this.onCharacterSheet = data?.onCharacterSheet ?? null;
+    this.hostSheetOpen = false;
     this.arenaCells = data?.arenaCells ?? null;
     this.darkness = !!data?.darkness;
     this.daylightActive = false;
@@ -1127,6 +1160,8 @@ export class CombatScene extends Phaser.Scene {
     // Inspector overlay is scene-local; a fresh boot starts with it
     // closed (Phaser destroys the prior scene's GameObjects for us).
     this.inspectorOpen = false;
+    this.inspectorSheetId = null;
+    this.intel = new EnemyIntelTracker();
     this.inspectorObjs = [];
     this.inspectorContainer = null;
     this.inspectorMaskG = null;
@@ -2722,12 +2757,15 @@ export class CombatScene extends Phaser.Scene {
     const active = this.combat.current?.id === c.id;
     // Card frame — the acting combatant's card is outlined in the
     // cursor colour; enemies get a dark-red tint.
-    this.rosterTrack(
+    // Clicking / tapping a card opens that combatant's character sheet.
+    const frame = this.rosterTrack(
       this.add
         .rectangle(x, y, w, h, enemy ? 0x2a1a1f : 0x1c1c2a, 1)
         .setOrigin(0)
         .setStrokeStyle(active ? 2 : 1, active ? C.cursor : C.panelEdge),
     );
+    frame.setInteractive({ useHandCursor: true });
+    frame.on("pointerdown", () => this.openSheet(c.id));
     // Avatar
     const avatar = 44;
     if (c.sprite && this.textures.exists(c.sprite)) {
@@ -3092,6 +3130,17 @@ export class CombatScene extends Phaser.Scene {
     // HP/MP, equipped gear, and active effects. Only opens on the
     // player's turn; while open it captures arrows for scrolling.
     k.on("keydown-P", () => this.toggleInspector());
+    // [C] — the acting character's full sheet (stats, gear, inventory,
+    // spells); ◀ ▶ then pages through everyone, enemies included
+    // (showing what the party has learned about them). C again closes.
+    k.on("keydown-C", (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (this.inspectorOpen) {
+        this.closeInspector();
+        return;
+      }
+      this.openSheet(this.combat.current.id);
+    });
     // Debug cheat: Shift+K instantly defeats every alive enemy and
     // routes through the standard victory path (so quest credit,
     // dungeon-monster cleanup, XP/loot drops all run normally). Hidden
@@ -3212,6 +3261,8 @@ export class CombatScene extends Phaser.Scene {
     if (this.inspectorOpen) {
       if (key === "UP" || key === "W") this.scrollInspector(-1);
       else if (key === "DOWN" || key === "S") this.scrollInspector(1);
+      else if (this.inspectorSheetId && (key === "LEFT" || key === "A")) this.cycleSheet(-1);
+      else if (this.inspectorSheetId && (key === "RIGHT" || key === "D")) this.cycleSheet(1);
       return;
     }
     if (!this.canTakePlayerInput()) return;
@@ -6911,7 +6962,9 @@ export class CombatScene extends Phaser.Scene {
     // runConsumedAutoTurn's return) pass the events in directly;
     // everyone else pops the queue accumulated since the last flash.
     const list = events ?? this.combat.popConsumeEvents();
+    const findCombatant = (id: string) => this.combat.combatants.find((x) => x.id === id);
     for (const ev of list) {
+      this.intel.recordEvent(ev, findCombatant);
       const target = this.combat.byId(ev.targetId);
       const body = this.bodies.get(target.id);
       const ring = this.selRings.get(target.id);
@@ -7031,6 +7084,7 @@ export class CombatScene extends Phaser.Scene {
           const spellDef =
             caster.monsterSpells?.[intent.spellIndex] ?? null;
           const result = this.combat.castMonsterSpell(intent.spellIndex, intent.targetId);
+          this.intel.recordSpell(caster, spellDef?.name ?? result.spellName);
           this.combat.movePoints = 0;
           const target = this.combat.byId(result.targetId);
           // Far-away victim: the camera follows the spell there and
@@ -7577,6 +7631,11 @@ export class CombatScene extends Phaser.Scene {
     const sfx = (name: string) => {
       if (!opts.silent) Sfx.play(name);
     };
+    this.intel.recordAttack(
+      this.combat.combatants.find((x) => x.id === result.attackerId),
+      target,
+      result,
+    );
     return new Promise((resolve) => {
       const body = this.bodies.get(target.id);
       if (!body) return resolve();
@@ -8788,6 +8847,29 @@ export class CombatScene extends Phaser.Scene {
     }
   }
 
+  /** Per monster type: what this battle taught about it (every
+   *  individual's intel merged), how many fought and fell. */
+  private bestiaryReport(): BattleBestiaryReport[] {
+    const byType = new Map<string, BattleBestiaryReport>();
+    for (const c of this.combat.combatants) {
+      if (c.side !== "enemies" || !c.monsterId) continue;
+      const r = byType.get(c.monsterId) ?? {
+        monsterId: c.monsterId,
+        name: c.name,
+        kind: c.undead ? "Undead" : c.humanoid ? "Humanoid" : "Monster",
+        sprite: c.sprite || undefined,
+        fought: 0,
+        slain: 0,
+        intel: blankIntel(),
+      };
+      r.fought++;
+      if (c.hp <= 0) r.slain++;
+      r.intel = mergeIntel(r.intel, this.intel.get(c.id));
+      byType.set(c.monsterId, r);
+    }
+    return [...byType.values()];
+  }
+
   private scheduleExit(delayMs: number): void {
     this.time.delayedCall(delayMs, () => {
       // v2 host path — when `onResolved` was supplied, the React side
@@ -8802,7 +8884,7 @@ export class CombatScene extends Phaser.Scene {
         );
         const xp = enemies.reduce((s, m) => s + (m.xpReward ?? 0), 0);
         const gold = enemies.reduce((s, m) => s + (m.goldReward ?? 0), 0);
-        this.onResolved({ winner, xp, gold });
+        this.onResolved({ winner, xp, gold, bestiary: this.bestiaryReport() });
         return;
       }
       this.cameras.main.fadeOut(220, 0, 0, 0);
@@ -9136,7 +9218,33 @@ export class CombatScene extends Phaser.Scene {
     // Only on the player's turn, at the action menu (not mid-animation
     // or inside a picker sub-mode).
     if (!this.canTakePlayerInput() || this.mode !== "default") return;
+    this.inspectorSheetId = null;
     this.openInspector();
+  }
+
+  /** Open one combatant's character sheet (roster card click, C key).
+   *  Same gate as the inspector: the player's turn, at the action menu. */
+  private openSheet(id: string): void {
+    if (!this.inspectorOpen && (!this.canTakePlayerInput() || this.mode !== "default")) return;
+    this.showSheet(id);
+  }
+
+  /** (Re)draw the overlay as `id`'s sheet — no turn gate, so paging
+   *  and list → sheet clicks work while it's open. */
+  private showSheet(id: string): void {
+    if (this.inspectorOpen) this.closeInspector();
+    this.inspectorSheetId = id;
+    this.openInspector();
+  }
+
+  /** Page the open sheet to the previous / next combatant in roster
+   *  order (party first, then enemies), wrapping. */
+  private cycleSheet(dir: number): void {
+    const list = this.rosterOrder();
+    if (list.length === 0 || !this.inspectorSheetId) return;
+    const idx = list.findIndex((c) => c.id === this.inspectorSheetId);
+    const next = list[(Math.max(0, idx) + dir + list.length) % list.length];
+    this.showSheet(next.id);
   }
 
   /** Format one buff/debuff for the inspector's "Effects:" line, e.g.
@@ -9172,6 +9280,182 @@ export class CombatScene extends Phaser.Scene {
       .filter(Boolean)
       .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
       .join(" ");
+  }
+
+  /** One combatant's active effects as short labels. Monster passives
+   *  are only included when `withPassives` (the at-a-glance inspector);
+   *  enemy sheets show them only once seen (see enemyIntel). */
+  private effectLabels(c: Combatant, withPassives: boolean): string[] {
+    const parts: string[] = [];
+    for (const b of statusBadgesFor(c)) {
+      if (b.key.startsWith("stat_modifier:") || b.key === "turned") continue;
+      parts.push(describeStatus(b));
+    }
+    for (const b of this.combat.buffsFor(c.id)) parts.push(this.formatBuff(b));
+    if (c.turnedTurns && c.turnedTurns > 0) parts.push(`Turned (${c.turnedTurns}t)`);
+    if (isConsumed(c)) parts.push("Swallowed");
+    if (withPassives && c.passives) for (const p of c.passives) parts.push(this.titleizeToken(p.type));
+    return parts;
+  }
+
+  /** "1d8+2" from a damage roll. */
+  private diceLabel(d: { dice: number; sides: number; bonus: number }): string {
+    const b = d.bonus > 0 ? `+${d.bonus}` : d.bonus < 0 ? `${d.bonus}` : "";
+    return `${d.dice}d${d.sides}${b}`;
+  }
+
+  /** Display line for an inventory entry: name, stack size, wear. */
+  private inventoryLabel(e: { item: string; charges?: number; durability?: number }): string {
+    const it = this.items.get(e.item);
+    let label = it?.name ?? e.item;
+    if (e.charges !== undefined && (it?.stackable || e.charges > 1)) label += ` ×${e.charges}`;
+    else if (e.charges !== undefined) label += ` (${e.charges} charge${e.charges === 1 ? "" : "s"})`;
+    if (it?.durability) label += ` (durability ${e.durability ?? it.durability}/${it.durability})`;
+    return label;
+  }
+
+  /**
+   * The full character sheet for one combatant, as sections of lines.
+   * Party members: vitals, attributes, attack, gear, effects, spells,
+   * abilities, their inventory and the party stash. Summons: their
+   * combat numbers. Enemies: only what this battle has revealed.
+   */
+  private sheetFor(c: Combatant): { header: string[]; sections: Array<{ title: string; lines: string[] }> } {
+    const dead = c.hp <= 0;
+    const sections: Array<{ title: string; lines: string[] }> = [];
+    const mod = (n: number | undefined) => {
+      const m = Math.floor(((n ?? 10) - 10) / 2);
+      return m >= 0 ? `+${m}` : `${m}`;
+    };
+    const moves = c.baseMoveRange + (c.extraMoveRange ?? 0);
+
+    if (c.side !== "enemies") {
+      const member = this.memberByCombatantId(c.id);
+      const meta = [
+        c.charClass ?? (member ? member.class : "Summoned ally"),
+        c.race ? this.titleizeToken(c.race) : null,
+        c.level ? `Level ${c.level}` : null,
+      ].filter(Boolean).join(" · ");
+      const mp = member && member.max_mp > 0 ? `    MP ${member.mp}/${member.max_mp}` : "";
+      const header = [
+        `${c.name}${dead ? "  (down)" : ""}`,
+        meta,
+        `HP ${Math.max(0, c.hp)}/${c.maxHp}${mp}    AC ${c.ac}    Moves ${moves}`,
+      ];
+      if (member) {
+        sections.push({
+          title: "ATTRIBUTES",
+          lines: [
+            [
+              `STR ${member.strength} (${mod(member.strength)})`,
+              `DEX ${member.dexterity} (${mod(member.dexterity)})`,
+              `CON ${member.constitution} (${mod(member.constitution)})`,
+              `INT ${member.intelligence} (${mod(member.intelligence)})`,
+              `WIS ${member.wisdom} (${mod(member.wisdom)})`,
+            ].join("    "),
+            `Experience ${member.exp}`,
+          ],
+        });
+      }
+      const extra = [
+        c.weaponDamageType && c.weaponDamageType !== "physical" ? c.weaponDamageType : null,
+        c.weaponBonusDamage ? `+${c.weaponBonusDamage} bonus` : null,
+      ].filter(Boolean).join(", ");
+      sections.push({
+        title: "COMBAT",
+        lines: [
+          `Attack +${c.attackBonus}    Damage ${this.diceLabel(c.damage)}${extra ? ` (${extra})` : ""}`,
+        ],
+      });
+      if (member) {
+        const slot = (id: string | null, wear: number | null | undefined, none: string) => {
+          if (!id) return none;
+          const it = this.items.get(id);
+          const max = it?.durability;
+          return `${it?.name ?? id}${max ? ` (durability ${wear ?? max}/${max})` : ""}`;
+        };
+        sections.push({
+          title: "EQUIPPED",
+          lines: [
+            `Hands: ${slot(member.equipped.hands, member.equipped_durability?.hands, "Unarmed")}`,
+            `Body: ${slot(member.equipped.body, member.equipped_durability?.body, "None")}`,
+          ],
+        });
+      }
+      const fx = this.effectLabels(c, true);
+      sections.push({ title: "EFFECTS", lines: [fx.length ? fx.join(", ") : "None"] });
+      if (member) {
+        const tpl = this.classTemplates.get(member.class.toLowerCase()) ?? null;
+        const spells = this.spells.filter(
+          (sp) =>
+            member.max_mp > 0 &&
+            spellIsCombatCastable(sp, tpl) &&
+            member.level >= minLevelFor(sp, member.class),
+        );
+        if (spells.length > 0) {
+          sections.push({
+            title: "SPELLS",
+            lines: spells.map(
+              (sp) => `• ${sp.name} — ${sp.mp_cost} MP${member.mp < sp.mp_cost ? "  (not enough MP)" : ""}`,
+            ),
+          });
+        }
+        const race = this.raceCatalog.get(member.race.toLowerCase()) ?? null;
+        const abilities = combatAbilitiesForMember(member, tpl, race, this.abilities);
+        if (abilities.length > 0) {
+          sections.push({ title: "ABILITIES", lines: abilities.map((a) => `• ${a.name}`) });
+        }
+        const inv = member.inventory ?? [];
+        sections.push({
+          title: `INVENTORY (${inv.length})`,
+          lines: inv.length ? inv.map((e) => `• ${this.inventoryLabel(e)}`) : ["Carrying nothing"],
+        });
+        const party = gameState.partyData;
+        if (party) {
+          const stash = party.inventory ?? [];
+          sections.push({
+            title: `PARTY STASH (${stash.length})    Gold ${party.gold}`,
+            lines: stash.length ? stash.map((e) => `• ${this.inventoryLabel(e)}`) : ["Empty"],
+          });
+        }
+      }
+      return { header, sections };
+    }
+
+    // ── An enemy: only what the fight has shown ──
+    const i = this.intel.get(c.id);
+    const kind = c.undead ? "Undead" : c.humanoid ? "Humanoid" : "Monster";
+    const pct = c.maxHp > 0 ? c.hp / c.maxHp : 0;
+    const condition = dead
+      ? "Defeated"
+      : pct >= 1 ? "Unhurt" : pct > 0.66 ? "Lightly wounded" : pct > 0.33 ? "Wounded" : "Badly wounded";
+    const header = [
+      `${c.name}`,
+      `${kind} · Enemy`,
+      `HP ${Math.max(0, c.hp)}/${c.maxHp}    ${condition}`,
+    ];
+    const learned: string[] = [];
+    learned.push(`Armor: ${describeAc(i) ?? "unknown — attack it to find out"}`);
+    if (i.attacks > 0) {
+      const dmg =
+        i.minDamage === null ? "" : i.minDamage === i.maxDamage ? ` · ${i.minDamage} damage` : ` · ${i.minDamage}–${i.maxDamage} damage`;
+      const types = i.damageTypes.length ? ` · ${i.damageTypes.join(", ")}` : "";
+      learned.push(`Its attacks: landed ${i.attackHits} of ${i.attacks}${dmg}${types}`);
+    } else {
+      learned.push("Its attacks: not seen yet");
+    }
+    const spells = Object.entries(i.spells).map(([n, k]) => (k > 1 ? `${n} ×${k}` : n));
+    learned.push(`Spells & specials: ${spells.length ? spells.join(", ") : "none seen"}`);
+    learned.push(`Traits: ${i.traits.length ? i.traits.join(", ") : "none seen"}`);
+    learned.push(
+      i.hitsTaken > 0
+        ? `Your party has hit it ${i.hitsTaken} time${i.hitsTaken === 1 ? "" : "s"} for ${i.damageTaken} damage`
+        : "Your party hasn't landed a hit yet",
+    );
+    sections.push({ title: "WHAT YOU'VE LEARNED THIS BATTLE", lines: learned });
+    const fx = this.effectLabels(c, false);
+    sections.push({ title: "EFFECTS ON IT", lines: [fx.length ? fx.join(", ") : "None"] });
+    return { header, sections };
   }
 
   /** The 2–4 text lines describing one combatant in the inspector. */
@@ -9233,18 +9517,7 @@ export class CombatScene extends Phaser.Scene {
 
     // Effects: active buffs/debuffs, plus the turned / swallowed states
     // and always-on monster passives.
-    const parts: string[] = [];
-    for (const b of statusBadgesFor(c)) {
-      // Buffs keep their compact inspector format; turned is below.
-      if (b.key.startsWith("stat_modifier:") || b.key === "turned") continue;
-      parts.push(describeStatus(b));
-    }
-    for (const b of this.combat.buffsFor(c.id)) {
-      parts.push(this.formatBuff(b));
-    }
-    if (c.turnedTurns && c.turnedTurns > 0) parts.push(`Turned (${c.turnedTurns}t)`);
-    if (isConsumed(c)) parts.push("Swallowed");
-    if (c.passives) for (const p of c.passives) parts.push(this.titleizeToken(p.type));
+    const parts = this.effectLabels(c, true);
     out.push({
       text: `    Effects: ${parts.length ? parts.join(", ") : "none"}`,
       size: 13,
@@ -9300,6 +9573,25 @@ export class CombatScene extends Phaser.Scene {
       });
     }
 
+    // A party member's sheet goes to the host when it draws them (the
+    // Party screen's own sheet); the scene keeps only the dim + input
+    // block, so Esc / C close and A / D page as usual.
+    const hostMember =
+      this.onCharacterSheet && this.inspectorSheetId
+        ? this.memberByCombatantId(this.inspectorSheetId)
+        : null;
+    if (hostMember && this.onCharacterSheet) {
+      this.inspectorObjs = objs;
+      this.hostSheetOpen = true;
+      this.onCharacterSheet({
+        member: JSON.parse(JSON.stringify(hostMember)) as PartyMember,
+        prev: () => this.cycleSheet(-1),
+        next: () => this.cycleSheet(1),
+        close: () => this.closeInspector(),
+      });
+      return;
+    }
+
     const PX = ARENA_X + 10;
     const PY = ARENA_Y + 10;
     const PW = VIEW_W - 20;
@@ -9316,7 +9608,7 @@ export class CombatScene extends Phaser.Scene {
     const PAD = 12;
     objs.push(
       this.add
-        .text(PX + PW / 2, PY + 8, "PARTY  &  MONSTERS", {
+        .text(PX + PW / 2, PY + 8, this.inspectorSheetId ? "CHARACTER SHEET" : "PARTY  &  MONSTERS", {
           fontFamily: "Georgia, serif",
           fontSize: "18px",
           color: "#ffd470",
@@ -9334,16 +9626,17 @@ export class CombatScene extends Phaser.Scene {
 
     const container = this.add.container(vx, vy).setDepth(201);
     let cy = 0;
-    const stamp = (text: string, size: number, color: string): void => {
+    const stamp = (text: string, size: number, color: string, x = 0): Phaser.GameObjects.Text => {
       const t = this.add
-        .text(0, cy, text, {
+        .text(x, cy, text, {
           fontFamily: "Georgia, serif",
           fontSize: `${size}px`,
           color,
-          wordWrap: { width: vw - 6 },
+          wordWrap: { width: vw - 6 - x },
         })
         .setOrigin(0, 0);
       container.add(t);
+      return t;
     };
     const section = (label: string): void => {
       stamp(label, 13, "#ffd470");
@@ -9355,22 +9648,61 @@ export class CombatScene extends Phaser.Scene {
     const aliveOf = (list: Combatant[]): number =>
       list.filter((c) => c.hp > 0).length;
 
-    section(`PARTY  (${aliveOf(party)}/${party.length} standing)`);
-    for (const c of party) {
-      for (const l of this.inspectorLinesFor(c)) {
-        stamp(l.text, l.size, l.color);
-        cy += l.gap;
+    const sheetOf = this.inspectorSheetId
+      ? this.combat.combatants.find((c) => c.id === this.inspectorSheetId) ?? null
+      : null;
+    if (sheetOf) {
+      // One combatant's sheet: portrait beside the header, then sections.
+      const enemy = sheetOf.side === "enemies";
+      const PORTRAIT = 64;
+      if (sheetOf.sprite && this.textures.exists(sheetOf.sprite)) {
+        const img = this.add.image(0, 0, sheetOf.sprite).setOrigin(0);
+        img.setDisplaySize(PORTRAIT, PORTRAIT);
+        container.add(img);
+      } else {
+        container.add(
+          this.add
+            .rectangle(0, 0, PORTRAIT, PORTRAIT, Phaser.Display.Color.GetColor(...sheetOf.color))
+            .setOrigin(0),
+        );
       }
-      cy += 6;
-    }
-    cy += 8;
-    section(`MONSTERS  (${aliveOf(enemies)}/${enemies.length} standing)`);
-    for (const c of enemies) {
-      for (const l of this.inspectorLinesFor(c)) {
-        stamp(l.text, l.size, l.color);
-        cy += l.gap;
+      const sheet = this.sheetFor(sheetOf);
+      const dead = sheetOf.hp <= 0;
+      const hx = PORTRAIT + 14;
+      sheet.header.forEach((line, k) => {
+        const color = k === 0
+          ? dead ? "#7a6f5a" : enemy ? "#ff9b8a" : "#9be39b"
+          : k === 1 ? "#bdb38a" : "#dcd2a8";
+        stamp(line, k === 0 ? 18 : 14, color, hx);
+        cy += k === 0 ? 24 : 20;
+      });
+      cy = Math.max(cy, PORTRAIT) + 12;
+      for (const sec of sheet.sections) {
+        section(sec.title);
+        for (const line of sec.lines) {
+          const t = stamp(line, 14, "#dcd2a8", 8);
+          cy += Math.max(19, t.height + 3);
+        }
+        cy += 10;
       }
-      cy += 6;
+    } else {
+      // Everyone at a glance; a name opens that combatant's sheet.
+      const listOne = (c: Combatant): void => {
+        this.inspectorLinesFor(c).forEach((l, k) => {
+          const t = stamp(l.text, l.size, l.color);
+          if (k === 0) {
+            t.setInteractive({ useHandCursor: true });
+            t.on("pointerdown", () => this.showSheet(c.id));
+          }
+          cy += l.gap;
+        });
+        cy += 6;
+      };
+      section(`PARTY  (${aliveOf(party)}/${party.length} standing)`);
+      for (const c of party) listOne(c);
+      cy += 8;
+      section(`MONSTERS  (${aliveOf(enemies)}/${enemies.length} standing)`);
+      for (const c of enemies) listOne(c);
     }
     const contentH = cy;
 
@@ -9387,9 +9719,17 @@ export class CombatScene extends Phaser.Scene {
     this.inspectorMaxScroll = Math.max(0, contentH - vh);
 
     const more = this.inspectorMaxScroll > 0 ? "↑/↓ or scroll · " : "";
+    const touch = isTouchUiActive();
+    const footer = sheetOf
+      ? touch
+        ? `[ ◀ ▶ other combatants · ${this.inspectorMaxScroll > 0 ? "drag to scroll · " : ""}✕ to close ]`
+        : `[ ◀ ▶ other combatants · ${more}C / Esc to close ]`
+      : touch
+        ? "[ tap a name for their sheet · tap outside to close ]"
+        : `[ click a name for their sheet · ${more}P / Esc to close ]`;
     objs.push(
       this.add
-        .text(PX + PW / 2, PY + PH - 18, `[ ${more}P / Esc to close ]`, {
+        .text(PX + PW / 2, PY + PH - 18, footer, {
           fontFamily: "monospace",
           fontSize: "11px",
           color: "#bdb38a",
@@ -9397,6 +9737,27 @@ export class CombatScene extends Phaser.Scene {
         .setOrigin(0.5, 0)
         .setDepth(202),
     );
+
+    // Sheet navigation: ◀ ▶ page through the roster, ✕ closes (the
+    // only way to close on touch, where tapping the dim area also
+    // would, but a sheet is easy to tap into by accident).
+    if (sheetOf) {
+      const btn = (x: number, label: string, onTap: () => void) => {
+        const t = this.add
+          .text(x, PY + 6, label, { fontFamily: "monospace", fontSize: "20px", color: "#ffd470" })
+          .setOrigin(0.5, 0)
+          .setDepth(203)
+          .setInteractive({ useHandCursor: true });
+        t.on("pointerdown", (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
+          ev?.stopPropagation?.();
+          onTap();
+        });
+        objs.push(t);
+      };
+      btn(PX + 24, "◀", () => this.cycleSheet(-1));
+      btn(PX + 56, "▶", () => this.cycleSheet(1));
+      btn(PX + PW - 22, "✕", () => this.closeInspector());
+    }
 
     // Mouse-wheel scrolling.
     const wheel = (
@@ -9428,6 +9789,11 @@ export class CombatScene extends Phaser.Scene {
   private closeInspector(): void {
     if (!this.inspectorOpen) return;
     this.inspectorOpen = false;
+    this.inspectorSheetId = null;
+    if (this.hostSheetOpen) {
+      this.hostSheetOpen = false;
+      this.onCharacterSheet?.(null);
+    }
     if (this.inspectorWheelHandler) {
       this.input.off("wheel", this.inspectorWheelHandler);
       this.inspectorWheelHandler = null;

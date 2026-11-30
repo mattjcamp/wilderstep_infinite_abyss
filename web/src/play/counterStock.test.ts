@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   computeSellPrice,
   counterStockKey,
+  dungeonRunPrefix,
+  isDungeonStockKey,
   getCounterStock,
   setCounterStock,
 } from "./counterStock";
@@ -209,5 +211,32 @@ describe("counterStock — computeSellPrice", () => {
 
   it("handles undefined item ref gracefully", () => {
     expect(computeSellPrice(undefined, { durability: 5 })).toBe(0);
+  });
+});
+
+describe("counterStock — dungeon runs", () => {
+  it("gives the same NPC its own stock in each dungeon run", () => {
+    const runA = dungeonRunPrefix("deep_one_shrine@hallowmere:4,9", 111);
+    const runB = dungeonRunPrefix("deep_one_shrine@hallowmere:4,9", 222);
+    const other = dungeonRunPrefix("dwarven_halls@varnfell:20,3", 111);
+    const key = (loc: string) => counterStockKey({ counterId: "healing", npcId: "cybil", location: `${loc}:1` });
+    expect(new Set([key(runA), key(runB), key(other)]).size).toBe(3);
+    // Same run, same floor → same stock.
+    expect(key(runA)).toBe(key(runA));
+    // Outside a dungeon the NPC keeps one shop wherever they stand.
+    expect(counterStockKey({ counterId: "healing", npcId: "cybil", location: "map:hallowmere" })).toBe(
+      "npc:cybil:healing",
+    );
+  });
+
+  it("recognises every run's stock for one placement", () => {
+    const k = counterStockKey({
+      counterId: "general",
+      npcId: "olga",
+      location: `${dungeonRunPrefix("crypt@map1:2,2", 5)}:1`,
+    });
+    expect(isDungeonStockKey(k, "crypt@map1:2,2")).toBe(true);
+    expect(isDungeonStockKey(k, "crypt@map1:2,3")).toBe(false);
+    expect(isDungeonStockKey("npc:olga:general", "crypt@map1:2,2")).toBe(false);
   });
 });

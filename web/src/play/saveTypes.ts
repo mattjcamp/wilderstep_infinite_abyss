@@ -189,6 +189,12 @@ export interface SavedPartyState {
    *  journal and the one-time "first read" XP (see `play/lore.ts`).
    *  Absent → nothing read yet. */
   readLore?: ReadonlyArray<string>;
+  /** What the party has learned about each kind of enemy (keyed by
+   *  monster id), built up over the battles it has won — shown in the
+   *  journal as "Enemies" lore (see `play/bestiary.ts`). Their journal
+   *  ids (`enemy:<id>`) also sit in `readLore`, for ordering. Absent →
+   *  none met yet. */
+  bestiary?: import("./bestiary").Bestiary;
   /** Generated-dungeon instance ids (dungeonInstanceKey) the party has
    *  fully cleared and been rewarded for — so each dungeon pays its
    *  clear bonus once. Absent on older saves → none. */

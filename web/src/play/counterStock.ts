@@ -24,6 +24,21 @@
  * Pure functions — the overlay handles React state + save commits.
  */
 
+/** Location prefix for everything inside one generated-dungeon RUN:
+ *  the placement (instance id) plus that run's seed. A fresh run — a
+ *  different dungeon, another entrance, or the same entrance after the
+ *  dungeon was reclaimed (new seed) — gets new keys, so its traders and
+ *  shops open fully stocked; within a run, stock persists. */
+export function dungeonRunPrefix(instanceId: string, seed: number): string {
+  return `dungeon:${instanceId}#${seed}`;
+}
+
+/** True for a stock key belonging to any run of this dungeon placement
+ *  (used to drop old runs' stock when the dungeon is reclaimed). */
+export function isDungeonStockKey(key: string, instanceId: string): boolean {
+  return key.startsWith(`dungeon:${instanceId}#`);
+}
+
 /**
  * Build the persistent stock key for ONE physical counter.
  *
@@ -48,7 +63,9 @@
  */
 export function counterStockKey(args: {
   counterId: string;
-  /** NPC id when the shop is reached through an NPC's dialog. */
+  /** NPC id when the shop is reached through an NPC's dialog. Pair
+   *  with a dungeon `location` (see dungeonRunPrefix) for an NPC inside
+   *  a generated dungeon, so each run's vendor has its own stock. */
   npcId?: string;
   /** Location prefix for tile-planted shops, e.g. `"map:overworld"`
    *  or `"dungeon:crypt:2"`. Pair with `pos`. */
@@ -57,6 +74,9 @@ export function counterStockKey(args: {
   pos?: { col: number; row: number };
 }): string {
   const { counterId, npcId, location, pos } = args;
+  // An NPC vendor inside a generated dungeon (a trader, a sanctuary
+  // keeper) belongs to that run: same NPC, fresh stock in every run.
+  if (npcId && location?.startsWith("dungeon:")) return `${location}:npc:${npcId}:${counterId}`;
   if (npcId) return `npc:${npcId}:${counterId}`;
   if (location && pos) {
     return `${location}@${pos.col},${pos.row}:${counterId}`;

@@ -80,4 +80,17 @@ describe("stamp + reclaim", () => {
     expect(s.party.clearedDungeonsAt).toEqual({ [other]: 2 });
     expect(Object.keys(s.dungeons)).toEqual([other]);
   });
+
+  it("drops the reclaimed run's shop stock, keeping everyone else's", () => {
+    const base = save({}, { [id]: { seed: 1 } });
+    const counters = {
+      [`dungeon:${id}#1:1:npc:olga:general`]: [],
+      [`dungeon:${other}#2:0@3,4:general`]: [{ item: "torch" }],
+      "npc:olga:general": [{ item: "rope" }],
+    };
+    const s = reclaimDungeon({ ...base, counters } as typeof base, id);
+    expect(Object.keys(s.counters ?? {}).sort()).toEqual(
+      [`dungeon:${other}#2:0@3,4:general`, "npc:olga:general"].sort(),
+    );
+  });
 });

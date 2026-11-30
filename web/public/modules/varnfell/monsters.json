@@ -1,0 +1,54 @@
+{
+  "monsters": [
+    {
+      "id": "vampire",
+      "name": "Vampire",
+      "description": "When a person becomes corrupted by the evil elder god they attract a particular kind of undead spirit called a vampire. When someone is not careful, these vampires can bite you and ultimately turn them into one of their own. Be careful not to get to close.",
+      "sprite": "monster/vampire.png",
+      "theme": "undead",
+      "difficulty": "deadly",
+      "tags": [
+        "Undead"
+      ],
+      "hp": 65,
+      "ac": 16,
+      "attack_bonus": 6,
+      "damage_dice": 1,
+      "damage_sides": 8,
+      "damage_bonus": 4,
+      "move_range": 6,
+      "post_attack_move": 0,
+      "battle_scale": 1,
+      "xp_reward": 600,
+      "gold_min": 50,
+      "gold_max": 200,
+      "strength": 18,
+      "dexterity": 18,
+      "constitution": 18,
+      "intelligence": 17,
+      "wisdom": 15,
+      "undead": true,
+      "humanoid": true,
+      "turn_resistance": 4,
+      "passives": [
+        {
+          "effect_id": "regen",
+          "amount": 4
+        }
+      ],
+      "on_hit_effects": [
+        {
+          "effect_id": "drain",
+          "chance": 40,
+          "amount": 6
+        }
+      ],
+      "abilities": [
+        {
+          "ability_id": "hypnotic_gaze",
+          "cast_chance": 30
+        }
+      ]
+    }
+  ]
+}

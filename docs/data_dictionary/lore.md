@@ -36,6 +36,18 @@ Lists every lore record the party has read, newest first, with:
 
 Lore that is later removed from the module simply drops out of the journal.
 
+## Enemy entries (bestiary)
+
+The journal also holds generated entries about the enemies the party has beaten — nothing to author. After each battle the party **wins**, what the fight revealed about each kind of monster in it is added to the save's `party.bestiary` (keyed by monster id) and builds up across fights:
+
+- how many battles it appeared in, how many the party faced and slew,
+- its armour, narrowed from the party's hits and misses (e.g. "AC 12–15"),
+- its attacks: how often they landed and for how much (and any special damage type),
+- spells and special attacks it used, and traits that showed themselves (regeneration, fire resistance, poison immunity, life drain, swallowing whole, undead),
+- how much damage the party has dealt it.
+
+Each kind of enemy is one entry, id `enemy:<monster_id>`, tagged **Enemies** and the **enemy's name**, shown with its sprite. When the monster has a `description` (monsters.json), the entry opens with it (blank lines split it into paragraphs), ahead of what the party has learned. The first time one is recorded the log says "New journal entry: … (Enemies)" and it joins the journal like newly read lore (its id goes into `party.readLore` for ordering). No XP — the fight already paid. Code: `web/src/play/bestiary.ts`.
+
 ## Cross-references to other models
 
 - Referenced *by* map cells: `cell.lore` → Lore `id` ([Map](map.md), [Map Tile](map_tile.md)).

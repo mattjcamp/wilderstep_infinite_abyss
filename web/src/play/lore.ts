@@ -30,6 +30,9 @@ export interface LoreRecord {
   xp: number;
   /** The text, one entry per paragraph. */
   paragraphs: string[];
+  /** Picture shown with the entry (URL) — set on the generated enemy
+   *  entries (see `play/bestiary.ts`); authored lore has none. */
+  sprite?: string;
 }
 
 function cleanXp(v: unknown): number {

@@ -21,6 +21,7 @@
 
 import { MINUTES_PER_DAY } from "@/battle/world/GameTime";
 import type { WorldSave } from "./saveTypes";
+import { isDungeonStockKey } from "./counterStock";
 
 /** The map's respawn delay in whole days, or undefined when off. */
 export function respawnDays(raw: unknown): number | undefined {
@@ -85,9 +86,18 @@ export function reclaimDungeon(save: WorldSave, instanceId: string): WorldSave {
   delete dungeons[instanceId];
   const at = { ...(save.party.clearedDungeonsAt ?? {}) };
   delete at[instanceId];
+  // The old run's shops (traders, sanctuary keepers, tile counters)
+  // go with it — the new run restocks, and the save doesn't keep
+  // dead stock around.
+  const counters = save.counters
+    ? Object.fromEntries(
+        Object.entries(save.counters).filter(([k]) => !isDungeonStockKey(k, instanceId)),
+      )
+    : save.counters;
   return {
     ...save,
     dungeons,
+    ...(counters ? { counters } : {}),
     party: {
       ...save.party,
       clearedDungeons: (save.party.clearedDungeons ?? []).filter((id) => id !== instanceId),

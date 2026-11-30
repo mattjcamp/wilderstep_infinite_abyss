@@ -16,6 +16,10 @@ export interface DamageRoll {
 export interface Combatant {
   /** Stable id for matching across UI and engine state. */
   id: string;
+  /** Catalog id (monsters.json) for monster combatants — several
+   *  goblins share it while their `id`s differ. Absent for the party,
+   *  summons and legacy fixtures. Keys the bestiary (enemy journal). */
+  monsterId?: string;
   name: string;
   side: Side;
   maxHp: number;

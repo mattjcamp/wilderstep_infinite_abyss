@@ -516,6 +516,7 @@ export function makeMonsterByName(id: string, idSuffix = ""): Combatant {
       : 0;
   return {
     id: `${spec.id}${idSuffix}`,
+    monsterId: spec.id,
     name: spec.name,
     side: "enemies",
     maxHp: spec.hp,

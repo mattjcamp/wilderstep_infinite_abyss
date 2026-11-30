@@ -19,8 +19,9 @@
  * and tears down cleanly on unmount.
  */
 
-import { useEffect, useRef } from "react";
-import type { CombatResolved } from "@/battle/scenes/CombatScene";
+import { useEffect, useRef, useState } from "react";
+import type { CombatResolved, CombatSheetRequest } from "@/battle/scenes/CombatScene";
+import { PlayCombatSheetOverlay, useCombatSheetCatalogs } from "./PlayCombatSheetOverlay";
 import type { ArenaCellInfo } from "@/battle/world/Maps";
 import { seedBattleCaches } from "@/play/seedBattleCaches";
 import type { WorldSave } from "@/play/saveTypes";
@@ -81,6 +82,11 @@ export function PlayCombatHost({
   useEffect(() => {
     resolvedRef.current = onResolved;
   }, [onResolved]);
+
+  // A party member's character sheet, requested by the scene (roster
+  // card / C key) — the Party screen's sheet, drawn over the battle.
+  const [sheet, setSheet] = useState<CombatSheetRequest | null>(null);
+  const sheetCatalogs = useCombatSheetCatalogs(moduleId, save);
 
   // Lock the document's scroll while combat is mounted. The earlier
   // approach — a window-level `keydown` listener that called
@@ -197,6 +203,11 @@ export function PlayCombatHost({
                 onResolved: (result: CombatResolved) => {
                   resolvedRef.current(result);
                 },
+                // Party members' sheets are the Party screen's own
+                // (PlayCombatSheetOverlay); enemies stay in the scene.
+                onCharacterSheet: (req: CombatSheetRequest | null) => {
+                  if (!cancelled) setSheet(req);
+                },
               },
             );
           },
@@ -224,9 +235,12 @@ export function PlayCombatHost({
     // Scale.FIT mode letterboxes the 960×720 battle scene inside
     // whichever pixel size the cell ends up at, so the wrapper
     // itself can be aspect-agnostic.
-    <div
-      ref={containerRef}
-      className="absolute inset-0 overflow-hidden"
-    />
+    <>
+      <div
+        ref={containerRef}
+        className="absolute inset-0 overflow-hidden"
+      />
+      {sheet ? <PlayCombatSheetOverlay request={sheet} catalogs={sheetCatalogs} /> : null}
+    </>
   );
 }

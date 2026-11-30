@@ -232,7 +232,12 @@ export function CharacterSheetSim({
   onUnequipSlot,
   onUseAbility,
   abilityCooldowns,
+  readOnly = false,
 }: {
+  /** Look-only sheet (the combat character sheet): no Cast / Use
+   *  buttons and Enter triggers nothing. Item buttons already hide
+   *  when their handlers are omitted. */
+  readOnly?: boolean;
   character: PartyCharacterRef;
   classes: ReadonlyArray<PartyClassRef>;
   races: ReadonlyArray<PartyRaceRef>;
@@ -566,6 +571,8 @@ export function CharacterSheetSim({
     itemById,
     equipSlotFor,
   });
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
   useEffect(() => {
     triggerDataRef.current = {
       character,
@@ -608,7 +615,7 @@ export function CharacterSheetSim({
       if (result.state !== cur) {
         setNavState(result.state);
       }
-      if (result.action.kind === "trigger") {
+      if (result.action.kind === "trigger" && !readOnlyRef.current) {
         const h = handlersRef.current;
         const d = triggerDataRef.current;
         const zone = result.action.zone;
@@ -971,7 +978,7 @@ export function CharacterSheetSim({
                     .state,
                 )
               }
-              onUse={(a) => {
+              onUse={readOnly ? undefined : (a) => {
                 // Real handler wins when the host provides one (live
                 // play overlay); editor preview falls through to the
                 // local "preview only" flash. The host decides whether
@@ -994,7 +1001,7 @@ export function CharacterSheetSim({
                     .state,
                 )
               }
-              onUse={(a) => {
+              onUse={readOnly ? undefined : (a) => {
                 if (onUseAbility) onUseAbility(character.id, a);
                 else setLastAction(`Used ${a.name ?? a.id} — preview only.`);
               }}
@@ -1044,7 +1051,7 @@ export function CharacterSheetSim({
                     ).state,
                   )
                 }
-                onCast={() => {
+                onCast={readOnly ? undefined : () => {
                   // Fire the host-side handler first — if a real
                   // handler is wired (PlayPartyScreenOverlay) it
                   // mutates the save, opens a target picker, etc.
@@ -1225,7 +1232,8 @@ function AbilitySection({
   title: string;
   rows: ReadonlyArray<PartyAbilityRef>;
   emptyHint: string;
-  onUse: (a: PartyAbilityRef) => void;
+  /** Omitted on a read-only sheet: party-usable rows show no button. */
+  onUse?: (a: PartyAbilityRef) => void;
   /** Optional cooldown labels keyed by ability id — when an entry
    *  exists the button is rendered disabled with the label so the
    *  player sees the gate without clicking. */
@@ -1283,7 +1291,7 @@ function AbilitySection({
                     <SpriteIcon icon={a.icon} category="abilities" />
                     <span>{a.name ?? a.id}</span>
                   </span>
-                  {usable ? (
+                  {usable && !onUse ? null : usable ? (
                     cooldownLabel ? (
                       // On cooldown — keep the button shape so the
                       // layout doesn't shift, but disable the click
@@ -1301,7 +1309,7 @@ function AbilitySection({
                     ) : (
                       <button
                         type="button"
-                        onClick={() => onUse(a)}
+                        onClick={() => onUse?.(a)}
                         className="rounded border border-ember/60 bg-ember/30 px-2 py-0.5 text-xs text-parchment hover:bg-ember/50"
                       >
                         Use
@@ -1383,7 +1391,8 @@ function SpellRow({
   onFocus,
 }: {
   spell: PartySpellRef;
-  onCast: () => void;
+  /** Omitted on a read-only sheet: no Cast button. */
+  onCast?: () => void;
   /** True iff the keyboard cursor is on this row. Drives an ember
    *  ring on the row so the player can see what Enter would Cast. */
   focused?: boolean;
@@ -1416,7 +1425,7 @@ function SpellRow({
           </span>
           </span>
         </span>
-        {usable ? (
+        {usable && !onCast ? null : usable ? (
           <button
             type="button"
             onClick={onCast}

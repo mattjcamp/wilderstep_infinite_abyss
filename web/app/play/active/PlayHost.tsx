@@ -72,6 +72,8 @@ import {
   normalizeLore,
   type LoreRecord,
 } from "@/play/lore";
+import { bestiaryLoreRecords, recordBattle } from "@/play/bestiary";
+import { spriteUrl as resolveSpriteUrl } from "@/data_model/spriteUrl";
 import { PlayExplorationPanel } from "./PlayExplorationPanel";
 import {
   ensureMoonTextures,
@@ -615,7 +617,7 @@ import {
   removeItemsFromSavedParty,
   removeItemsFromLiveParty,
 } from "@/play/returnQuestItems";
-import { counterStockKey } from "@/play/counterStock";
+import { counterStockKey, dungeonRunPrefix } from "@/play/counterStock";
 import { applyCombatResultToSave } from "@/play/syncFromBattle";
 import { gameState } from "@/battle/state";
 import {
@@ -1634,7 +1636,9 @@ export function PlayHost() {
    *  current at the moment a shop opens. */
   const activeLocationPrefix = useCallback((): string => {
     const d = dungeonStateRef.current;
-    if (d) return `dungeon:${d.dungeonId}:${d.floorIdx}`;
+    // Keyed to this dungeon RUN (placement + seed), so another dungeon,
+    // another entrance or a reclaimed rerun has its own fresh shops.
+    if (d) return `${dungeonRunPrefix(d.instanceId, d.seed)}:${d.floorIdx}`;
     const mapId = saveRef.current?.party.currentMapId ?? "map";
     return `map:${mapId}`;
   }, []);
@@ -7713,6 +7717,25 @@ export function PlayHost() {
       // step counter lands in the same write.
       if (saveRef.current) {
         saveRef.current = applyCombatResultToSave(saveRef.current);
+        // What the fight taught about each kind of enemy → the
+        // bestiary, shown in the journal as "Enemies" lore.
+        if (result.bestiary && result.bestiary.length > 0) {
+          const rec = recordBattle(
+            saveRef.current.party.bestiary,
+            saveRef.current.party.readLore,
+            result.bestiary,
+          );
+          saveRef.current = {
+            ...saveRef.current,
+            party: { ...saveRef.current.party, bestiary: rec.bestiary, readLore: rec.readLore },
+          };
+          if (rec.newNames.length > 0) {
+            setLogMessages((prev) => {
+              const next = [...prev, `New journal entry: ${rec.newNames.join(", ")} (Enemies).`];
+              return next.length > MAX_LOG ? next.slice(next.length - MAX_LOG) : next;
+            });
+          }
+        }
         // Read combat + catalog off refs rather than the closure-
         // captured state. onCombatResolved is memoized with a
         // narrow dep list, so its closure may have been built
@@ -8907,7 +8930,23 @@ export function PlayHost() {
       {journalOpen ? (
         <PlayJournalOverlay
           entries={journalEntries(
-            state.catalog?.lore ?? [],
+            [
+              ...(state.catalog?.lore ?? []),
+              // What the party has learned about each enemy, as lore
+              // tagged "Enemies" + the enemy's name, with its sprite.
+              ...bestiaryLoreRecords(
+                (saveRef.current ?? state.save)?.party.bestiary,
+                (id) => {
+                  const m = state.catalog?.monsters.find((x) => x.id === id);
+                  return m
+                    ? {
+                        sprite: m.sprite ? resolveSpriteUrl(m.sprite) : undefined,
+                        description: m.description,
+                      }
+                    : undefined;
+                },
+              ),
+            ],
             (saveRef.current ?? state.save)?.party.readLore,
           )}
           onClose={() => setJournalOpen(false)}
@@ -8998,8 +9037,15 @@ export function PlayHost() {
               // Key the shop to this NPC vendor — stable as they
               // wander, and distinct from any tile-planted counter
               // that happens to share the same catalog id.
+              // Inside a generated dungeon the vendor (a trader, a
+              // sanctuary keeper) belongs to this run — fresh stock
+              // in every new dungeon.
               setCounterStockKeyVal(
-                counterStockKey({ counterId, npcId: npc.id }),
+                counterStockKey({
+                  counterId,
+                  npcId: npc.id,
+                  location: dungeonStateRef.current ? activeLocationPrefix() : undefined,
+                }),
               );
               setNpcDialogId(null);
               setCounterShopId(counterId);

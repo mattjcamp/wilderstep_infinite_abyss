@@ -539381,19 +539381,20 @@
           },
           {
             "boat": false,
-            "id": "shop_floor_dirt",
-            "name": "Shop Floor, Packed Dirt",
-            "walkable": true,
+            "id": "object_brazier",
+            "name": "Brazier",
+            "walkable": false,
             "obstructs": false,
             "locked": false,
-            "light_source": false,
-            "light_range": 0,
-            "animation": "none",
+            "light_source": true,
+            "light_range": 5,
+            "animation": "torch",
             "counter": null,
             "encounter": null,
             "spawn": null,
-            "sprite": "dungeons/shop/floors/floor_dirt.png",
-            "tag": "Dungeons:shop:floors"
+            "sprite": "objects/brazier.png",
+            "tag": "objects",
+            "background_sprite": "dungeons/shop/floors/floor_dirt.png"
           },
           {
             "boat": false,
@@ -544969,7 +544970,8 @@
             "background_sprite": "dungeons/manor/floors/floor_planks.png"
           }
         ]
-      ]
+      ],
+      "lighting": "day"
     }
   ],
   "tag_order": [

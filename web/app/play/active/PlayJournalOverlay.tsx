@@ -111,6 +111,8 @@ export function PlayJournalOverlay({
           <p className="p-4 text-lg text-parchment/60">
             You haven&apos;t discovered any lore yet. Look for books,
             plaques and inscriptions — and read the books you find.
+            What you learn about the enemies you defeat is written here
+            too.
           </p>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col md:flex-row">
@@ -171,14 +173,27 @@ export function PlayJournalOverlay({
                             : "border-transparent hover:bg-ink/50",
                         ].join(" ")}
                       >
-                        <div className="font-display text-base text-parchment">
-                          {e.name}
-                        </div>
-                        {e.tags.length > 0 ? (
-                          <div className="truncate text-xs text-parchment/50">
-                            {e.tags.join(" · ")}
+                        <div className="flex items-center gap-2">
+                          {e.sprite ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={e.sprite}
+                              alt=""
+                              className="h-8 w-8 shrink-0 object-contain"
+                              style={{ imageRendering: "pixelated" }}
+                            />
+                          ) : null}
+                          <div className="min-w-0">
+                            <div className="font-display text-base text-parchment">
+                              {e.name}
+                            </div>
+                            {e.tags.length > 0 ? (
+                              <div className="truncate text-xs text-parchment/50">
+                                {e.tags.join(" · ")}
+                              </div>
+                            ) : null}
                           </div>
-                        ) : null}
+                        </div>
                       </button>
                     </li>
                   );
@@ -190,6 +205,16 @@ export function PlayJournalOverlay({
             <div ref={readerRef} className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
               {selected ? (
                 <article>
+                  {selected.sprite ? (
+                    // Enemy entries carry the creature's sprite.
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={selected.sprite}
+                      alt={selected.name}
+                      className="float-right mb-2 ml-4 h-32 w-32 rounded border border-parchment/15 bg-black/30 object-contain p-2"
+                      style={{ imageRendering: "pixelated" }}
+                    />
+                  ) : null}
                   <h3 className="font-display text-2xl text-parchment">
                     {selected.name}
                   </h3>
