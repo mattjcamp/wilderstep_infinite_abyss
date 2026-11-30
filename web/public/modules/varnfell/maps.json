@@ -468831,7 +468831,8 @@
             "tag": "map"
           }
         ]
-      ]
+      ],
+      "exploration_xp": 200
     },
     {
       "id": "oracle_1_basement",
@@ -473631,7 +473632,8 @@
             "tag": "map"
           }
         ]
-      ]
+      ],
+      "exploration_xp": 200
     },
     {
       "id": "oracle_2_basement",
@@ -478393,7 +478395,8 @@
             "tag": "map"
           }
         ]
-      ]
+      ],
+      "exploration_xp": 200
     },
     {
       "id": "oracle_3_basement",
@@ -483187,7 +483190,8 @@
             "water": true
           }
         ]
-      ]
+      ],
+      "exploration_xp": 200
     },
     {
       "id": "oracle_4_basement",
@@ -487924,7 +487928,8 @@
             "tag": "map"
           }
         ]
-      ]
+      ],
+      "exploration_xp": 200
     },
     {
       "id": "oracle_5_basement",
@@ -492645,7 +492650,8 @@
             "tag": "Dungeons:cave:walls"
           }
         ]
-      ]
+      ],
+      "exploration_xp": 200
     },
     {
       "id": "oracle_6_basement",
@@ -497415,7 +497421,8 @@
             "tag": "map"
           }
         ]
-      ]
+      ],
+      "exploration_xp": 200
     },
     {
       "id": "oracle_7_basement",
@@ -502206,7 +502213,8 @@
             "tag": "map"
           }
         ]
-      ]
+      ],
+      "exploration_xp": 200
     },
     {
       "id": "oracle_8_basement",
@@ -506983,7 +506991,8 @@
             "tag": "map"
           }
         ]
-      ]
+      ],
+      "exploration_xp": 200
     },
     {
       "id": "oracle_9_basement",
@@ -511775,7 +511784,8 @@
             "tag": "map"
           }
         ]
-      ]
+      ],
+      "exploration_xp": 200
     },
     {
       "id": "oracle_10_basement",
@@ -516591,7 +516601,8 @@
             "tag": "map"
           }
         ]
-      ]
+      ],
+      "exploration_xp": 200
     },
     {
       "id": "oracle_11_basement",
@@ -521373,7 +521384,8 @@
             "tag": "map"
           }
         ]
-      ]
+      ],
+      "exploration_xp": 200
     },
     {
       "id": "oracle_12_basement",

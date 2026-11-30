@@ -10,7 +10,7 @@
  * builds up across fights.
  *
  * Each entry appears in the journal as a lore record with id
- * `enemy:<monsterId>`, tagged "Enemies" and the enemy's name, with the
+ * `enemy:<monsterId>`, tagged "Enemies", with the
  * enemy's sprite. The first time a kind of enemy is recorded its id is
  * appended to `party.readLore`, which is what orders the journal (newest
  * first) — so a new enemy slots into the journal like freshly read lore.
@@ -24,7 +24,7 @@ import type { LoreRecord } from "./lore";
 
 /** Journal ids of enemy entries start with this. */
 export const ENEMY_LORE_PREFIX = "enemy:";
-/** The tag every enemy entry carries (plus the enemy's own name). */
+/** The tag every enemy entry carries. */
 export const ENEMY_LORE_TAG = "Enemies";
 
 /** One monster type's showing in one battle (CombatScene → host). */
@@ -150,7 +150,9 @@ export function bestiaryLoreRecords(
     return {
       id: enemyLoreId(monsterId),
       name: e.name,
-      tags: [ENEMY_LORE_TAG, e.name],
+      // Just "Enemies" — a tag per creature made the journal's tag
+      // list too long; the search box still finds one by name.
+      tags: [ENEMY_LORE_TAG],
       xp: 0,
       paragraphs: [...description, ...bestiaryParagraphs(e)],
       sprite: info?.sprite || e.sprite || undefined,

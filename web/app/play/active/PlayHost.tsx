@@ -612,6 +612,7 @@ function saveWorld(save: WorldSave): boolean {
 import {
   addToInventory,
   consumeOneFromInventory,
+  mergeStackRows,
 } from "@/play/inventoryStacking";
 import {
   removeItemsFromSavedParty,
@@ -3084,6 +3085,29 @@ export function PlayHost() {
           };
           saveRef.current = save;
           saveWorld(save);
+        }
+        // Merge loose copies of stackable items into one stack — for
+        // items that became stackable after the save was made (Fire
+        // Oil, the poisons), in the stash and every pack.
+        {
+          const catItems = baseCatalog.items ?? [];
+          const stash = mergeStackRows(save.party.inventory, catItems);
+          let changed = stash.changed;
+          const members = save.party.members.map((m) => {
+            if (!m.inventory) return m;
+            const r = mergeStackRows(m.inventory, catItems);
+            if (!r.changed) return m;
+            changed = true;
+            return { ...m, inventory: r.inventory };
+          });
+          if (changed) {
+            save = {
+              ...save,
+              party: { ...save.party, inventory: stash.inventory, members },
+            };
+            saveRef.current = save;
+            saveWorld(save);
+          }
         }
         // Exploration XP — first visit to an overworld map. A save
         // without a discovered list (new game / pre-feature save) is

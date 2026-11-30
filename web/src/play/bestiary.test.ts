@@ -15,7 +15,7 @@ const report = (over: Partial<BattleBestiaryReport> = {}): BattleBestiaryReport 
 });
 
 describe("bestiary", () => {
-  it("records a first sighting into the journal order, tagged Enemies + name, with the sprite", () => {
+  it("records a first sighting into the journal order, tagged Enemies, with the sprite", () => {
     const r = recordBattle(undefined, ["old_legend"], [report()]);
     expect(r.newNames).toEqual(["Goblin"]);
     expect(r.readLore).toEqual(["old_legend", "enemy:goblin"]);
@@ -23,7 +23,7 @@ describe("bestiary", () => {
     expect(rec).toMatchObject({
       id: "enemy:goblin",
       name: "Goblin",
-      tags: ["Enemies", "Goblin"],
+      tags: ["Enemies"],
       xp: 0,
       sprite: "/sprites/monster/goblin.png",
     });

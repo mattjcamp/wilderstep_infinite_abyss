@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   addToInventory,
+  mergeStackRows,
   removeFromInventory,
   type InventoryEntry,
   type StackableItemRef,
@@ -68,5 +69,29 @@ describe("removeFromInventory", () => {
     inv = addToInventory(inv, "torch", catalog, 1);
     inv = removeFromInventory(inv, "torch", catalog, 1);
     expect(inv).toEqual([]);
+  });
+});
+
+describe("mergeStackRows", () => {
+  const items = [
+    { id: "fire_oil", stackable: true },
+    { id: "healing_potion", stackable: true },
+    { id: "sword" },
+  ];
+  it("folds loose copies into one stack at the first row", () => {
+    const r = mergeStackRows(
+      [{ item: "fire_oil" }, { item: "sword", durability: 3 }, { item: "fire_oil" }, { item: "healing_potion", charges: 2 }, { item: "fire_oil", charges: 2 }],
+      items,
+    );
+    expect(r.changed).toBe(true);
+    expect(r.inventory).toEqual([
+      { item: "fire_oil", charges: 4 },
+      { item: "sword", durability: 3 },
+      { item: "healing_potion", charges: 2 },
+    ]);
+  });
+  it("reports no change for an already-tidy inventory", () => {
+    const r = mergeStackRows([{ item: "healing_potion", charges: 3 }, { item: "sword" }, { item: "sword" }], items);
+    expect(r.changed).toBe(false);
   });
 });

@@ -48,6 +48,38 @@ export interface StackableItemRef {
   charges?: number;
 }
 
+/** Collapse duplicate rows of stackable items into one row (at the
+ *  first row's position) whose `charges` sums the copies; a row with
+ *  no `charges` counts as 1. Non-stackable rows pass through. Used on
+ *  save load, so items that became stackable later (Fire Oil, the
+ *  poisons) merge in saves that already hold several loose copies.
+ *  Returns a new array plus whether anything changed. */
+export function mergeStackRows(
+  inv: ReadonlyArray<InventoryEntry>,
+  items: ReadonlyArray<StackableItemRef> | ReadonlyMap<string, StackableItemRef>,
+): { inventory: InventoryEntry[]; changed: boolean } {
+  const out: InventoryEntry[] = [];
+  const at = new Map<string, number>();
+  let changed = false;
+  for (const e of inv) {
+    if (!isStackable(e.item, items)) {
+      out.push({ ...e });
+      continue;
+    }
+    const n = e.charges ?? 1;
+    const idx = at.get(e.item);
+    if (idx === undefined) {
+      at.set(e.item, out.length);
+      if (e.charges === undefined) changed = true;
+      out.push({ ...e, charges: n });
+    } else {
+      out[idx] = { ...out[idx], charges: (out[idx].charges ?? 1) + n };
+      changed = true;
+    }
+  }
+  return { inventory: out, changed };
+}
+
 /** True when the item catalog flags the id as stackable. Unknown ids
  *  default to NOT stackable — safer than the other direction (one
  *  rogue catalog typo can't silently merge two unrelated weapons). */

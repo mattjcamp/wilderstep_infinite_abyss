@@ -602,7 +602,9 @@
       "character_can_equip": false,
       "buy": 35,
       "sell": 15,
-      "range": 4
+      "range": 4,
+      "stackable": true,
+      "charges": 1
     },
     {
       "id": "glowcap_mushroom",
@@ -709,7 +711,9 @@
         "effect_id": "poisoned",
         "duration": 6,
         "damage_per_turn": 1
-      }
+      },
+      "stackable": true,
+      "charges": 1
     },
     {
       "id": "lockpick",
@@ -791,7 +795,9 @@
       "applies_effect": {
         "effect_id": "slowed",
         "duration": 3
-      }
+      },
+      "stackable": true,
+      "charges": 1
     },
     {
       "id": "poison_vial",
@@ -817,7 +823,9 @@
         "effect_id": "poisoned",
         "duration": 3,
         "damage_per_turn": 2
-      }
+      },
+      "stackable": true,
+      "charges": 1
     },
     {
       "lore": "test_1",
@@ -1080,7 +1088,9 @@
         "duration": 3,
         "ac_penalty": 2,
         "attack_penalty": 2
-      }
+      },
+      "stackable": true,
+      "charges": 1
     },
     {
       "id": "fire_arrows",
