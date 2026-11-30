@@ -244,6 +244,12 @@ export interface DungeonRecord {
    *  the dungeon's middle floor (floor ⌊n/2⌋+1 of n; floor 1 of 1), in
    *  a quiet room with no monsters, traps or stairs. Dungeon-wide. */
   trader_npc?: string;
+  /** NPC id (usually one with a `counter` — a healer's service counter
+   *  or a shop of rare goods) who keeps a **sanctuary** on the bottom
+   *  floor. That floor becomes safe — no random monsters, traps or
+   *  guard-post fights — and the NPC is always placed, in a furnished
+   *  sanctuary room when one fits. Dungeon-wide. */
+  sanctuary_npc?: string;
   /** NPC id held prisoner on the bottom floor, in a locked cell carved
    *  into the rock (its key lies on the floor like a vault's). Freeing
    *  and talking to them grants their meeting XP and `prisoner_reward`

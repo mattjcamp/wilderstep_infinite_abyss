@@ -1355,6 +1355,22 @@
       ],
       "behavior": "still",
       "exploration_xp": 100
+    },
+    {
+      "id": "deep_cleric",
+      "name": "Brother Ossric",
+      "sprite": "person/person_male_cleric.png",
+      "counter": "healing",
+      "personal_history": "Ossric tends the Deep Ones' altar in the drowned undercroft of the shrine, where their old magic still answers. He was a temple healer once, before the Voice found him. Now he mends any who reach him, for the Deep Ones want the faithful whole, and he asks no questions of those who have fought their way down.",
+      "dialogs": [
+        {
+          "id": "dialog_1",
+          "title": "You made it down.",
+          "text": "Few walk this far into the depths with breath still in them. Here the Deep Ones' power runs strong. Lay down your wounded, and pay what the depths ask."
+        }
+      ],
+      "behavior": "still",
+      "exploration_xp": 150
     }
   ]
 }

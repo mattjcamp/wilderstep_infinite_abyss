@@ -156,12 +156,16 @@ export function generateDungeonFromRecord(
       requiredMonsterIds: opts.requiredMonstersByFloor?.get(floorIdx),
       // A sealed vault's key, dropped elsewhere on the floor.
       vaultKeyItem: (record.vault_key ?? "").trim() || undefined,
-      // People: the trader on the middle floor, the prisoner on the
-      // bottom floor.
+      // People: the trader on the middle floor, the prisoner and the
+      // sanctuary keeper on the bottom floor.
       traderNpc:
         floorIdx === traderFloor(totalFloors) ? (record.trader_npc ?? "").trim() || undefined : undefined,
       prisonerNpc:
         floorIdx === totalFloors - 1 ? (record.prisoner_npc ?? "").trim() || undefined : undefined,
+      // The bottom floor's sanctuary: no monsters or traps, and its
+      // keeper (a healer, a trader of rare goods…) always there.
+      sanctuaryNpc:
+        floorIdx === totalFloors - 1 ? (record.sanctuary_npc ?? "").trim() || undefined : undefined,
       seed,
     });
     stampBattleMaps(raw, resolved.battleMaps, opts.encounters);

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { generateDungeonFromRecord, resolveLevelOptions, traderFloor } from "./generateFromRecord";
 import { dungeonLevelToMap } from "./dungeonLevelToMap";
-import { TILE_PROP, TILE_STAIRS_DOWN, TILE_CHEST } from "@/battle/world/Dungeon";
+import { TILE_PROP, TILE_STAIRS_DOWN, TILE_CHEST, TILE_TRAP } from "@/battle/world/Dungeon";
 import { addLoops, WALKABLE_PROPS } from "@/battle/world/dungeonRooms";
 import { PROP_INFO } from "./roomProps";
 import type { DungeonRecord } from "./types";
@@ -422,5 +422,112 @@ describe("reasons to go deeper — trader and prisoner", () => {
     }
     expect(held).toBeGreaterThan(30);
     expect(celled).toBeGreaterThan(20);
+  });
+});
+
+describe("sanctuary — a safe bottom floor with its keeper", () => {
+  const encounters = {
+    dungeon: [
+      { id: "rats", area: "dungeon", name: "Rats", level: 3, weight: 1, monsterPartyTile: "rat", monsters: ["rat"], tags: [] },
+    ],
+  } as never;
+  const styles = ["dungeon", "cavern", "deep_ones_hall", "manor"] as const;
+  const threeFloors = [
+    { id: "a", name: "A", depth: 1 },
+    { id: "b", name: "B", depth: 2 },
+    { id: "c", name: "C", depth: 3 },
+  ];
+  const sizes = [
+    { width: 36, height: 28 },
+    { width: 16, height: 14 },
+    { width: 12, height: 10 },
+  ];
+
+  /** Cells the party can reach from the entry on the converted map
+   *  (people block their own cell). */
+  function reachable(f: ReturnType<typeof generateDungeonFromRecord>[number], grid: Array<Array<unknown>>) {
+    const seen = new Set<string>([`${f.entryCol},${f.entryRow}`]);
+    const q: Array<[number, number]> = [[f.entryCol, f.entryRow]];
+    for (let k = 0; k < q.length; k++) {
+      const [qc, qr] = q[k];
+      for (const [dc, dr] of [[0, -1], [0, 1], [-1, 0], [1, 0]] as const) {
+        const cell = grid[qr + dr]?.[qc + dc] as
+          | { npc?: string; walkable?: boolean; locked?: boolean; link?: unknown }
+          | undefined;
+        const key = `${qc + dc},${qr + dr}`;
+        if (!cell || seen.has(key) || cell.npc) continue;
+        if (!(cell.walkable || cell.locked || cell.link)) continue;
+        seen.add(key);
+        q.push([qc + dc, qr + dr]);
+      }
+    }
+    return seen;
+  }
+
+  it("always places the keeper, reachable, on the bottom floor only — with no monsters or traps there", () => {
+    let inRoom = 0;
+    let total = 0;
+    for (const style of styles) {
+      for (const size of sizes) {
+        for (const difficulty of ["normal", "boss"] as const) {
+          for (let seed = 1; seed <= 8; seed++) {
+            const rec = record({
+              style,
+              size,
+              difficulty,
+              levels: threeFloors,
+              sanctuary_npc: "deep_cleric",
+              traps: 1,
+              room_roles: 0.6,
+            });
+            const floors = generateDungeonFromRecord(rec, { seed, encounters });
+            floors.forEach((f, i) => {
+              const keepers = Object.entries(f.npcs ?? {}).filter(([, id]) => id === "deep_cleric");
+              if (i !== floors.length - 1) {
+                expect(keepers.length).toBe(0);
+                return;
+              }
+              total++;
+              const tag = `${style} ${size.width}x${size.height} ${difficulty} seed=${seed}`;
+              expect(keepers.length, tag).toBe(1);
+              expect(f.monsters.length, tag).toBe(0);
+              expect(f.tiles.flat().includes(TILE_TRAP), tag).toBe(false);
+              if ((f.roomRoles ?? []).some((x) => x.role === "sanctuary")) inRoom++;
+              const [c, r] = keepers[0][0].split(",").map(Number);
+              const map = dungeonLevelToMap(f, {
+                dungeonId: "rr", floorIdx: i, totalFloors: floors.length, paletteSprites: palette,
+              });
+              expect((map.grid[r][c] as { npc?: string }).npc, tag).toBe("deep_cleric");
+              const seen = reachable(f, map.grid as Array<Array<unknown>>);
+              const next = [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]].some(([x, y]) => seen.has(`${x},${y}`));
+              expect(next, tag).toBe(true);
+            });
+          }
+        }
+      }
+    }
+    // Most floors seat the keeper in a furnished sanctuary room.
+    expect(inRoom).toBeGreaterThan(total * 0.6);
+  });
+
+  it("upper floors still have their monsters", () => {
+    const rec = record({ levels: threeFloors, sanctuary_npc: "deep_cleric" });
+    const floors = generateDungeonFromRecord(rec, { seed: 3, encounters });
+    expect(floors[0].monsters.length + floors[1].monsters.length).toBeGreaterThan(0);
+  });
+
+  it("shares the bottom floor with a prisoner", () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const rec = record({
+        levels: threeFloors,
+        sanctuary_npc: "deep_cleric",
+        prisoner_npc: "brom",
+        vault_key: "iron_key",
+        size: { width: 32, height: 28 },
+      });
+      const floors = generateDungeonFromRecord(rec, { seed, encounters });
+      const ids = Object.values(floors[2].npcs ?? {});
+      expect(ids.filter((x) => x === "deep_cleric").length).toBe(1);
+    }
   });
 });

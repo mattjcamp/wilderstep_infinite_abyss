@@ -1182,6 +1182,13 @@ export interface GenerateLevelOptions {
   /** NPC id (a shopkeeper) who sets up a trader's camp on this floor,
    *  in a quiet room with no monsters, traps or stairs. */
   traderNpc?: string;
+  /** NPC id who keeps a **sanctuary** on this floor (meant for the
+   *  bottom floor): the floor gets no random encounters, no traps and
+   *  no guard-post fights, and the NPC is always placed — in a
+   *  furnished sanctuary room when one fits, else on any open cell
+   *  that keeps every route open. Quest-required monsters still
+   *  appear (a quest can't be left unfinishable). */
+  sanctuaryNpc?: string;
   /** Item id dropped on the floor as the key to a sealed vault (a
    *  `key`-type item opens any locked door). Absent → vaults are
    *  locked with no key (pick the lock or cast Knock). */
@@ -1268,6 +1275,8 @@ export interface GenerateLevelOptions {
 export function generateDungeonLevel(opts: GenerateLevelOptions): DungeonLevel {
   const rng = mulberry32(opts.seed);
   const { width, height, style, difficulty } = opts;
+  const sanctuaryNpc = (opts.sanctuaryNpc ?? "").trim();
+  const sanctuary = sanctuaryNpc !== "";
   const profile = getDifficultyProfile(difficulty);
 
   // Every style carves the same generic numeric grid; the dungeon→map
@@ -1426,7 +1435,9 @@ export function generateDungeonLevel(opts: GenerateLevelOptions): DungeonLevel {
   // One roll per room whatever the probability, so changing the trap
   // rate never shifts the rest of the layout (encounters etc.). Trap
   // types are drawn from a separate stream for the same reason.
-  const trapProb = Math.min(1, Math.max(0, opts.trapProbability ?? 0.35));
+  // A sanctuary floor is safe: the rolls still happen (so the rest of
+  // the layout doesn't shift) but no trap is laid.
+  const trapProb = sanctuary ? 0 : Math.min(1, Math.max(0, opts.trapProbability ?? 0.35));
   const trapTypes = (opts.trapTypes ?? []).filter((t) => t.trap_id && t.weight > 0);
   const trapTotal = trapTypes.reduce((a, t) => a + t.weight, 0);
   const trapRng = mulberry32((opts.seed ^ 0x7a9b17) >>> 0);
@@ -1454,7 +1465,8 @@ export function generateDungeonLevel(opts: GenerateLevelOptions): DungeonLevel {
 
   // ── Random encounters ──
   const monsters: DungeonMonster[] = [];
-  if (opts.encounters) {
+  // None on a sanctuary floor (quest-required monsters still follow).
+  if (opts.encounters && !sanctuary) {
     for (let i = 1; i < rooms.length; i++) {
       if (rng() >= profile.encChance) continue;
       const room = rooms[i];
@@ -1717,6 +1729,24 @@ export function generateDungeonLevel(opts: GenerateLevelOptions): DungeonLevel {
   const forcedRoles = new Map<number, RoomRole>();
   const chestsOn = !!chestItemId && (opts.chestProbability ?? 0) > 0;
 
+  // ── A sanctuary: the floor's safe room, where its keeper waits ──
+  // Picked first so it gets the best quiet room. With no quiet room,
+  // the biggest room past the entrance (not a boss's throne room) is
+  // used; if furnishing it still can't seat the keeper, they're stood
+  // on an open cell after furnishing (see below) — they always appear.
+  if (sanctuary) {
+    let pick = pickQuietRoom(rooms, throneRoom, difficulty === "boss");
+    if (pick < 0) {
+      let best = -1;
+      for (let i = 1; i < rooms.length; i++) {
+        if (difficulty === "boss" && rooms[i] === throneRoom) continue;
+        if (best < 0 || rooms[i].w * rooms[i].h > rooms[best].w * rooms[best].h) best = i;
+      }
+      pick = best;
+    }
+    if (pick >= 0) forcedRoles.set(pick, "sanctuary");
+  }
+
   // ── A prisoner: a cell carved into the rock behind a locked door ──
   // Carved before the vault so a tight floor gives the prisoner the
   // space. No room for a cell → the prisoner is held in an ordinary
@@ -1729,7 +1759,7 @@ export function generateDungeonLevel(opts: GenerateLevelOptions): DungeonLevel {
       rooms.push(new Room(cell.x, cell.y, cell.w, cell.h));
       forcedRoles.set(rooms.length - 1, "prison");
     } else {
-      const pick = pickQuietRoom(rooms, throneRoom, difficulty === "boss");
+      const pick = pickQuietRoom(rooms, throneRoom, difficulty === "boss", forcedRoles);
       if (pick >= 0) forcedRoles.set(pick, "prison");
     }
   }
@@ -1807,8 +1837,8 @@ export function generateDungeonLevel(opts: GenerateLevelOptions): DungeonLevel {
   };
 
   // A guard post is never empty: it holds a fight even when the room's
-  // encounter roll missed.
-  if (opts.encounters) {
+  // encounter roll missed. (Not on a sanctuary floor — it stays safe.)
+  if (opts.encounters && !sanctuary) {
     for (const { room: ri, role } of furnished.roles) {
       if (role !== "guard_post") continue;
       const room = rooms[ri];
@@ -1874,6 +1904,30 @@ export function generateDungeonLevel(opts: GenerateLevelOptions): DungeonLevel {
     }
   }
 
+  // ── The sanctuary keeper, guaranteed ──
+  // When furnishing couldn't seat them (no room fitted, or every spot
+  // in it would have cut a route), stand them on an open floor cell
+  // that keeps everything reachable — the farthest from the entrance
+  // first, so reaching them still means crossing the floor.
+  const extraPeople: Array<{ col: number; row: number; npc: string }> = [];
+  if (sanctuary && !furnished.people.some((p) => p.role === "sanctuary")) {
+    const spot = placeKeeperAnywhere(grid, {
+      entry: { col: stairsCol, row: stairsRow },
+      floor: floorTile,
+      prop: TILE_PROP,
+      passable: ROLE_PASSABLE,
+      blocked: (c, r) =>
+        occupied.has(`${c},${r}`) ||
+        `${c},${r}` in furnished.props ||
+        `${c},${r}` in floorItems ||
+        monsters.some((m) => m.col === c && m.row === r),
+    });
+    if (spot) {
+      extraPeople.push({ ...spot, npc: sanctuaryNpc });
+      occupied.add(`${spot.col},${spot.row}`);
+    }
+  }
+
   placePits(grid, rooms, opts.pitProbability ?? 0, occupied, rng);
 
   // ── Room objects, then a boss floor's throne ──
@@ -1907,20 +1961,69 @@ export function generateDungeonLevel(opts: GenerateLevelOptions): DungeonLevel {
       ? { props: furnished.props, roomRoles: furnished.roles }
       : {}),
     ...(Object.keys(floorItems).length > 0 ? { items: floorItems } : {}),
-    ...(furnished.people.length > 0
+    ...(furnished.people.length + extraPeople.length > 0
       ? {
-          npcs: Object.fromEntries(
-            furnished.people.map((p) => [
+          npcs: Object.fromEntries([
+            ...furnished.people.map((p) => [
               `${p.col},${p.row}`,
-              p.role === "prison" ? prisonerNpc : traderNpc,
+              p.role === "prison" ? prisonerNpc : p.role === "sanctuary" ? sanctuaryNpc : traderNpc,
             ]),
-          ),
+            ...extraPeople.map((p) => [`${p.col},${p.row}`, p.npc]),
+          ]),
         }
       : {}),
     rooms: rooms.map((rm) => ({ x: rm.x, y: rm.y, w: rm.w, h: rm.h })),
     floorVariety: opts.floorVariety ?? 0,
     wallDecor: opts.wallDecor ?? 0,
   };
+}
+
+/**
+ * Stand a person on an open floor cell that keeps every reachable cell
+ * reachable (the person blocks their cell). Candidates are the floor
+ * cells reachable from `entry`, tried farthest-first. The chosen cell
+ * becomes `prop` on the grid. Null when no cell qualifies.
+ */
+export function placeKeeperAnywhere(
+  grid: { width: number; height: number; tiles: number[][]; decorations: Record<string, number> },
+  o: {
+    entry: { col: number; row: number };
+    floor: number;
+    prop: number;
+    passable: ReadonlySet<number>;
+    blocked: (c: number, r: number) => boolean;
+  },
+): { col: number; row: number } | null {
+  const reach = (): Array<[number, number]> => {
+    const start = `${o.entry.col},${o.entry.row}`;
+    const seen = new Set<string>([start]);
+    const order: Array<[number, number]> = [[o.entry.col, o.entry.row]];
+    for (let k = 0; k < order.length; k++) {
+      const [c, r] = order[k];
+      for (const [dc, dr] of [[0, -1], [0, 1], [-1, 0], [1, 0]] as const) {
+        const nc = c + dc;
+        const nr = r + dr;
+        const key = `${nc},${nr}`;
+        if (seen.has(key) || !o.passable.has(grid.tiles[nr]?.[nc] ?? -1)) continue;
+        seen.add(key);
+        order.push([nc, nr]);
+      }
+    }
+    return order;
+  };
+  const order = reach();
+  const before = order.length;
+  for (let k = order.length - 1; k >= 1; k--) {
+    const [c, r] = order[k];
+    if (grid.tiles[r][c] !== o.floor || o.blocked(c, r)) continue;
+    grid.tiles[r][c] = o.prop;
+    if (reach().length === before - 1) {
+      delete grid.decorations[`${c},${r}`];
+      return { col: c, row: r };
+    }
+    grid.tiles[r][c] = o.floor;
+  }
+  return null;
 }
 
 export interface GenerateDungeonOptions {

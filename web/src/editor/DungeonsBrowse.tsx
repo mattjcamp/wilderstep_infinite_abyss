@@ -227,6 +227,8 @@ interface DungeonRecord {
   vault_key?: string;
   /** Shopkeeper NPC camping on the middle floor. */
   trader_npc?: string;
+  /** NPC keeping a safe sanctuary on the bottom floor. */
+  sanctuary_npc?: string;
   /** NPC held prisoner on the bottom floor, and what freeing them gives. */
   prisoner_npc?: string;
   prisoner_reward?: string;
@@ -2095,6 +2097,30 @@ function RoomRoleFields({
         <span className="mt-1 block text-xs text-parchment/65">
           A shopkeeper NPC (one with a shop) camps in a quiet room on the
           middle floor, so the party can buy and sell mid-run.
+        </span>
+      </label>
+      <label className="block">
+        <span className="text-xs uppercase tracking-wide text-parchment/65">
+          Sanctuary keeper (bottom floor)
+        </span>
+        <select
+          value={dungeon.sanctuary_npc ?? ""}
+          onChange={(e) => onUpdate({ sanctuary_npc: e.target.value || undefined })}
+          className="mt-0.5 block w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
+        >
+          <option value="">(none)</option>
+          {traders.map((n) => (
+            <option key={n.id} value={n.id}>
+              {n.name} — {n.counter}
+            </option>
+          ))}
+          {npcOption(dungeon.sanctuary_npc, traders)}
+        </select>
+        <span className="mt-1 block text-xs text-parchment/65">
+          The bottom floor becomes a safe sanctuary — no monsters, traps or
+          guard fights — and this NPC is always there at their counter: a
+          healer&apos;s temple services, or rare goods to trade. The reward
+          for fighting all the way down.
         </span>
       </label>
       <div className="grid gap-2 sm:grid-cols-2">

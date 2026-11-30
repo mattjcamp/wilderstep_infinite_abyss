@@ -55,7 +55,11 @@ export type RoomRole =
   /** A locked cell holding a prisoner (placed, never rolled). */
   | "prison"
   /** A trader's camp: a safe room where a shopkeeper NPC sets up. */
-  | "trader_camp";
+  | "trader_camp"
+  /** A sanctuary: the bottom floor's safe room, where the dungeon's
+   *  sanctuary NPC (a healer, a trader of rare goods…) keeps a counter
+   *  before a statue. Placed, never rolled. */
+  | "sanctuary";
 
 /** A furnishing, by kind — the converter picks the palette tile. */
 export type PropKind =
@@ -178,7 +182,7 @@ export interface RoomRolesResult {
    *  its now-locked doorways. */
   vaults: Array<{ room: number; doors: string[]; role: RoomRole }>;
   /** Where people stand: a prisoner in a prison cell, a trader in a
-   *  trader's camp. Their cells are `tiles.prop` on the grid (nothing
+   *  trader's camp, a keeper in a sanctuary. Their cells are `tiles.prop` on the grid (nothing
    *  else lands there) but carry no prop. */
   people: Array<{ room: number; role: RoomRole; col: number; row: number }>;
 }
@@ -612,6 +616,24 @@ export function placeRoomRoles(
         put(cx + 1, cy - 1, "brazier") || put(cx - 1, cy - 1, "brazier");
         put(cx - 1, cy + 1, "table") || put(cx + 1, cy + 1, "table");
         scatter(["crate", "crates_stack", "barrel", "barrel_small", "pots"], Math.max(3, Math.round(wallCells().length * 0.2)), wallCells());
+        break;
+      }
+      case "sanctuary": {
+        // The keeper first (they're the point of the room), then a
+        // statue against the back wall flanked by braziers, and a
+        // table beside the keeper for a counter.
+        placePerson();
+        if (putAll([[cx, y0, "statue_top"], [cx, y0 + 1, "statue_base"]])) {
+          put(cx - 2, y0 + 1, "brazier");
+          put(cx + 2, y0 + 1, "brazier");
+        } else {
+          put(x0, y0, "brazier") || put(x1, y0, "brazier");
+        }
+        put(cx + 1, cy, "table") || put(cx - 1, cy, "table");
+        if (opts.style === "manor") {
+          for (let r = cy + 1; r <= y1; r++) put(cx, r, "rug_runner");
+        }
+        scatter(["pots", "barrel_small"], 1 + Math.floor(area / 25), wallCells());
         break;
       }
       case "camp": {

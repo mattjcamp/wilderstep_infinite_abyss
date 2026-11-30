@@ -64035,8 +64035,8 @@
           },
           {
             "boat": false,
-            "id": "grass",
-            "name": "Grass",
+            "id": "overworld_shrine",
+            "name": "Shrine",
             "walkable": true,
             "obstructs": false,
             "locked": false,
@@ -64046,8 +64046,10 @@
             "counter": null,
             "encounter": null,
             "spawn": null,
-            "sprite": "map/grass.png",
-            "tag": "map"
+            "sprite": "map/settlements/shrine.png",
+            "tag": "map:settlements",
+            "background_sprite": "map/grass.png",
+            "dungeon": "deep_one_shrine"
           },
           {
             "boat": false,

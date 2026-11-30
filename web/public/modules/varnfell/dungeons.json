@@ -327,6 +327,11 @@
               "weight": 1
             }
           ]
+        },
+        {
+          "id": "deep_one_shrine_l5",
+          "name": "Level 5",
+          "depth": 5
         }
       ],
       "lore": [
@@ -340,7 +345,8 @@
       ],
       "battle_maps": [
         "deep_ones_battle"
-      ]
+      ],
+      "sanctuary_npc": "deep_cleric"
     },
     {
       "id": "volcanic_chasm",
