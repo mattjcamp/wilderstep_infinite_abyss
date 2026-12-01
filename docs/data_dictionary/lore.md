@@ -19,14 +19,11 @@ A piece of world writing the party can find and read: a history, a letter, a leg
 | `known_from_start` | bool | no | `true` puts the record in every party's journal from the first step, without being found or read, and pays no XP. Editor: the **known_from_start** checkbox. Default `false`. | Yes |
 | `paragraphs` | string[] | yes | The text, one entry per paragraph, read top to bottom. Blank entries are skipped. (Hand-written JSON may instead give a single `text` string; blank lines split it into paragraphs.) | Yes |
 
-## How to Play entries (generated from the Player's Manual)
+## How to Play entries
 
-The Default module's records with ids starting `howto_` are **generated** from `docs/manual/manual.md`, so the journal's "How to Play" entries never drift from the manual. Don't edit them in the editor; edit the manual and re-sync.
+The Default module's records with ids starting `howto_` are the journal's "How to Play" entries (tagged "How to Play", `known_from_start: true`, `xp: 0`). They are maintained **separately** from the Player's Manual (`docs/manual/manual.md`) and are written for in-game reading — edit them directly in lore.json or the editor. Nothing syncs or checks them against the manual.
 
-- Mark a manual section for the journal with `<!-- lore: howto_<name> | <Title> -->` … `<!-- /lore -->`. Several blocks with one id are joined in order. Inside a block, `<!-- lore:skip -->` … `<!-- /lore:skip -->` leaves out manual-only text (screenshots and the prose describing them).
-- The text is flattened: headings, images and HTML are dropped, bold / code / links lose their markup, each table row becomes "Key: Action. Touch: …", and list items become "• …".
-- Each generated record is `known_from_start: true`, `xp: 0`, tagged "How to Play".
-- Sync: `npm run sync:howto-lore` in `web/` (also run by `npm run build:manual`). `web/src/play/manualLore.test.ts` fails in CI when lore.json and the manual disagree. Code: `web/src/play/manualLore.ts`.
+(The old manual → lore converter, `web/src/play/manualLore.ts`, is still in the repo for a one-off import if ever wanted, but it is no longer run by any build or test. The `<!-- lore: … -->` markers left in manual.md are inert HTML comments.)
 
 ## How players discover lore
 

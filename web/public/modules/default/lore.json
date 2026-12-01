@@ -1,5 +1,5 @@
 {
-  "_comment": "Lore — histories, letters, legends and inscriptions the party can read. id, name (title), tags (player-facing; the J journal filters by them), xp (each living party member's reward for the FIRST read; default 25, 0 = none), paragraphs (array of strings, read in order). known_from_start (true = in every party's journal from the first step, no XP). Records with ids starting howto_ are GENERATED from docs/manual/manual.md (<!-- lore: … --> blocks): edit the manual, then run `npm run sync:howto-lore` in web/. Otherwise discovered by bumping a map cell with `lore: \"<id>\"` or using an item with `lore: \"<id>\"`. See docs/data_dictionary/lore.md.",
+  "_comment": "Lore — histories, letters, legends and inscriptions the party can read. id, name (title), tags (player-facing; the J journal filters by them), xp (each living party member's reward for the FIRST read; default 25, 0 = none), paragraphs (array of strings, read in order). known_from_start (true = in every party's journal from the first step, no XP). Records with ids starting howto_ are the journal's How to Play entries — maintained here, separately from the Player's Manual. Otherwise discovered by bumping a map cell with `lore: \"<id>\"` or using an item with `lore: \"<id>\"`. See docs/data_dictionary/lore.md.",
   "lore": [
     {
       "id": "test_1",

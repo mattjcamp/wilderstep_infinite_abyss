@@ -1,10 +1,6 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { loreFromManual, markdownToParagraphs, syncManualLore } from "./manualLore";
 
-const MANUAL = path.resolve(__dirname, "../../../docs/manual/manual.md");
-const LORE = path.resolve(__dirname, "../../public/modules/default/lore.json");
 
 describe("markdownToParagraphs", () => {
   it("flattens prose, tables and lists; drops headings, HTML and pictures", () => {
@@ -70,23 +66,5 @@ describe("loreFromManual", () => {
     );
     expect(out.map((r) => r.id)).toEqual(["x", "howto_b", "y"]);
     expect(out[1].paragraphs).toEqual(["New."]);
-  });
-});
-
-describe("Default module how-to-play lore matches the Player's Manual", () => {
-  it("is in sync (fix: `npm run sync:howto-lore` in web/)", () => {
-    const fromManual = loreFromManual(readFileSync(MANUAL, "utf8"));
-    expect(fromManual.length).toBeGreaterThan(0);
-    const doc = JSON.parse(readFileSync(LORE, "utf8")) as { lore: Record<string, unknown>[] };
-    const synced = syncManualLore(doc.lore, fromManual);
-    if (process.env.UPDATE_HOWTO_LORE === "1") {
-      writeFileSync(LORE, `${JSON.stringify({ ...doc, lore: synced }, null, 2)}\n`);
-      return;
-    }
-    expect(
-      doc.lore,
-      "lore.json's How to Play entries differ from docs/manual/manual.md. " +
-        "Edit the manual, then run `npm run sync:howto-lore` in web/.",
-    ).toEqual(synced);
   });
 });

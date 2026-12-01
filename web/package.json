@@ -14,7 +14,6 @@
     "reindex-sprites": "node scripts/reindex-sprites.mjs",
     "reindex-audio": "node scripts/reindex-audio.mjs",
     "build:manual": "bash ../docs/manual/build-manual.sh",
-    "sync:howto-lore": "UPDATE_HOWTO_LORE=1 vitest run src/play/manualLore.test.ts",
     "predev": "node scripts/reindex-sprites.mjs",
     "dev:all": "node scripts/reindex-audio.mjs && node scripts/reindex-sprites.mjs && (node scripts/publish-server.mjs & next dev)",
     "prebuild:pages": "node scripts/reindex-sprites.mjs",
