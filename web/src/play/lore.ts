@@ -14,6 +14,10 @@
  * (J) and pays its `xp` (default {@link DEFAULT_LORE_XP}) to every
  * living party member. Re-reading is free. Tags are player-facing:
  * the journal filters by them.
+ *
+ * A record marked `known_from_start: true` needs no discovering: it is
+ * in every party's journal from the first step (listed after the lore
+ * they have found) and pays no XP. Use it for how-to-play entries.
  */
 
 /** XP for a first read when the record doesn't set `xp`. */
@@ -30,6 +34,9 @@ export interface LoreRecord {
   xp: number;
   /** The text, one entry per paragraph. */
   paragraphs: string[];
+  /** In the journal from the start of the game, without being read
+   *  (how-to-play / reference entries). No XP. */
+  knownFromStart?: boolean;
   /** Picture shown with the entry (URL) — set on the generated enemy
    *  entries (see `play/bestiary.ts`); authored lore has none. */
   sprite?: string;
@@ -89,7 +96,15 @@ export function normalizeLore(raw: unknown): LoreRecord[] {
           ),
         ]
       : [];
-    out.push({ id, name, tags, xp: cleanXp(rec.xp), paragraphs: cleanParagraphs(rec) });
+    const known = rec.known_from_start === true || rec.known_from_start === "true";
+    out.push({
+      id,
+      name,
+      tags,
+      xp: cleanXp(rec.xp),
+      paragraphs: cleanParagraphs(rec),
+      ...(known ? { knownFromStart: true } : {}),
+    });
   }
   return out;
 }
@@ -106,7 +121,8 @@ export function markLoreRead(
 }
 
 /** The journal: lore the party has read that still exists in the
- *  catalog, most recently discovered first. */
+ *  catalog, most recently discovered first, then any `knownFromStart`
+ *  lore they haven't opened elsewhere, in catalog order. */
 export function journalEntries(
   catalog: ReadonlyArray<LoreRecord>,
   readIds: ReadonlyArray<string> | undefined,
@@ -116,6 +132,10 @@ export function journalEntries(
   for (const id of [...(readIds ?? [])].reverse()) {
     const rec = byId.get(id);
     if (rec) out.push(rec);
+  }
+  const listed = new Set(out.map((r) => r.id));
+  for (const rec of catalog) {
+    if (rec.knownFromStart && !listed.has(rec.id)) out.push(rec);
   }
   return out;
 }

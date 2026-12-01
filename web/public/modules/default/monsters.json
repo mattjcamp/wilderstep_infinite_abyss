@@ -3,6 +3,7 @@
     {
       "id": "giant_rat",
       "name": "Giant Rat",
+      "description": "An unnaturally large and aggressive rat",
       "sprite": "monster/giant_rat.png",
       "theme": "animal",
       "difficulty": "easy",
@@ -29,9 +30,9 @@
       "undead": false,
       "humanoid": false,
       "turn_resistance": 0,
-      "abilities": [],
       "passives": [],
-      "on_hit_effects": []
+      "on_hit_effects": [],
+      "abilities": []
     },
     {
       "id": "skeleton",
@@ -106,6 +107,7 @@
     {
       "id": "dire_wolf",
       "name": "Dire Wolf",
+      "description": "Dire wolves are an unnaturally powerful and twisted version of a normal wolf. They are intelligent and sometimes team up with humanoid monsters like Orcs and Goblins.",
       "sprite": "monster/dire_wolf.png",
       "theme": "animal",
       "difficulty": "hard",
@@ -132,13 +134,14 @@
       "undead": false,
       "humanoid": false,
       "turn_resistance": 0,
-      "abilities": [],
       "passives": [],
-      "on_hit_effects": []
+      "on_hit_effects": [],
+      "abilities": []
     },
     {
       "id": "giant_bat",
       "name": "Giant Bat",
+      "description": "Giant bats are created from experiments done on normal bats that have gotten out of control. They are aggressive and often deadly.",
       "sprite": "monster/giant_bat.png",
       "theme": "animal",
       "difficulty": "easy",
@@ -165,9 +168,9 @@
       "undead": false,
       "humanoid": false,
       "turn_resistance": 0,
-      "abilities": [],
       "passives": [],
-      "on_hit_effects": []
+      "on_hit_effects": [],
+      "abilities": []
     },
     {
       "id": "orc",
@@ -298,6 +301,7 @@
     {
       "id": "slime_mold",
       "name": "Slime Mold",
+      "description": "Slime molds are a reactive type of mold that can be found in deep caves and dungeons. They can be aggressive and are known to swallow unlucky travelers.",
       "sprite": "monster/slime_mold.png",
       "theme": "cryptid",
       "difficulty": "easy",
@@ -324,22 +328,23 @@
       "undead": false,
       "humanoid": false,
       "turn_resistance": 0,
-      "abilities": [
-        {
-          "ability_id": "spore_cloud",
-          "cast_chance": 30
-        }
-      ],
       "passives": [
         {
           "effect_id": "poison_immunity"
         }
       ],
-      "on_hit_effects": []
+      "on_hit_effects": [],
+      "abilities": [
+        {
+          "ability_id": "spore_cloud",
+          "cast_chance": 30
+        }
+      ]
     },
     {
       "id": "gelatinous_cube",
       "name": "Gelatinous Cube",
+      "description": "Gelatinous Cubes are a huge jelly-like creature that uses acid to digest whatever is near it.",
       "sprite": "monster/gelatinous_cube.png",
       "theme": "cryptid",
       "difficulty": "normal",
@@ -366,7 +371,6 @@
       "undead": false,
       "humanoid": false,
       "turn_resistance": 0,
-      "abilities": [],
       "passives": [
         {
           "effect_id": "poison_immunity"
@@ -379,7 +383,8 @@
           "damage_per_turn": 3,
           "save_dc": 12
         }
-      ]
+      ],
+      "abilities": []
     },
     {
       "id": "ghost",
@@ -529,6 +534,7 @@
     {
       "id": "giant_spider",
       "name": "Giant Spider",
+      "description": "Man sized spiders are common in Varnfell and they are tough enemies who can lull their victims to sleep as they feed on them.",
       "sprite": "monster/giant_spider.png",
       "theme": "animal",
       "difficulty": "normal",
@@ -555,6 +561,8 @@
       "undead": false,
       "humanoid": false,
       "turn_resistance": 0,
+      "passives": [],
+      "on_hit_effects": [],
       "abilities": [
         {
           "ability_id": "web",
@@ -564,9 +572,7 @@
           "ability_id": "venom_bite",
           "cast_chance": 30
         }
-      ],
-      "passives": [],
-      "on_hit_effects": []
+      ]
     },
     {
       "id": "troll",
@@ -1029,6 +1035,7 @@
     {
       "id": "wolf",
       "name": "Wolf",
+      "description": "Wolves are a common predator in Varnfell.",
       "sprite": "monster/wolf.png",
       "theme": "animal",
       "difficulty": "easy",
@@ -1055,9 +1062,9 @@
       "undead": false,
       "humanoid": false,
       "turn_resistance": 0,
-      "abilities": [],
       "passives": [],
-      "on_hit_effects": []
+      "on_hit_effects": [],
+      "abilities": []
     },
     {
       "id": "imp",
@@ -1266,6 +1273,7 @@
     {
       "id": "mimic",
       "name": "Mimic",
+      "description": "A mimic is a type of minor demon who disguises itself to lure in victims.",
       "sprite": "monster/mimic.png",
       "theme": "cryptid",
       "difficulty": "normal",
@@ -1292,7 +1300,6 @@
       "undead": false,
       "humanoid": false,
       "turn_resistance": 0,
-      "abilities": [],
       "passives": [
         {
           "effect_id": "poison_immunity"
@@ -1305,7 +1312,8 @@
           "damage_per_turn": 2,
           "save_dc": 12
         }
-      ]
+      ],
+      "abilities": []
     },
     {
       "id": "owlbear",

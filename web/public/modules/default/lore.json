@@ -1,5 +1,5 @@
 {
-  "_comment": "Lore — histories, letters, legends and inscriptions the party can read. id, name (title), tags (player-facing; the J journal filters by them), xp (each living party member's reward for the FIRST read; default 25, 0 = none), paragraphs (array of strings, read in order). Discovered by bumping a map cell with `lore: \"<id>\"` or using an item with `lore: \"<id>\"`. See docs/data_dictionary/lore.md.",
+  "_comment": "Lore — histories, letters, legends and inscriptions the party can read. id, name (title), tags (player-facing; the J journal filters by them), xp (each living party member's reward for the FIRST read; default 25, 0 = none), paragraphs (array of strings, read in order). known_from_start (true = in every party's journal from the first step, no XP). Records with ids starting howto_ are GENERATED from docs/manual/manual.md (<!-- lore: … --> blocks): edit the manual, then run `npm run sync:howto-lore` in web/. Otherwise discovered by bumping a map cell with `lore: \"<id>\"` or using an item with `lore: \"<id>\"`. See docs/data_dictionary/lore.md.",
   "lore": [
     {
       "id": "test_1",
@@ -100,6 +100,84 @@
         "Day 12. The outrider did not come back. Found his horse at noon, saddle empty. Turning off the high road; we will make the forest's edge by tomorrow night if the oxen hold.",
         "Day 13. Drums all night. If anyone finds this, tell them in Willowbrook that we tried —",
         "(The rest of the page is blank.)"
+      ]
+    },
+    {
+      "id": "howto_touch",
+      "name": "How to Play: Tablets and Phones",
+      "tags": [
+        "How to Play"
+      ],
+      "xp": 0,
+      "known_from_start": true,
+      "paragraphs": [
+        "Wilderstep also plays on touch screens. On a tablet or phone the game shows on-screen controls in place of the keyboard, and the Player's Manual and these How to Play entries list the touch control next to each key. Hold the device sideways: the game plays in landscape only, and asks you to rotate the screen if you hold it upright.",
+        "On a tablet, the direction pad sits in the bottom-left corner of the map and the menu buttons (Party, Quests, Journal, Log, Help and Map) in the bottom-right, with a Fullscreen button in the top-right corner where the browser supports it. On a phone, the same controls move into a column on the left side of the screen so nothing covers the map, and the adventure log is behind the Log button.",
+        "There is no hover on a touch screen, so press and hold anything (an item, an effect, a disabled button) to see the details a mouse would show as a tooltip. Menus and dialogs work by tapping: tap a row to choose it and tap a button to confirm."
+      ]
+    },
+    {
+      "id": "howto_exploring",
+      "name": "How to Play: Exploring the World",
+      "tags": [
+        "How to Play"
+      ],
+      "xp": 0,
+      "known_from_start": true,
+      "paragraphs": [
+        "You will see trees, mountains and points of interest like towns depicted on the map. The white \"cloud cover\" hides areas of the map that you have not explored. Some maps shroud unexplored ground in darkness instead — often only at night, so the same map may be clouded by day and dark after sunset. At the bottom of the screen you will see a readout that displays the day and time and the moon phase. The map will get dark at night.",
+        "You explore the world on a grid, moving one tile per step using the controls below.",
+        "↑ ↓ ← → or W A S D: Move the party one tile. Touch: ▲ ▼ ◀ ▶ on the direction pad (hold to keep walking), or tap a tile to walk there.",
+        "Space: Wait a turn in place (the world still moves around you). Touch: Wait in the middle of the direction pad.",
+        "P: Party screen — roster, gold, shared stash, active effects. Touch: Party.",
+        "Q: Quest log — active and completed quests. Touch: Quests.",
+        "L: Adventure log — the full back-buffer of in-world messages. Touch: Log.",
+        "J: Journal — the lore you have discovered. Touch: Journal.",
+        "H: Help & tips (and the soundtrack mute / volume controls). Touch: Help.",
+        "Z: Zoom the view: 100% / 50% / 25% (map and combat). Touch: Hold Map to see the whole map; in battle, Zoom out / Zoom in.",
+        "F: Toggle fullscreen. Touch: ⛶ (where the browser supports it).",
+        "⌘S / Ctrl-S: Save menu — three save slots plus export to a file. Touch: No button yet; the game saves automatically.",
+        "Menus and dialogs — the Party screen, the Quest Log, a quest giver's offer, a treasure chest, a spell's target picker — all work from the keyboard too: the arrow keys move the highlight, Enter chooses, and Esc backs out. On a touch screen, tap what you want instead, and press and hold anything to see its details.",
+        "Almost everything in the world is reached by walking into it. Step into a townsperson to talk, into a shop counter to browse its wares, into a locked door to try the lock, and into a quest giver to hear what they need. The same step-to-interact rule covers it all. On a touch screen, tapping a person, counter or door walks the party over to it and interacts in one go.",
+        "Light matters once you leave open daylight. The party carries a light radius that brightens nearby tiles; a lit Torch or the Light spell extends it, and a Dwarf's Infravision lets that character see in pure darkness without one but only in shades of red. Effects that last for a number of steps — light included — tick down as you move, so keep an eye on the Effects panel of the Party screen (P). If a party member can Detect Traps (any Thief, or a Ranger from level 3), hidden traps within your light radius show up as red marks before you blunder onto them.",
+        "A few other things you'll find out in the world: step onto a boat to sail across water, and onto land to disembark — and unattended shop counters and temples let you trade or buy healing without an NPC to broker it. Shops remember their stock: what you buy is gone until someone sells it back, and anything you sell stays on that counter for you to buy again later. Worn gear sells for less (see Turn-Based Combat).",
+        "When you step onto a road out of the current map or a dungeon entrance, a placard tells you where it leads before you commit. It shows the place's name and description, whether your party has been there (Explored / Unexplored), a gold ⚜ Quest tag and the objective when one of your active quests needs something there, and a green ✓ Cleared tag on a dungeon you've already emptied of foes. Press Enter to travel (or descend), or Esc to stay where you are; on a touch screen, tap the travel button or Stay."
+      ]
+    },
+    {
+      "id": "howto_combat",
+      "name": "How to Play: Combat",
+      "tags": [
+        "How to Play"
+      ],
+      "xp": 0,
+      "known_from_start": true,
+      "paragraphs": [
+        "When the party meets hostile creatures — a roaming band catches up with you, an ambush springs, or you approach a monster lair — an encounter screen comes up first. It shows who you're facing, with a portrait and description of each foe, and asks how you want to handle it:",
+        "Fight: Straight into battle.",
+        "Run: The party attempts a group Dexterity saving throw to slip away. Backing away from a lair you've approached needs no roll.",
+        "Talk: Only against humanoids — a small chance to talk your way out of the fight.",
+        "A failed Run or Talk shows the dice and then drops you into battle anyway. You must choose; Esc won't dismiss the screen. Press F, R, or T, or use the arrow keys and Enter. On a touch screen, tap Fight, Run or Talk.",
+        "If you fight, the game switches to a dedicated battle screen: a turn-based arena where your party lines up on one side and the enemies on the other. Turns proceed in order, and your party acts in the order you arranged on the formation screen.",
+        "On a character's turn you can move up to that class's movement budget (the Range value in the Character Classes table — a nimble Thief covers far more ground than a Wizard) and then take one action:",
+        "Attack: Strike an adjacent enemy with your equipped weapon.",
+        "Range: Fire a bow, crossbow, or sling at a distant foe (consumes ammo).",
+        "Throw: Hurl a throwable item — a rock, a flask, a lit torch.",
+        "Cast: Spend MP to cast a spell from your catalog.",
+        "Abilities: Use a combat ability such as a Cleric's Turn Undead.",
+        "Use Item: Drink a potion, apply an antidote, or use another combat consumable.",
+        "Equip Item: Swap the weapon or armor you're holding (uses your turn).",
+        "End Turn: Pass to the next combatant.",
+        "Controls in the arena:",
+        "↑ ↓ ← →: Move the cursor, or step the active combatant. Touch: Tap a tile to walk there; tap an enemy at the end of a line to attack it.",
+        "Enter: Activate the highlighted action / confirm a target. Touch: Tap an action icon once to see what it does, and again to use it; when aiming, tap a tile to aim and tap it again to fire, cast or throw.",
+        "1–9: Pick an option from a list (target, spell, item). Touch: Tap the option.",
+        "Space: End your turn. Touch: The End Turn action.",
+        "Esc: Cancel the current sub-mode (e.g. back out of the target picker). Touch: Cancel in the actions panel.",
+        "On a touch screen you can also drag the arena to look around, tap Zoom out to see the whole field, tap the battle log for the full log, and tap COMBATANTS ⓘ for everyone's gear and effects.",
+        "Your character can only target monsters that he can see, so when fighting in the dark it helps to throw a torch or to cast a light spell.",
+        "Once battle is joined there is no fleeing — the time to run is on the encounter screen. The fight ends when one side is wiped out; win, and you return to the map with any spoils. If your whole party falls, the adventure ends on a somber screen that offers to continue from your last save or start a new game.",
+        "Gear wears out with use. A weapon loses a little durability each time it lands a blow, and body armor each time its wearer is hit; the Party screen and character sheets show each piece's condition. Worn gear works just as well, but it sells for less (a shop pays in proportion to how much durability is left), and when a piece's durability runs out it breaks and is lost. Keep a spare weapon in the stash for long dungeon crawls."
       ]
     }
   ]

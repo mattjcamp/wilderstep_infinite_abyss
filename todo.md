@@ -1,5 +1,8 @@
 # TODO
 
+# Module Generator Pre-Work
+- Create spreadsheet template with all the lore we think we would use for a pre-rolled adventure. Spend time designing with LLM. Make enough for one small module. If the system works well, create a template that other people could use to fill in for us (I may hire a few writers).
+
 # Varnfell
 
 # Notes

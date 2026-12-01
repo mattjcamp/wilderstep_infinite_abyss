@@ -34,6 +34,16 @@ Wilderstep: Infinite Abyss is a turn-based RPG. You assemble a party of adventur
 
 Wilderstep has three main components: party creation, world exploration, and turn-based combat. 
 
+### Playing on a Tablet or Phone
+
+<!-- lore: howto_touch | How to Play: Tablets and Phones -->
+Wilderstep also plays on touch screens. On a tablet or phone the game shows on-screen controls in place of the keyboard, and the Player's Manual and these How to Play entries list the touch control next to each key. Hold the device sideways: the game plays in landscape only, and asks you to rotate the screen if you hold it upright.
+
+On a **tablet**, the direction pad sits in the bottom-left corner of the map and the menu buttons (**Party**, **Quests**, **Journal**, **Log**, **Help** and **Map**) in the bottom-right, with a **Fullscreen** button in the top-right corner where the browser supports it. On a **phone**, the same controls move into a column on the left side of the screen so nothing covers the map, and the adventure log is behind the **Log** button.
+
+There is no hover on a touch screen, so **press and hold** anything (an item, an effect, a disabled button) to see the details a mouse would show as a tooltip. Menus and dialogs work by tapping: tap a row to choose it and tap a button to confirm.
+<!-- /lore -->
+
 ### Choosing Your Party
 
 A new game opens on the party formation screen, where you build the group you'll lead into the world.
@@ -42,45 +52,50 @@ The module provides a starting roster of ready-made characters, and you can also
 
 Characters waiting on the sidelines sit in an **Available** pool; add any of them to fill your ranks, or remove a member to send them back. You can **reorder** the party by dragging members up and down, and order matters: the member in the first slot is your **lead** — the figure shown walking the world map, and the one who acts first in battle. A common setup puts a sturdy front-liner in the lead and keeps fragile spellcasters further back.
 
-When every slot in your party is filled, choose **Begin** to enter the world (hover over the button to see how many characters you still need). The whole screen also works from the keyboard: `↑` `↓` (or `W` `S`) move the highlight, `Enter` adds the highlighted character to the party or removes them from it, and `Shift` + `↑` `↓` changes a member's place in the marching order. A good first party mixes durability, damage, and a little magic — a Fighter or Paladin to absorb hits, a Cleric or Wizard for spells, and a Thief to handle locks and traps (a Ranger can spot traps too).
+When every slot in your party is filled, choose **Begin** to enter the world (hover over the button to see how many characters you still need). The whole screen also works from the keyboard: `↑` `↓` (or `W` `S`) move the highlight, `Enter` adds the highlighted character to the party or removes them from it, and `Shift` + `↑` `↓` changes a member's place in the marching order. On a touch screen, tap **Add to party** or **Remove** on a character, and tap **Begin** when the party is full. A good first party mixes durability, damage, and a little magic — a Fighter or Paladin to absorb hits, a Cleric or Wizard for spells, and a Thief to handle locks and traps (a Ranger can spot traps too).
 
 ### Navigating the Map
 
+<!-- lore: howto_exploring | How to Play: Exploring the World -->
+<!-- lore:skip -->
 Once you begin the game, you will see an icon appear that represents your adventuring party. This icon will be placed on a map that looks something like this:
 
 <p align="center">
   <img src="assets/overview_map.png" alt="A map with fog of war and a party of adventurers" width="720">
 </p>
+<!-- /lore:skip -->
 
 You will see trees, mountains and points of interest like towns depicted on the map. The white "cloud cover" hides areas of the map that you have not explored. Some maps shroud unexplored ground in darkness instead — often only at night, so the same map may be clouded by day and dark after sunset. At the bottom of the screen you will see a readout that displays the day and time and the moon phase. The map will get dark at night.
 
 You explore the world on a grid, moving **one tile per step** using the controls below.
 
-| Key | Action |
-|---|---|
-| `↑ ↓ ← →` or `W A S D` | Move the party one tile |
-| `Space` | Wait a turn in place (the world still moves around you) |
-| `P` | Party screen — roster, gold, shared stash, active effects |
-| `Q` | Quest log — active and completed quests |
-| `L` | Adventure log — the full back-buffer of in-world messages |
-| `J` | Journal — the lore you have discovered |
-| `H` | Help & tips (and the soundtrack mute / volume controls) |
-| `Z` | Zoom the view: 100% / 50% / 25% (map and combat) |
-| `F` | Toggle fullscreen |
-| `⌘S` / `Ctrl-S` | Save menu — three save slots plus export to a file |
+| Key | Action | Touch |
+|---|---|---|
+| `↑ ↓ ← →` or `W A S D` | Move the party one tile | `▲ ▼ ◀ ▶` on the direction pad (hold to keep walking), or tap a tile to walk there |
+| `Space` | Wait a turn in place (the world still moves around you) | **Wait** in the middle of the direction pad |
+| `P` | Party screen — roster, gold, shared stash, active effects | **Party** |
+| `Q` | Quest log — active and completed quests | **Quests** |
+| `L` | Adventure log — the full back-buffer of in-world messages | **Log** |
+| `J` | Journal — the lore you have discovered | **Journal** |
+| `H` | Help & tips (and the soundtrack mute / volume controls) | **Help** |
+| `Z` | Zoom the view: 100% / 50% / 25% (map and combat) | Hold **Map** to see the whole map; in battle, **Zoom out** / **Zoom in** |
+| `F` | Toggle fullscreen | **⛶** (where the browser supports it) |
+| `⌘S` / `Ctrl-S` | Save menu — three save slots plus export to a file | No button yet; the game saves automatically |
 
-Menus and dialogs — the Party screen, the Quest Log, a quest giver's offer, a treasure chest, a spell's target picker — all work from the keyboard too: the arrow keys move the highlight, `Enter` chooses, and `Esc` backs out.
+Menus and dialogs — the Party screen, the Quest Log, a quest giver's offer, a treasure chest, a spell's target picker — all work from the keyboard too: the arrow keys move the highlight, `Enter` chooses, and `Esc` backs out. On a touch screen, tap what you want instead, and press and hold anything to see its details.
 
-Almost everything in the world is reached by **walking into it**. Step into a townsperson to talk, into a shop counter to browse its wares, into a locked door to try the lock, and into a quest giver to hear what they need. The same step-to-interact rule covers it all.
+Almost everything in the world is reached by **walking into it**. Step into a townsperson to talk, into a shop counter to browse its wares, into a locked door to try the lock, and into a quest giver to hear what they need. The same step-to-interact rule covers it all. On a touch screen, tapping a person, counter or door walks the party over to it and interacts in one go.
 
 Light matters once you leave open daylight. The party carries a light radius that brightens nearby tiles; a lit **Torch** or the **Light** spell extends it, and a Dwarf's Infravision lets that character see in pure darkness without one but only in shades of red. Effects that last for a number of steps — light included — tick down as you move, so keep an eye on the Effects panel of the Party screen (`P`). If a party member can **Detect Traps** (any Thief, or a Ranger from level 3), hidden traps within your light radius show up as red marks before you blunder onto them.
 
 A few other things you'll find out in the world: step onto a boat to sail across water, and onto land to disembark — and unattended shop counters and temples let you trade or buy healing without an NPC to broker it. Shops remember their stock: what you buy is gone until someone sells it back, and anything you sell stays on that counter for you to buy again later. Worn gear sells for less (see [Turn-Based Combat](#turn-based-combat)).
 
-When you step onto a road out of the current map or a dungeon entrance, a **placard** tells you where it leads before you commit. It shows the place's name and description, whether your party has been there (**Explored** / **Unexplored**), a gold **⚜ Quest** tag and the objective when one of your active quests needs something there, and a green **✓ Cleared** tag on a dungeon you've already emptied of foes. Press `Enter` to travel (or descend), or `Esc` to stay where you are.
+When you step onto a road out of the current map or a dungeon entrance, a **placard** tells you where it leads before you commit. It shows the place's name and description, whether your party has been there (**Explored** / **Unexplored**), a gold **⚜ Quest** tag and the objective when one of your active quests needs something there, and a green **✓ Cleared** tag on a dungeon you've already emptied of foes. Press `Enter` to travel (or descend), or `Esc` to stay where you are; on a touch screen, tap the travel button or **Stay**.
+<!-- /lore -->
 
 ### Turn-Based Combat
 
+<!-- lore: howto_combat | How to Play: Combat -->
 When the party meets hostile creatures — a roaming band catches up with you, an ambush springs, or you approach a monster lair — an **encounter screen** comes up first. It shows who you're facing, with a portrait and description of each foe, and asks how you want to handle it:
 
 | Choice | What happens |
@@ -89,15 +104,17 @@ When the party meets hostile creatures — a roaming band catches up with you, a
 | **Run** | The party attempts a group Dexterity saving throw to slip away. Backing away from a lair you've approached needs no roll. |
 | **Talk** | Only against humanoids — a small chance to talk your way out of the fight. |
 
-A failed Run or Talk shows the dice and then drops you into battle anyway. You must choose; `Esc` won't dismiss the screen. Press `F`, `R`, or `T`, or use the arrow keys and `Enter`.
+A failed Run or Talk shows the dice and then drops you into battle anyway. You must choose; `Esc` won't dismiss the screen. Press `F`, `R`, or `T`, or use the arrow keys and `Enter`. On a touch screen, tap **Fight**, **Run** or **Talk**.
 
 If you fight, the game switches to a dedicated **battle screen**: a turn-based arena where your party lines up on one side and the enemies on the other. Turns proceed in order, and your party acts in the order you arranged on the formation screen.
 
+<!-- lore:skip -->
 <p align="center">
   <img src="assets/battle_arena_daylight.png" alt="A map with fog of war and a party of adventurers" width="720">
 </p>
 
 In the battle arena depicted above, you can see the party facing off a goblin. It is the ranger's turn and you can see how many moves he has left. The party status is shown on the right and the current character's options are display below that. The ranger can cast spells, use a ranged weapon, throw a torch, and do a few other things.
+<!-- /lore:skip -->
 
 On a character's turn you can move up to that class's movement budget (the `Range` value in the [Character Classes](#character-classes) table — a nimble Thief covers far more ground than a Wizard) and then take one action:
 
@@ -114,27 +131,32 @@ On a character's turn you can move up to that class's movement budget (the `Rang
 
 Controls in the arena:
 
-| Key | Action |
-|---|---|
-| `↑ ↓ ← →` | Move the cursor, or step the active combatant |
-| `Enter` | Activate the highlighted action / confirm a target |
-| `1`–`9` | Pick an option from a list (target, spell, item) |
-| `Space` | End your turn |
-| `Esc` | Cancel the current sub-mode (e.g. back out of the target picker) |
+| Key | Action | Touch |
+|---|---|---|
+| `↑ ↓ ← →` | Move the cursor, or step the active combatant | Tap a tile to walk there; tap an enemy at the end of a line to attack it |
+| `Enter` | Activate the highlighted action / confirm a target | Tap an action icon once to see what it does, and again to use it; when aiming, tap a tile to aim and tap it again to fire, cast or throw |
+| `1`–`9` | Pick an option from a list (target, spell, item) | Tap the option |
+| `Space` | End your turn | The **End Turn** action |
+| `Esc` | Cancel the current sub-mode (e.g. back out of the target picker) | **Cancel** in the actions panel |
+
+On a touch screen you can also drag the arena to look around, tap **Zoom out** to see the whole field, tap the battle log for the full log, and tap **COMBATANTS ⓘ** for everyone's gear and effects.
 
 ### Darkness in Combat
 
 Your character can only target monsters that he can see, so when fighting in the dark it helps to throw a torch or to cast a light spell.
 
+<!-- lore:skip -->
 <p align="center">
   <img src="assets/battle_arena_night.png" alt="A map with fog of war and a party of adventurers" width="720">
 </p>
 
 A battle that takes place in darkness is harder because you can't see your enemies at first. Here you can only see one of the orcs that happens to be standing near a torch. The party has already thrown a torch to try and reveal the other orcs. A light spell would work great here.
+<!-- /lore:skip -->
 
 Once battle is joined there is no fleeing — the time to run is on the encounter screen. The fight ends when one side is wiped out; win, and you return to the map with any spoils. If your whole party falls, the adventure ends on a somber screen that offers to **continue from your last save** or start a new game.
 
 Gear wears out with use. A weapon loses a little durability each time it lands a blow, and body armor each time its wearer is hit; the Party screen and character sheets show each piece's condition. Worn gear works just as well, but it sells for less (a shop pays in proportion to how much durability is left), and when a piece's durability runs out it **breaks** and is lost. Keep a spare weapon in the stash for long dungeon crawls.
+<!-- /lore -->
 
 ### The Party and Character Sheets
 
@@ -144,7 +166,7 @@ You can view your party and get access to party effects like Detect Traps, Infra
   <img src="assets/party_screen.png" alt="The party screen" width="720">
 </p>
 
-To use a character's abilities, such as crafting potions or arrows, select the character to open their character sheet. This shows the character's status and lets you equip items, use special abilities, and cast spells outside of combat. Casting a healing spell such as **Minor Healing** opens a target picker listing the party with each member's HP: move the highlight with the arrow keys and press `Enter` (or click) to heal that member, or `Esc` to cancel. **Resurrection** works the same way, but only fallen members can be picked. The whole Party screen can be driven from the keyboard.
+To use a character's abilities, such as crafting potions or arrows, select the character to open their character sheet. This shows the character's status and lets you equip items, use special abilities, and cast spells outside of combat. Casting a healing spell such as **Minor Healing** opens a target picker listing the party with each member's HP: move the highlight with the arrow keys and press `Enter` (or click or tap) to heal that member, or `Esc` to cancel. **Resurrection** works the same way, but only fallen members can be picked. The whole Party screen can be driven from the keyboard. On a touch screen, open it with the **Party** button, tap to select, and press and hold an item or effect to read its description.
 
 <p align="center">
   <img src="assets/character_sheet.png" alt="The party screen" width="720">
@@ -154,7 +176,7 @@ To use a character's abilities, such as crafting potions or arrows, select the c
 
 Quests are offered by the world's people and markers. Walk into a quest giver and you'll see what they're asking, with the choice to **Accept** or **Decline** (arrow keys and `Enter` work here too). Accepting adds the quest to your log, and the quest's targets begin to glow gold in the world.
 
-Press `Q` at any time to open the **Quest Log**. Your adventure's **main quest** is pinned to the top with a ★; below it, quests are grouped into **Active**, **Ready to Turn In**, and **Completed**. Each entry shows the quest's current objective, and opening it reveals the description and every step with its details. Use `↑` `↓` to move between quests, `Enter` (or `→` / `←`) to open and close one, and the mouse wheel or `Page Up` / `Page Down` to scroll. `Q` or `Esc` closes the log.
+Press `Q` at any time to open the **Quest Log**. Your adventure's **main quest** is pinned to the top with a ★; below it, quests are grouped into **Active**, **Ready to Turn In**, and **Completed**. Each entry shows the quest's current objective, and opening it reveals the description and every step with its details. Use `↑` `↓` to move between quests, `Enter` (or `→` / `←`) to open and close one, and the mouse wheel or `Page Up` / `Page Down` to scroll. `Q` or `Esc` closes the log. On a touch screen, open it with the **Quests** button, tap a quest to open it, and swipe to scroll.
 
 Objectives come in several kinds:
 
@@ -173,7 +195,7 @@ Completing the **main quest** brings a special celebration and a recap of your w
 
 The world remembers its own history, and some of it is written down. Bookshelves, plaques, gravestones and inscriptions can be **read**: walk into one and its text opens on the page (you stay where you are). Some items are readable too: a book, a scroll or a letter in the Party screen (`P`) has a **Use** option that reads it, and reading never uses the item up.
 
-The **first** time you read a piece of lore, every living member of the party earns experience (usually 25), and the lore is added to your **Journal**. Press `J` to open it: everything you've read is listed newest first, with **tags** like *History* or *Legends* you can click to show related lore, and a search box. Pick an entry to read it again; `↑` `↓` move between entries, and `J` or `Esc` closes the journal.
+The **first** time you read a piece of lore, every living member of the party earns experience (usually 25), and the lore is added to your **Journal**. Press `J` to open it: everything you've read is listed newest first, with **tags** like *History* or *Legends* you can click to show related lore, and a search box. Pick an entry to read it again; `↑` `↓` move between entries, and `J` or `Esc` closes the journal. On a touch screen, open it with the **Journal** button and tap an entry to read it. The journal also starts out with a few **How to Play** entries, copied from this manual, covering exploring, combat and touch controls, so the essentials are always a keypress away.
 
 ### Exploring Dungeons
 
@@ -183,7 +205,7 @@ Many dungeons are **generated**: their layout is laid out fresh for each new gam
 
 Down here you'll find waiting **monsters**, and in some places monster **lairs**. Engaging one drops you into the combat arena; importantly, a foe you defeat and a lair you clear are **gone for good** — neither respawns — so every fight you win makes the dungeon a little safer to backtrack through. Watch for traps and pick or unlock the doors barring your way.
 
-**Treasure chests** hold gold and items. Step onto one and choose **Open** to take its contents, or **Leave** to come back for it later. An opened chest stays empty for good, even if you leave and return.
+**Treasure chests** hold gold and items. Step onto one and choose **Open** to take its contents, or **Leave** to come back for it later (tap either on a touch screen). An opened chest stays empty for good, even if you leave and return.
 
 Defeat **every** foe on every floor and the dungeon is **cleared**: the whole party earns a one-time experience bonus, and from then on its entrance placard is marked **✓ Cleared**. When you've had your fill (or found what you came for), make your way back up the stairs to return to the surface.
 
@@ -193,7 +215,7 @@ On your very first playthrough, your party will start off weak with only a few s
 
 ### Game Saves
 
-Your progress is saved automatically as you play, so you can step away and pick up where you left off. Press `⌘S` (Mac) or `Ctrl-S` (Windows / Linux) to open the **save menu**, which has three manual save slots and an **Export Save File** button that downloads your game. Save games depend on your browser's local storage, which means they will be lost if you clear your browser's data, so export a copy of any game you care about.
+Your progress is saved automatically as you play, so you can step away and pick up where you left off. Press `⌘S` (Mac) or `Ctrl-S` (Windows / Linux) to open the **save menu**, which has three manual save slots and an **Export Save File** button that downloads your game. On a tablet or phone there is no save-menu button yet, so you rely on the automatic save there. Save games depend on your browser's local storage, which means they will be lost if you clear your browser's data, so export a copy of any game you care about.
 
 ---
 

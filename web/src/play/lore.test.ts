@@ -72,6 +72,24 @@ describe("journal", () => {
     expect(journalEntries(catalog, undefined)).toEqual([]);
   });
 
+  it("adds known_from_start lore without a read, after discovered lore", () => {
+    const withGuides = normalizeLore([
+      ...catalog,
+      { id: "g1", name: "How to Play", known_from_start: true, paragraphs: ["Walk."] },
+      { id: "g2", name: "Combat", known_from_start: "true", paragraphs: ["Fight."] },
+      { id: "g3", name: "Off", known_from_start: false, paragraphs: ["No."] },
+    ]);
+    expect(withGuides.find((l) => l.id === "g1")?.knownFromStart).toBe(true);
+    expect(withGuides.find((l) => l.id === "g3")?.knownFromStart).toBeUndefined();
+    expect(journalEntries(withGuides, undefined).map((l) => l.id)).toEqual(["g1", "g2"]);
+    // A guide the party also read elsewhere is listed once, by its read.
+    expect(journalEntries(withGuides, ["a", "g2"]).map((l) => l.id)).toEqual([
+      "g2",
+      "a",
+      "g1",
+    ]);
+  });
+
   it("collects tags case-insensitively, sorted", () => {
     expect(loreTags(catalog)).toEqual(["History", "legends", "Orcs"]);
   });

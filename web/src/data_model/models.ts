@@ -537,6 +537,11 @@ const DEFS: Record<ModelKey, ModelDef> = {
         label: "XP",
         format: (v) => (typeof v === "number" ? `${v}` : "25"),
       },
+      {
+        field: "known_from_start",
+        label: "From Start",
+        format: (v) => (v === true ? "✓" : ""),
+      },
     ],
   },
   fx: {

@@ -71,6 +71,22 @@ const OPTIONAL_NUMBER_FIELDS: Record<string, readonly string[]> = {
   npcs: ["exploration_xp"],
 };
 
+/** Optional checkbox fields injected per model even when a record
+ *  hasn't set them. Left unchecked on a record that never had the
+ *  field, nothing is written. Each has a help line under the box.
+ *    - lore.known_from_start — in every player's journal from the
+ *      start of the game (how-to-play entries). See play/lore.ts. */
+const OPTIONAL_BOOLEAN_FIELDS: Record<string, Record<string, string>> = {
+  lore: {
+    known_from_start:
+      "In every player's journal from the start of the game, without being found or read (no XP). Use it for how-to-play entries.",
+  },
+};
+
+function getOptionalBooleanHelp(key: string, modelKey?: string): string | null {
+  return (modelKey && OPTIONAL_BOOLEAN_FIELDS[modelKey]?.[key]) ?? null;
+}
+
 /** Combat behaviors a monster ability can have (MonsterSpellType). */
 const MONSTER_ABILITY_BEHAVIORS: ReadonlyArray<{ value: string; label: string }> = [
   { value: "damage", label: "Damage — dice at one target; save_dc = DEX save for half" },
@@ -202,6 +218,7 @@ function inferKind(
   // params) likewise.
   if (getParamsFieldConfig(key, modelKey) !== null) return "json";
   if (isOptionalNumberField(key, modelKey)) return "number";
+  if (getOptionalBooleanHelp(key, modelKey) !== null) return "boolean";
   // Prefer the actual record's value; fall back to a sample peer.
   const v = value ?? sample;
   if (Array.isArray(v) || (v !== null && typeof v === "object")) return "json";
@@ -251,6 +268,9 @@ function buildFieldList(
   }
   for (const k of (modelKey && OPTIONAL_NUMBER_FIELDS[modelKey]) || []) {
     if (!fields.some((f) => f.key === k)) fields.push({ key: k, kind: "number" });
+  }
+  for (const k of Object.keys((modelKey && OPTIONAL_BOOLEAN_FIELDS[modelKey]) || {})) {
+    if (!fields.some((f) => f.key === k)) fields.push({ key: k, kind: "boolean" });
   }
   return fields;
 }
@@ -864,6 +884,11 @@ function FieldRow({
             />
             <span className="text-parchment/80">{value}</span>
           </label>
+          {getOptionalBooleanHelp(spec.key, modelKey) ? (
+            <p className="mt-1 text-xs text-parchment/60">
+              {getOptionalBooleanHelp(spec.key, modelKey)}
+            </p>
+          ) : null}
         </div>
       </div>
     );
