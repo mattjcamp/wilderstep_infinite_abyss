@@ -109,12 +109,12 @@
         "How to Play"
       ],
       "xp": 0,
-      "known_from_start": true,
       "paragraphs": [
-        "Wilderstep also plays on touch screens. On a tablet or phone the game shows on-screen controls in place of the keyboard, and the Player's Manual and these How to Play entries list the touch control next to each key. Hold the device sideways: the game plays in landscape only, and asks you to rotate the screen if you hold it upright.",
+        "When you play on a tablet or phone the game shows on-screen controls in place of the keyboard. The mobile version of the game plays in landscape only, so you will need to rotate the screen",
         "On a tablet, the direction pad sits in the bottom-left corner of the map and the menu buttons (Party, Quests, Journal, Log, Help and Map) in the bottom-right, with a Fullscreen button in the top-right corner where the browser supports it. On a phone, the same controls move into a column on the left side of the screen so nothing covers the map, and the adventure log is behind the Log button.",
-        "There is no hover on a touch screen, so press and hold anything (an item, an effect, a disabled button) to see the details a mouse would show as a tooltip. Menus and dialogs work by tapping: tap a row to choose it and tap a button to confirm."
-      ]
+        "Press and hold items to see detailed information (in the full screen version you would press Enter)."
+      ],
+      "known_from_start": true
     },
     {
       "id": "howto_exploring",
@@ -123,13 +123,11 @@
         "How to Play"
       ],
       "xp": 0,
-      "known_from_start": true,
       "paragraphs": [
-        "You will see trees, mountains and points of interest like towns depicted on the map. The white \"cloud cover\" hides areas of the map that you have not explored. Some maps shroud unexplored ground in darkness instead — often only at night, so the same map may be clouded by day and dark after sunset. At the bottom of the screen you will see a readout that displays the day and time and the moon phase. The map will get dark at night.",
-        "You explore the world on a grid, moving one tile per step using the controls below.",
-        "↑ ↓ ← → or W A S D: Move the party one tile. Touch: ▲ ▼ ◀ ▶ on the direction pad (hold to keep walking), or tap a tile to walk there.",
-        "Space: Wait a turn in place (the world still moves around you). Touch: Wait in the middle of the direction pad.",
-        "P: Party screen — roster, gold, shared stash, active effects. Touch: Party.",
+        "Wilderstep has two types of gameplay: overview maps and battles. The overview map shows the world that your party is in: it includes lands, towns, dungeons and anything else that you can explore. The map shows points of interest, a log that records notable events  and a readout of the time and moon phase. Battles take place when you face an enemy. In battle, you will have each character drawn along with the enemies you face.",
+        "To move around use the ↑ ↓ ← → or W A S D keys in full-screen mode. On smaller screens or mobile devices move the party by touching the screen or using the keypad that appears with these symbols: ▲ ▼ ◀ ▶ ",
+        "Press Space to wait a turn (the world still moves around you). On small screens touch the middle of the direction pad.",
+        "Press P to see the Party screen — roster, gold, shared stash, active effects. On small screens touch the Party button.",
         "Q: Quest log — active and completed quests. Touch: Quests.",
         "L: Adventure log — the full back-buffer of in-world messages. Touch: Log.",
         "J: Journal — the lore you have discovered. Touch: Journal.",
@@ -142,7 +140,8 @@
         "Light matters once you leave open daylight. The party carries a light radius that brightens nearby tiles; a lit Torch or the Light spell extends it, and a Dwarf's Infravision lets that character see in pure darkness without one but only in shades of red. Effects that last for a number of steps — light included — tick down as you move, so keep an eye on the Effects panel of the Party screen (P). If a party member can Detect Traps (any Thief, or a Ranger from level 3), hidden traps within your light radius show up as red marks before you blunder onto them.",
         "A few other things you'll find out in the world: step onto a boat to sail across water, and onto land to disembark — and unattended shop counters and temples let you trade or buy healing without an NPC to broker it. Shops remember their stock: what you buy is gone until someone sells it back, and anything you sell stays on that counter for you to buy again later. Worn gear sells for less (see Turn-Based Combat).",
         "When you step onto a road out of the current map or a dungeon entrance, a placard tells you where it leads before you commit. It shows the place's name and description, whether your party has been there (Explored / Unexplored), a gold ⚜ Quest tag and the objective when one of your active quests needs something there, and a green ✓ Cleared tag on a dungeon you've already emptied of foes. Press Enter to travel (or descend), or Esc to stay where you are; on a touch screen, tap the travel button or Stay."
-      ]
+      ],
+      "known_from_start": true
     },
     {
       "id": "howto_combat",
