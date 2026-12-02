@@ -6,6 +6,8 @@
  * iPad and desktop are untouched.
  */
 
+import { isDemoBuild } from "./demoBuild";
+
 export function isAndroidUa(userAgent: string): boolean {
   return /Android/.test(userAgent);
 }
@@ -148,7 +150,8 @@ const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
  * never see the manifest — their behaviour stays exactly as before.
  */
 export function setUpAndroidInstall(): void {
-  if (typeof document === "undefined") return;
+  // Demo builds (itch.io) run in itch's frame — no install there.
+  if (typeof document === "undefined" || isDemoBuild) return;
   ensureInstallListeners();
   try {
     if (!document.querySelector('link[rel="manifest"]')) {

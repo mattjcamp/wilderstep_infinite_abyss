@@ -735,6 +735,7 @@ import {
 import { refreshOnViewportChange, SafariNote, useSafariNote, useVisibleViewport } from "./PlayViewport";
 import { setBusy, useBusy } from "@/play/busy";
 import { LoadingNotice } from "@/play/LoadingNotice";
+import { startCacheWorker } from "@/util/cacheWorker";
 
 /** Cells the kernel reads. Mirrors `TileType` from the editor without
  *  pulling that module's React-side type in. The cell carries every
@@ -1111,6 +1112,10 @@ export function PlayHost() {
    *  the fading "Loading…" notice. */
   const loadingBusy = useBusy();
   useEffect(() => () => setBusy("map", false), []);
+  // Main site: start the download cache (no-op in dev / other builds).
+  useEffect(() => {
+    startCacheWorker();
+  }, []);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const simRef = useRef<MapSimulation | null>(null);
   const saveRef = useRef<WorldSave | null>(null);

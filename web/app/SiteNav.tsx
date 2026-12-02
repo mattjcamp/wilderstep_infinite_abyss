@@ -20,6 +20,7 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { Soundtrack } from "@/audio/SoundtrackPlayer";
 import { withBasePath } from "@/util/basePath";
+import { isDemoBuild } from "@/util/demoBuild";
 import { usePublishServer } from "@/editor/usePublishServer";
 import {
   publishSignInUrl,
@@ -40,8 +41,9 @@ export function SiteNav() {
     if (pathname && !pathname.startsWith("/play")) Soundtrack.stop();
   }, [pathname]);
 
-  // Immersive full-screen gameplay gets no chrome.
-  if (pathname?.startsWith("/play/active")) return null;
+  // Immersive full-screen gameplay gets no chrome. Neither does a
+  // single-adventure demo build (itch.io) — there's nowhere to go.
+  if (pathname?.startsWith("/play/active") || isDemoBuild) return null;
 
   const signedIn = !!(reachable && authenticated && handle);
 

@@ -175,10 +175,31 @@ export function PlayCombatHost({
             // (modules/<id>/party.json + characters.json) via loadParty
             // rather than the hand-built demo party. `monsterNames`
             // names the encounter's monster catalog ids.
+            // Added WITHOUT autostart so the "Loading…" hook below is in
+            // place first: CombatScene has nothing to preload, so it
+            // would otherwise run create() inside add() itself.
             const battle = g.scene.add(
               "CombatScene",
               CombatScene as unknown as typeof Phaser.Scene,
-              true,
+              false,
+            );
+            // create() is async (it fetches the roster and loads the
+            // party / monster art) — hide "Loading…" once it finishes.
+            if (battle) {
+              const sceneWithCreate = battle as unknown as {
+                create: (...args: unknown[]) => unknown;
+              };
+              const create = sceneWithCreate.create.bind(battle);
+              sceneWithCreate.create = (...args: unknown[]) => {
+                const result = create(...args);
+                void Promise.resolve(result).finally(() => setBusy("combat", false));
+                return result;
+              };
+            } else {
+              setBusy("combat", false);
+            }
+            g.scene.start(
+              "CombatScene",
               {
                 fromWorld: true,
                 silent: true,
@@ -216,8 +237,6 @@ export function PlayCombatHost({
                 },
               },
             );
-            if (battle) battle.events.once("create", () => setBusy("combat", false));
-            else setBusy("combat", false);
           },
         },
       });

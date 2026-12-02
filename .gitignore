@@ -24,3 +24,7 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 _to_delete/
+
+# itch.io demo build (npm run build:itch)
+web/itch-build/
+web/wilderstep-itch.zip

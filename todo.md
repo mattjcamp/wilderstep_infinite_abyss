@@ -1,4 +1,6 @@
 # TODO
+- Make sure that The Crystal Skull is audience worthy for itch.io before publishing the page
+- Make YouTube game trailer
 
 # Module Generator Pre-Work
 - Create spreadsheet template with all the lore we think we would use for a pre-rolled adventure. Spend time designing with LLM. Make enough for one small module. If the system works well, create a template that other people could use to fill in for us (I may hire a few writers).
@@ -21,6 +23,8 @@ To find the Mac IP address:
     ipconfig getifaddr en0
 
 cd web
+
+run npm run build:itch
 
 npm run dev:all
 npm run build:manual

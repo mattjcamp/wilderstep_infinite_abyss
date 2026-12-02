@@ -11,6 +11,8 @@
  * false and the editor hides the Publish buttons.
  */
 
+import { isDemoBuild } from "@/util/demoBuild";
+
 const PUBLISH_HOST =
   (typeof process !== "undefined" &&
     process.env.NEXT_PUBLIC_PUBLISH_HOST) ||
@@ -120,7 +122,8 @@ export function publishSignOutUrl(): string {
  *  Returns all-false on any error (network, CORS, timeout). Safe to
  *  call from any environment — inert outside the browser. */
 export async function probePublishServer(): Promise<PublishStatus> {
-  if (typeof window === "undefined") {
+  // Demo builds (itch.io) have no editor or accounts — don't probe.
+  if (typeof window === "undefined" || isDemoBuild) {
     return { available: false, authenticated: false, handle: null };
   }
   try {

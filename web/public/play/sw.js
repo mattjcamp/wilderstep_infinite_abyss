@@ -4,7 +4,10 @@
  * to the network exactly as if there were no worker, so a new deploy is
  * picked up immediately and a stale cache can never hold the game back.
  *
- * Registered only on Android (see src/util/androidApp.ts), scoped to
+ * Placeholder used in `npm run dev` and builds without the cache. The
+ * main-site build (`npm run build:pages`) replaces this file in out/play/
+ * with the download-cache worker (scripts/write-pages-sw.mjs). Android
+ * install registration (src/util/androidApp.ts) uses the same path, scoped to
  * the /play/ folder it lives in.
  */
 self.addEventListener("install", () => {

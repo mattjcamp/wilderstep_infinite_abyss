@@ -50,6 +50,8 @@ import {
   toggleFullscreen,
 } from "@/util/fullscreen";
 import { isAndroid } from "@/util/androidApp";
+import { isDemoBuild } from "@/util/demoBuild";
+import { startCacheWorker } from "@/util/cacheWorker";
 import type { WorldSave } from "@/play/saveTypes";
 
 /** Fades the title art's left/right edges and lower foreground into
@@ -123,6 +125,11 @@ export function PlayLanding() {
     (catalog.kind === "ok"
       ? catalog.modules.find((m) => m.id === id)?.title
       : undefined) ?? id;
+
+  // Main site: start the download cache (no-op in dev / other builds).
+  useEffect(() => {
+    startCacheWorker();
+  }, []);
 
   useEffect(() => {
     setPreferredId(loadCurrentAdventureId());
@@ -436,13 +443,16 @@ export function PlayLanding() {
           })}
         </section>
 
-        {/* Change which adventure this screen is connected to. */}
-        <Link
-          href="/play/new"
-          className="rounded-md border border-amber-300/40 bg-ink/40 px-5 py-2 text-center text-parchment shadow transition hover:border-amber-300/70 hover:bg-ink/20"
-        >
-          Choose a New Adventure
-        </Link>
+        {/* Change which adventure this screen is connected to (not in
+            a single-adventure demo build). */}
+        {isDemoBuild ? null : (
+          <Link
+            href="/play/new"
+            className="rounded-md border border-amber-300/40 bg-ink/40 px-5 py-2 text-center text-parchment shadow transition hover:border-amber-300/70 hover:bg-ink/20"
+          >
+            Choose a New Adventure
+          </Link>
+        )}
 
         {/* Export / Import — file-based saves that survive cleared
             browser data. Export downloads the current auto-save;
