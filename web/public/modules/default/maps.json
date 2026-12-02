@@ -30953,16 +30953,6 @@
         ]
       ],
       "lighting": "twilight",
-      "soundtrack": [
-        "/audio/Sweet Child O' Mine.mp3",
-        "/audio/africa.mp3",
-        "/audio/Stayin' Alive.mp3",
-        "/audio/All Of My Love.mp3",
-        "/audio/Gimme Gimme Gimme.mp3",
-        "/audio/HALLELUJAH.mp3",
-        "/audio/Sound of Silence.mp3",
-        "/audio/Taketh A Chance On Me.mp3"
-      ],
       "passive_regen": {
         "hp": 1,
         "mp": 1
