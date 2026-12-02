@@ -18,6 +18,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { setTouchUiActive } from "@/play/touchMode";
+import { AndroidAppButtons, useAndroidApp } from "./AndroidAppButtons";
 
 const TOUCH_PREF_KEY = "wilderstep.touchUi";
 
@@ -156,6 +157,24 @@ function usePortrait(): boolean {
   return portrait;
 }
 
+/** D-pad arrow as an SVG triangle. The ▲ ◀ ▶ ▼ characters looked
+ *  different from device to device (iPhone draws ◀ ▶ as colored emoji),
+ *  so every arrow is drawn the same flat way here. */
+function Arrow({ dir }: { dir: "up" | "down" | "left" | "right" }) {
+  const rotate = { up: 0, right: 90, down: 180, left: 270 }[dir];
+  return (
+    <svg
+      viewBox="0 0 10 10"
+      className="h-[0.8em] w-[0.8em]"
+      fill="currentColor"
+      aria-hidden
+      style={{ transform: `rotate(${rotate}deg)` }}
+    >
+      <path d="M5 1 L9.5 9 L0.5 9 Z" />
+    </svg>
+  );
+}
+
 // ── Buttons ────────────────────────────────────────────────────────
 
 /** Delay before a held d-pad button starts repeating, then the repeat
@@ -258,13 +277,13 @@ export function ExplorationTouchControls() {
       {/* D-pad — bottom-left, clear of the 32px log strip. */}
       <div className="absolute bottom-12 left-4 grid grid-cols-3 grid-rows-3 gap-1">
         <span />
-        <TouchButton label="Up" keyName="ArrowUp" repeat className={DPAD}>▲</TouchButton>
+        <TouchButton label="Up" keyName="ArrowUp" repeat className={DPAD}><Arrow dir="up" /></TouchButton>
         <span />
-        <TouchButton label="Left" keyName="ArrowLeft" repeat className={DPAD}>◀</TouchButton>
+        <TouchButton label="Left" keyName="ArrowLeft" repeat className={DPAD}><Arrow dir="left" /></TouchButton>
         <TouchButton label="Wait a turn" keyName=" " className={`${DPAD} text-xs`}>Wait</TouchButton>
-        <TouchButton label="Right" keyName="ArrowRight" repeat className={DPAD}>▶</TouchButton>
+        <TouchButton label="Right" keyName="ArrowRight" repeat className={DPAD}><Arrow dir="right" /></TouchButton>
         <span />
-        <TouchButton label="Down" keyName="ArrowDown" repeat className={DPAD}>▼</TouchButton>
+        <TouchButton label="Down" keyName="ArrowDown" repeat className={DPAD}><Arrow dir="down" /></TouchButton>
         <span />
       </div>
       {/* Menus — bottom-right column. */}
@@ -299,6 +318,9 @@ const PHONE_BTN = "h-9 w-full px-1 text-[13px]";
  *  unmounted — during combat, which gets the full width. */
 export function PhoneControlPanel({ hidden = false }: { hidden?: boolean }) {
   const fullscreenOk = useFullscreenSupported();
+  /** Android only (null elsewhere): its own Fullscreen / Install
+   *  buttons replace the generic Fullscreen key button. */
+  const android = useAndroidApp();
   return (
     <aside
       className={`${hidden ? "hidden" : "flex"} h-full w-[188px] shrink-0 flex-col justify-between gap-2 border-r border-parchment/15 bg-ink/95 p-2`}
@@ -312,7 +334,9 @@ export function PhoneControlPanel({ hidden = false }: { hidden?: boolean }) {
         <TouchButton label="Hold to see the whole map" keyName="z" hold className={PHONE_BTN}>
           Map
         </TouchButton>
-        {fullscreenOk ? (
+        {android ? (
+          <AndroidAppButtons app={android} />
+        ) : fullscreenOk ? (
           <TouchButton label="Fullscreen" keyName="f" className={`${PHONE_BTN} col-span-2`}>
             ⛶ Fullscreen
           </TouchButton>
@@ -320,13 +344,13 @@ export function PhoneControlPanel({ hidden = false }: { hidden?: boolean }) {
       </div>
       <div className="grid grid-cols-3 grid-rows-3 justify-items-center gap-1 self-center">
         <span />
-        <TouchButton label="Up" keyName="ArrowUp" repeat className={PHONE_DPAD}>▲</TouchButton>
+        <TouchButton label="Up" keyName="ArrowUp" repeat className={PHONE_DPAD}><Arrow dir="up" /></TouchButton>
         <span />
-        <TouchButton label="Left" keyName="ArrowLeft" repeat className={PHONE_DPAD}>◀</TouchButton>
+        <TouchButton label="Left" keyName="ArrowLeft" repeat className={PHONE_DPAD}><Arrow dir="left" /></TouchButton>
         <TouchButton label="Wait a turn" keyName=" " className={`${PHONE_DPAD} text-xs`}>Wait</TouchButton>
-        <TouchButton label="Right" keyName="ArrowRight" repeat className={PHONE_DPAD}>▶</TouchButton>
+        <TouchButton label="Right" keyName="ArrowRight" repeat className={PHONE_DPAD}><Arrow dir="right" /></TouchButton>
         <span />
-        <TouchButton label="Down" keyName="ArrowDown" repeat className={PHONE_DPAD}>▼</TouchButton>
+        <TouchButton label="Down" keyName="ArrowDown" repeat className={PHONE_DPAD}><Arrow dir="down" /></TouchButton>
         <span />
       </div>
     </aside>

@@ -8266,9 +8266,11 @@ export function PlayHost() {
          *  battle scene gets the full width (hidden, not unmounted, so
          *  the log keeps its timestamps). The world canvas's
          *  ResizeObserver re-shapes the frame when it appears / goes. */}
-        {phoneLayout ? <PhoneControlPanel hidden={!!combat} /> : null}
+        {/* Every touch device (phone AND tablet) gets the controls in
+         *  this left column instead of floating over the map. */}
+        {touchUi ? <PhoneControlPanel hidden={!!combat} /> : null}
         <PlayExplorationPanel
-          hidden={!!combat || phoneLayout}
+          hidden={!!combat || touchUi}
           messages={logMessages}
           storyLines={storyLines}
           clockMinutes={clockMinutes}
@@ -8347,7 +8349,8 @@ export function PlayHost() {
         {touchUi && state.save ? (
           // Combat needs no overlay: the battle scene handles touch
           // itself (tap tiles / icons, in-panel Cancel while aiming).
-          combat || phoneLayout ? null : <ExplorationTouchControls />
+          // (Exploration controls live in PhoneControlPanel, left.)
+          combat || touchUi ? null : <ExplorationTouchControls />
         ) : null}
         </div>
       </div>

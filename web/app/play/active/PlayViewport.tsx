@@ -96,6 +96,8 @@ export function useVisibleViewport(enabled: boolean): VisibleViewport | null {
     vv?.addEventListener("scroll", schedule);
     window.addEventListener("resize", schedule);
     window.addEventListener("orientationchange", onOrientation);
+    // Entering / leaving fullscreen (Android) resizes the visible area.
+    document.addEventListener("fullscreenchange", onOrientation);
 
     return () => {
       clearTimeout(timer);
@@ -105,6 +107,7 @@ export function useVisibleViewport(enabled: boolean): VisibleViewport | null {
       vv?.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
       window.removeEventListener("orientationchange", onOrientation);
+      document.removeEventListener("fullscreenchange", onOrientation);
       html.style.overflow = prev.htmlOverflow;
       html.style.overscrollBehavior = prev.htmlOverscroll;
       body.style.overflow = prev.bodyOverflow;

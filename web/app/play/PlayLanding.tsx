@@ -49,6 +49,7 @@ import {
   isFullscreen,
   toggleFullscreen,
 } from "@/util/fullscreen";
+import { isAndroid } from "@/util/androidApp";
 import type { WorldSave } from "@/play/saveTypes";
 
 /** Fades the title art's left/right edges and lower foreground into
@@ -168,14 +169,17 @@ export function PlayLanding() {
     if (!windowedByChoice()) enterFullscreen();
 
     // First-gesture fallback (direct load / refresh).
+    const gestureEvent = isAndroid() ? "click" : "pointerdown";
     const autoEnter = (e: Event) => {
       // F is handled by the toggle below.
       if (e instanceof KeyboardEvent && e.key.toLowerCase() === "f") return;
       if (!windowedByChoice()) enterFullscreen();
-      window.removeEventListener("pointerdown", autoEnter);
+      window.removeEventListener(gestureEvent, autoEnter);
       window.removeEventListener("keydown", autoEnter);
     };
-    window.addEventListener("pointerdown", autoEnter);
+    // Android: a touch pointerdown isn't a gesture Chrome accepts for
+    // fullscreen; the tap's click is. Everywhere else: unchanged.
+    window.addEventListener(gestureEvent, autoEnter);
     window.addEventListener("keydown", autoEnter);
 
     // F toggles, as in the game.
@@ -197,7 +201,7 @@ export function PlayLanding() {
     document.addEventListener("webkitfullscreenchange", onChange);
 
     return () => {
-      window.removeEventListener("pointerdown", autoEnter);
+      window.removeEventListener(gestureEvent, autoEnter);
       window.removeEventListener("keydown", autoEnter);
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("fullscreenchange", onChange);

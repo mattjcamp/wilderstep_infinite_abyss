@@ -17,6 +17,8 @@
  * browsers exit fullscreen on Esc as usual.
  */
 
+import { isAndroid, lockLandscape, unlockOrientation } from "./androidApp";
+
 type FsDocument = Document & {
   webkitFullscreenElement?: Element | null;
   webkitExitFullscreen?: () => Promise<void> | void;
@@ -47,7 +49,11 @@ export function enterFullscreen(): void {
       ? el.requestFullscreen({ navigationUI: "hide" })
       : el.webkitRequestFullscreen?.();
     void Promise.resolve(p)
-      .then(() => keyboardApi()?.lock?.(["Escape"]))
+      .then(() => {
+        // Android: hold landscape while fullscreen (only allowed then).
+        if (isAndroid()) lockLandscape();
+        return keyboardApi()?.lock?.(["Escape"]);
+      })
       .catch(() => {
         // Refused (no gesture / not allowed) — stay windowed.
       });
@@ -61,6 +67,7 @@ export function exitFullscreen(): void {
   const d = document as FsDocument;
   try {
     keyboardApi()?.unlock?.();
+    if (isAndroid()) unlockOrientation();
     const p = d.exitFullscreen ? d.exitFullscreen() : d.webkitExitFullscreen?.();
     void Promise.resolve(p).catch(() => {});
   } catch {
