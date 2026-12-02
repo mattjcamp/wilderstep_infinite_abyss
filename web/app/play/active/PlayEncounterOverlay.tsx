@@ -17,7 +17,8 @@
  * Keys: F / R / T, or arrows + Enter.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { TapToContinue } from "@/play/tapToContinue";
 import { spriteUrl } from "@/data_model/spriteUrl";
 import type { SpawnEncounterOptions } from "@/sim/MapSimulation";
 import {
@@ -80,8 +81,11 @@ export function PlayEncounterOverlay({
     setOutcome({ kind: "talk", result: rollTalk(members, roster, options.kind) });
   }, [outcome, talkable, members, roster, options.kind]);
   const doFight = useCallback(() => onFight(), [onFight]);
+  // Once-only: a tap and Enter (or two quick taps) must not both fire.
+  const continuedRef = useRef(false);
   const doContinue = useCallback(() => {
-    if (!outcome) return;
+    if (!outcome || continuedRef.current) return;
+    continuedRef.current = true;
     if (outcome.result.success) onEscape(outcome.kind, outcome.result.message);
     else onFight(outcome.result.message);
   }, [outcome, onEscape, onFight]);
@@ -138,6 +142,26 @@ export function PlayEncounterOverlay({
   const [cursor, setCursor] = useState(0);
   useEffect(() => setCursor(0), [outcome]);
 
+  // After Run / Talk resolves, a tap ANYWHERE continues — on a short
+  // phone screen the result and its button can sit below the fold.
+  // Briefly unarmed so the Run / Talk tap itself can't also continue.
+  const outcomeAt = useRef(0);
+  const outcomeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!outcome) return;
+    outcomeAt.current = performance.now();
+    try {
+      outcomeRef.current?.scrollIntoView({ block: "nearest" });
+    } catch {
+      /* ignore */
+    }
+  }, [outcome]);
+  const onBackdropTap = useCallback(() => {
+    if (!outcome) return;
+    if (performance.now() - outcomeAt.current < 350) return;
+    doContinue();
+  }, [outcome, doContinue]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
@@ -184,12 +208,14 @@ export function PlayEncounterOverlay({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4"
+      className={`fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4${outcome ? " cursor-pointer select-none" : ""}`}
+      onClick={onBackdropTap}
       role="dialog"
       aria-modal="true"
       aria-label="Enemy encounter"
     >
-      <div className="flex max-h-[90dvh] w-full max-w-2xl flex-col rounded-lg border border-ember/40 bg-ink/95 shadow-2xl">
+      {/* Scrolls as a whole on short screens so nothing is ever out of reach. */}
+      <div className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-y-auto overscroll-contain rounded-lg border border-ember/40 bg-ink/95 shadow-2xl">
         <header className="flex items-center gap-4 border-b border-parchment/15 px-4 py-3">
           {lead?.sprite ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -199,7 +225,7 @@ export function PlayEncounterOverlay({
               width={96}
               height={96}
               style={{ imageRendering: "pixelated" }}
-              className="h-24 w-24 shrink-0 rounded border border-ember/40 bg-black/40 object-contain"
+              className="h-24 w-24 shrink-0 rounded border border-ember/40 bg-black/40 object-contain short:h-14 short:w-14"
             />
           ) : null}
           <div className="min-w-0 flex-1">
@@ -262,6 +288,7 @@ export function PlayEncounterOverlay({
 
         {outcome ? (
           <div
+            ref={outcomeRef}
             className={[
               "mx-4 mb-3 rounded border px-3 py-2 text-sm",
               outcome.result.success
@@ -291,6 +318,9 @@ export function PlayEncounterOverlay({
           </div>
         ) : null}
 
+        {outcome ? (
+          <TapToContinue action={outcome.result.success ? "Continue" : "To battle!"} />
+        ) : (
         <footer className="flex flex-wrap items-stretch justify-end gap-2 border-t border-parchment/15 px-4 py-3">
           {actions.map((a, i) => (
             <button
@@ -304,7 +334,7 @@ export function PlayEncounterOverlay({
               title={a.hint}
               className={[
                 "min-w-[8rem] rounded border px-3 py-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-40",
-                a.key === "fight" || (a.key === "continue" && !outcome?.result.success)
+                a.key === "fight"
                   ? "border-ember/60 bg-ember/30 text-parchment hover:bg-ember/50"
                   : "border-parchment/25 bg-ink/40 text-parchment/90 hover:bg-ink/60",
                 cursor === i && a.enabled ? focusRing : "",
@@ -322,6 +352,7 @@ export function PlayEncounterOverlay({
             </button>
           ))}
         </footer>
+        )}
       </div>
     </div>
   );

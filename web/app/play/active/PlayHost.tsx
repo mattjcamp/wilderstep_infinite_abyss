@@ -733,6 +733,8 @@ import {
   useTouchUi,
 } from "./PlayTouchControls";
 import { refreshOnViewportChange, SafariNote, useSafariNote, useVisibleViewport } from "./PlayViewport";
+import { setBusy, useBusy } from "@/play/busy";
+import { LoadingNotice } from "@/play/LoadingNotice";
 
 /** Cells the kernel reads. Mirrors `TileType` from the editor without
  *  pulling that module's React-side type in. The cell carries every
@@ -1105,6 +1107,10 @@ export function PlayHost() {
   /** Bump to force the load effect to re-run when the current map
    *  changes (cross-map link). Same identity = no reload. */
   const [reloadKey, setReloadKey] = useState(0);
+  /** Any /play load in flight (map change, fight starting) — drives
+   *  the fading "Loading…" notice. */
+  const loadingBusy = useBusy();
+  useEffect(() => () => setBusy("map", false), []);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const simRef = useRef<MapSimulation | null>(null);
   const saveRef = useRef<WorldSave | null>(null);
@@ -2893,12 +2899,16 @@ export function PlayHost() {
   // Load save + catalogs + map. Re-runs when `reloadKey` bumps.
   useEffect(() => {
     let cancelled = false;
+    // "Loading…" until the new map's scene has drawn (cleared in the
+    // scene's create(), or below on no-save / error).
+    setBusy("map", true);
     (async () => {
       // `let` because the catalog-load step below may rewrite this
       // reference once it backfills max_hp / max_mp onto save members
       // that were saved before those fields existed.
       let save = loadWorld();
       if (!save) {
+        setBusy("map", false);
         setState({ kind: "no-save" });
         return;
       }
@@ -3183,6 +3193,7 @@ export function PlayHost() {
         setState({ kind: "ok", catalog, save });
       } catch (e) {
         if (cancelled) return;
+        setBusy("map", false);
         setState({
           kind: "error",
           message: e instanceof Error ? e.message : String(e),
@@ -3738,6 +3749,8 @@ export function PlayHost() {
           }
         }
         create() {
+          // The new map is on screen — hide "Loading…".
+          setBusy("map", false);
           this.worldZoom = this.effectiveWorldZoom();
           installWorldAndUiCameras(this, this.worldZoom);
           // FIT scaling changes how big the canvas is on screen when
@@ -8163,8 +8176,8 @@ export function PlayHost() {
   // Render shells.
   if (state.kind === "loading") {
     return (
-      <main className="flex min-h-screen items-center justify-center p-8">
-        <p className="text-parchment/55">Loading…</p>
+      <main className="flex min-h-screen items-center justify-center bg-[#0c0c14] p-8">
+        <LoadingNotice visible />
       </main>
     );
   }
@@ -8250,6 +8263,7 @@ export function PlayHost() {
       }
     >
       {showSafariNote ? <SafariNote onDismiss={dismissSafariNote} /> : null}
+      <LoadingNotice visible={loadingBusy} />
       {/* Stage cell — flexible row. Houses the world canvas AND the
        *  combat canvas as absolutely-positioned siblings so toggling
        *  combat is a `display: none` swap rather than a layout shift.

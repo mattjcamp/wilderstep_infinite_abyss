@@ -153,7 +153,11 @@ export function PlayMainQuestFinale({
 
   return (
     <div
-      className="wsf-root fixed inset-0 z-[60] flex items-center justify-center overflow-hidden p-4"
+      className="wsf-root fixed inset-0 z-[60] flex cursor-pointer items-center justify-center overflow-hidden p-4"
+      // Tap anywhere closes it (after the same grace period as keys).
+      onClick={() => {
+        if (Date.now() - openedAt.current >= KEY_GRACE_MS) onDismiss();
+      }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="wsf-title"
@@ -255,7 +259,10 @@ export function PlayMainQuestFinale({
           <button
             ref={buttonRef}
             type="button"
-            onClick={onDismiss}
+            onClick={(e) => {
+              e.stopPropagation();
+              onDismiss();
+            }}
             className="rounded-lg border border-ember/70 bg-ember/25 px-6 py-2 font-display text-base text-parchment shadow-lg shadow-ember/20 outline-none transition hover:bg-ember/40 focus-visible:ring-2 focus-visible:ring-amber-200"
           >
             Continue adventuring

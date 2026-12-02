@@ -38,12 +38,14 @@ function useCoarsePointer(): boolean {
   return coarse;
 }
 
-/** Footer hint that replaces the Continue button. */
-export function TapToContinue() {
+/** Footer hint that replaces the Continue button. `action` (e.g.
+ *  "To battle!") is shown first when what happens next matters. */
+export function TapToContinue({ action }: { action?: string } = {}) {
   const coarse = useCoarsePointer();
   return (
     <footer className="flex justify-center border-t border-parchment/15 px-5 py-2.5 short:py-1.5">
       <span className="animate-pulse text-sm tracking-wide text-parchment/70">
+        {action ? <strong className="mr-2 font-display text-parchment">{action}</strong> : null}
         {coarse ? "Tap anywhere to continue" : "Click anywhere or press Enter to continue"}
       </span>
     </footer>

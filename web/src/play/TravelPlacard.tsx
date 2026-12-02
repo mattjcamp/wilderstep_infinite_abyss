@@ -20,7 +20,7 @@
  * placard.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function TravelPlacard({
   questName,
@@ -92,6 +92,7 @@ export function TravelPlacard({
       window.removeEventListener("keydown", onKey, { capture: true });
   }, [actions, focused, onTravel, onLater]);
 
+  const openedAt = useRef(performance.now());
   const focusRing = "outline outline-2 outline-amber-200 outline-offset-1";
   const laterIdx = actions.indexOf("later");
   const travelIdx = actions.indexOf("travel");
@@ -102,12 +103,18 @@ export function TravelPlacard({
     : `The party is sent to ${destinationName}.`;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4">
+    <div
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4"
+      // Tap outside the card = "Later" (when the quest allows it).
+      onClick={(e) => {
+        if (e.target === e.currentTarget && onLater && performance.now() - openedAt.current > 350) onLater();
+      }}
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={`Travel to ${destinationName}`}
-        className="flex w-full max-w-md flex-col rounded-lg border border-amber-300/60 bg-ink/95 shadow-2xl shadow-amber-300/20"
+        className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-y-auto overscroll-contain rounded-lg border border-amber-300/60 bg-ink/95 shadow-2xl shadow-amber-300/20"
       >
         <header className="flex items-center justify-between gap-3 border-b border-parchment/15 px-4 py-2.5">
           <h2 className="font-display text-lg text-parchment">

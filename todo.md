@@ -5,6 +5,9 @@
 
 # Publish
 - Consider strategy to publish the game website
+- Create itch.io bundle that includes only one module and no dungeon master tools
+- - Remove the unlicensed content from the published bundle
+
 
 # Varnfell
 

@@ -27,6 +27,7 @@ import { seedBattleCaches } from "@/play/seedBattleCaches";
 import type { WorldSave } from "@/play/saveTypes";
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, RENDER_SCALE, installHiDpiText } from "@/util/renderScale";
 import { refreshOnViewportChange } from "./PlayViewport";
+import { setBusy } from "@/play/busy";
 
 interface Props {
   moduleId: string;
@@ -119,6 +120,8 @@ export function PlayCombatHost({
     let game: import("phaser").Game | null = null;
     // Touch: browser toolbars showing / hiding → re-fit the canvas.
     const stopViewportRefresh = refreshOnViewportChange(() => game);
+    // "Loading…" until the battle scene has drawn.
+    setBusy("combat", true);
 
     (async () => {
       const Phaser = await import("phaser");
@@ -172,7 +175,7 @@ export function PlayCombatHost({
             // (modules/<id>/party.json + characters.json) via loadParty
             // rather than the hand-built demo party. `monsterNames`
             // names the encounter's monster catalog ids.
-            g.scene.add(
+            const battle = g.scene.add(
               "CombatScene",
               CombatScene as unknown as typeof Phaser.Scene,
               true,
@@ -213,6 +216,8 @@ export function PlayCombatHost({
                 },
               },
             );
+            if (battle) battle.events.once("create", () => setBusy("combat", false));
+            else setBusy("combat", false);
           },
         },
       });
@@ -221,6 +226,7 @@ export function PlayCombatHost({
     return () => {
       cancelled = true;
       stopViewportRefresh();
+      setBusy("combat", false);
       if (game) {
         game.destroy(true);
         game = null;
