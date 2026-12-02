@@ -115,9 +115,9 @@ export function PlayJournalOverlay({
             too.
           </p>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          <div className="flex min-h-0 flex-1 flex-col md:flex-row short:flex-row">
             {/* Left: filters + list */}
-            <div className="flex min-h-0 flex-col border-b border-parchment/15 md:w-72 md:border-b-0 md:border-r">
+            <div className="flex min-h-0 flex-col border-b border-parchment/15 md:w-72 md:border-b-0 md:border-r short:w-72 short:shrink-0 short:border-b-0 short:border-r">
               <div className="space-y-2 p-3">
                 <input
                   type="search"

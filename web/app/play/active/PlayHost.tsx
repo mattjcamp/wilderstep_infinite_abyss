@@ -732,6 +732,7 @@ import {
   usePhoneLayout,
   useTouchUi,
 } from "./PlayTouchControls";
+import { refreshOnViewportChange, SafariNote, useSafariNote, useVisibleViewport } from "./PlayViewport";
 
 /** Cells the kernel reads. Mirrors `TileType` from the editor without
  *  pulling that module's React-side type in. The cell carries every
@@ -1095,6 +1096,11 @@ export function PlayHost() {
   const touchUi = useTouchUi();
   /** Phone-sized touch screen: controls replace the side log panel. */
   const phoneLayout = usePhoneLayout(touchUi);
+  /** Touch only: the visible viewport (what the browser's toolbars
+   *  leave), which the play frame is sized to. Null on desktop. */
+  const visibleViewport = useVisibleViewport(touchUi);
+  /** iPhone Chrome / Firefox / Edge: one-line "open in Safari" note. */
+  const [showSafariNote, dismissSafariNote] = useSafariNote(touchUi);
   const [state, setState] = useState<State>({ kind: "loading" });
   /** Bump to force the load effect to re-run when the current map
    *  changes (cross-map link). Same identity = no reload. */
@@ -3376,6 +3382,9 @@ export function PlayHost() {
     let game: import("phaser").Game | null = null;
     let sim: MapSimulation | null = null;
     let resizeObserver: ResizeObserver | null = null;
+    // Touch: browser toolbars showing / hiding → re-fit the canvas.
+    // (Only fires when the touch UI is on; see PlayViewport.tsx.)
+    const stopViewportRefresh = refreshOnViewportChange(() => game);
 
     (async () => {
       const Phaser = await import("phaser");
@@ -7688,6 +7697,7 @@ export function PlayHost() {
       questLogScreenRef.current = null;
       resizeObserver?.disconnect();
       resizeObserver = null;
+      stopViewportRefresh();
       if (game) {
         game.destroy(true);
         game = null;
@@ -8204,7 +8214,7 @@ export function PlayHost() {
     // Scope: /play only. The editors live under app/editor/* with
     // their own h-full layout chain and aren't affected by this. */
     <main
-      className={`grid h-dvh w-screen grid-rows-[1fr] overflow-hidden bg-[#0c0c14]${touchUi ? " select-none" : ""}`}
+      className={`grid h-dvh w-screen ${showSafariNote ? "grid-rows-[auto_1fr]" : "grid-rows-[1fr]"} overflow-hidden bg-[#0c0c14]${touchUi ? " select-none" : ""}`}
       // Touch only: no double-tap zoom, no grey tap flash. Scrolling
       // inside overlays still works (manipulation keeps panning).
       style={
@@ -8215,8 +8225,23 @@ export function PlayHost() {
               // No iOS long-press callout — press-and-hold shows our
               // tooltips instead (TouchTooltipLayer).
               WebkitTouchCallout: "none",
+              // Size the frame to the *visible* viewport (what the
+              // browser's toolbars leave), so they never cover the
+              // controls or the side column. Until the first
+              // measurement the h-dvh class is the fallback.
+              ...(visibleViewport
+                ? {
+                    position: "fixed" as const,
+                    top: visibleViewport.top,
+                    left: visibleViewport.left,
+                    width: visibleViewport.width,
+                    height: visibleViewport.height,
+                  }
+                : null),
+              overscrollBehavior: "none",
               // Keep the game clear of the notch / Dynamic Island and
               // the home bar (full-screen Home Screen launch).
+              paddingTop: "env(safe-area-inset-top)",
               paddingLeft: "env(safe-area-inset-left)",
               paddingRight: "env(safe-area-inset-right)",
               paddingBottom: "env(safe-area-inset-bottom)",
@@ -8224,6 +8249,7 @@ export function PlayHost() {
           : undefined
       }
     >
+      {showSafariNote ? <SafariNote onDismiss={dismissSafariNote} /> : null}
       {/* Stage cell — flexible row. Houses the world canvas AND the
        *  combat canvas as absolutely-positioned siblings so toggling
        *  combat is a `display: none` swap rather than a layout shift.

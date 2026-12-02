@@ -26,6 +26,7 @@ import type { ArenaCellInfo } from "@/battle/world/Maps";
 import { seedBattleCaches } from "@/play/seedBattleCaches";
 import type { WorldSave } from "@/play/saveTypes";
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, RENDER_SCALE, installHiDpiText } from "@/util/renderScale";
+import { refreshOnViewportChange } from "./PlayViewport";
 
 interface Props {
   moduleId: string;
@@ -116,6 +117,8 @@ export function PlayCombatHost({
   useEffect(() => {
     let cancelled = false;
     let game: import("phaser").Game | null = null;
+    // Touch: browser toolbars showing / hiding → re-fit the canvas.
+    const stopViewportRefresh = refreshOnViewportChange(() => game);
 
     (async () => {
       const Phaser = await import("phaser");
@@ -217,6 +220,7 @@ export function PlayCombatHost({
 
     return () => {
       cancelled = true;
+      stopViewportRefresh();
       if (game) {
         game.destroy(true);
         game = null;
