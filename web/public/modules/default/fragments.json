@@ -698,6 +698,17 @@
       "status": "Ready"
     },
     {
+      "id": "D035",
+      "kind": "dialog",
+      "text": "There are owls in the trees. I do not trust that.",
+      "line_type": "Chat",
+      "speaker_role": "Any",
+      "mood": "Afraid",
+      "theme": "Any",
+      "writer": "Matt",
+      "status": "Ready"
+    },
+    {
       "id": "L001",
       "kind": "lore",
       "text": "By order of {faction}: what sleeps here pays no tithe. Let it sleep.",

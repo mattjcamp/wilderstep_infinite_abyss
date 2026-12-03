@@ -80,3 +80,41 @@ export function resolveFragmentSettings(
   }
   return out;
 }
+
+/** This module's OWN fragment settings, as written in its manifest. */
+export function ownFragmentSettings(manifest: unknown): PartialFragmentSettings {
+  const settings = (manifest as { settings?: { fragments?: unknown } } | null)?.settings;
+  return sanitizeFragmentSettings(settings?.fragments) ?? {};
+}
+
+/**
+ * Write `own` into a manifest's `settings.fragments`, shape-clean: unset
+ * parts are dropped (so they inherit), an empty block is removed, and
+ * every other manifest field and settings.* key is kept. Returns a new
+ * object; the input is not modified.
+ */
+export function withFragmentSettings(
+  manifest: Record<string, unknown> | null,
+  own: PartialFragmentSettings,
+): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...(manifest ?? {}) };
+  const settings: Record<string, unknown> =
+    next.settings && typeof next.settings === "object"
+      ? { ...(next.settings as Record<string, unknown>) }
+      : {};
+  const block: Record<string, unknown> = {};
+  const themes = (own.themes ?? []).map((t) => t.trim()).filter(Boolean);
+  if (own.themes !== undefined && themes.length > 0) block.themes = themes;
+  if (own.chatterLines !== undefined) block.chatter_lines = own.chatterLines;
+  const tokens: Record<string, string> = {};
+  for (const [k, v] of Object.entries(own.tokens ?? {})) {
+    if (typeof v === "string" && v.trim()) tokens[k] = v.trim();
+  }
+  if (Object.keys(tokens).length > 0) block.tokens = tokens;
+
+  if (Object.keys(block).length > 0) settings.fragments = block;
+  else delete settings.fragments;
+  if (Object.keys(settings).length > 0) next.settings = settings;
+  else delete next.settings;
+  return next;
+}

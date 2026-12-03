@@ -14,7 +14,7 @@ import { useEffect, useMemo, useState } from "react";
 import { mulberry32 } from "@/battle/rng";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
 import { hashSeed } from "@/fragments/chatter";
-import { tokenProblems, MODULE_TOKENS } from "@/fragments/fill";
+import { tokenProblems } from "@/fragments/fill";
 import { previewFills, unsetModuleTokens } from "@/fragments/preview";
 import { DEFAULT_FRAGMENT_SETTINGS, type FragmentSettings } from "@/fragments/settings";
 import {
@@ -25,6 +25,7 @@ import {
   type Fragment,
   type FragmentKind,
 } from "@/fragments/types";
+import { FragmentSettingsPanel } from "./FragmentSettingsPanel";
 
 const STATUS_STYLE: Record<string, string> = {
   Ready: "bg-emerald-700/50 text-parchment",
@@ -108,7 +109,6 @@ export function FragmentPreview({ moduleId }: { moduleId: string }) {
   const counts = Object.fromEntries(
     FRAGMENT_KINDS.map((k) => [k, fragments.filter((f) => f.kind === k).length]),
   ) as Record<FragmentKind, number>;
-  const setTokens = MODULE_TOKENS.filter((t) => settings.tokens[t]);
 
   return (
     <div className="p-4">
@@ -118,28 +118,16 @@ export function FragmentPreview({ moduleId }: { moduleId: string }) {
           {fragments.length} fragments from the Fragment Library spreadsheet
           (<code className="text-parchment/80">fragments.json</code>, imported with{" "}
           <code className="text-parchment/80">npm run import-fragments</code>). Each line shows five
-          random fills. Play only uses <b>Ready</b> lines.
+          random fills. Play only uses <b>Ready</b> lines. Tokens marked{" "}
+          <span className="text-amber-300">sample</span> have no value in this module yet.
         </p>
       </header>
 
-      <section className="mt-3 rounded border border-parchment/10 bg-ink/30 px-3 py-2 text-sm text-parchment/80">
-        <div>
-          <span className="text-parchment">Module themes:</span>{" "}
-          {settings.themes.length ? settings.themes.join(", ") : <i>none set</i>}
-          <span className="ml-4 text-parchment">Chatter lines per NPC:</span>{" "}
-          {settings.chatterLines || <i>off</i>}
-        </div>
-        <div className="mt-1">
-          <span className="text-parchment">Token values:</span>{" "}
-          {setTokens.length
-            ? setTokens.map((t) => `{${t}} = ${settings.tokens[t]}`).join(" · ")
-            : <i>none set</i>}
-        </div>
-        <div className="mt-1 text-[13px] text-parchment/60">
-          Set these under <code>settings.fragments</code> in module.json. Tokens shown in{" "}
-          <span className="text-amber-300">amber</span> below are samples because this module doesn&apos;t set them.
-        </div>
-      </section>
+      <FragmentSettingsPanel
+        moduleId={moduleId}
+        libraryThemes={themes}
+        onSettingsChanged={setSettings}
+      />
 
       <div className="mt-4 flex flex-wrap gap-1">
         {FRAGMENT_KINDS.map((k) => (
