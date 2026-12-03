@@ -90,6 +90,11 @@ export function editorSoundtrackHref(moduleId: string): string {
   return `/editor/soundtrack?m=${encodeModuleId(moduleId)}`;
 }
 
+/** Fragment preview — `/editor/sim/fragments?m=<id>`. */
+export function editorFragmentsSimHref(moduleId: string): string {
+  return `/editor/sim/fragments?m=${encodeModuleId(moduleId)}`;
+}
+
 /** Battle simulator — `/editor/sim/battle?m=<id>`. */
 export function editorBattleSimHref(moduleId: string): string {
   return `/editor/sim/battle?m=${encodeModuleId(moduleId)}`;

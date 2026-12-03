@@ -44,6 +44,12 @@ import { loadDraft, loadIndexDraft, MANIFEST_KEY } from "./draft";
 import { moduleIdsEqual, moduleStorageSegment } from "./moduleIds";
 import { extractRecords, mergeModel } from "./merge";
 import { ALL_MODEL_KEYS, MODELS, type ModelKey } from "./models";
+import {
+  resolveFragmentSettings,
+  sanitizeFragmentSettings,
+  type FragmentSettings,
+  type PartialFragmentSettings,
+} from "@/fragments/settings";
 import type {
   LibraryCatalogEntry,
   LoadedModule,
@@ -549,6 +555,22 @@ export class StaticModuleSource implements ModuleSource {
         out.dungeon = found.dungeon;
     }
     return withExplorationDefaults(out);
+  }
+
+  /** Resolve `settings.fragments` (themes, chatter_lines, tokens) up
+   *  the extends chain, leaf-first — see src/fragments/settings.ts. */
+  async resolveModuleFragmentSettings(moduleId: string): Promise<FragmentSettings> {
+    const chain = await walkExtendsChain(moduleId, this.locator, this.preferDrafts);
+    const found: Array<PartialFragmentSettings | null> = [];
+    for (const summary of chain) {
+      const meta = await loadModuleManifest(summary.id, this.locator, this.preferDrafts);
+      found.push(
+        sanitizeFragmentSettings(
+          (meta as { settings?: { fragments?: unknown } } | null)?.settings?.fragments,
+        ),
+      );
+    }
+    return resolveFragmentSettings(found);
   }
 
   /** RETIRED (libraries are live layers — see LIBRARIES_ARE_LIVE):

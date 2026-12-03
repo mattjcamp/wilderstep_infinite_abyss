@@ -28,3 +28,6 @@ _to_delete/
 # itch.io demo build (npm run build:itch)
 web/itch-build/
 web/wilderstep-itch.zip
+
+# Fragment Library pulls (npm run import-fragments) — fragments.json is the tracked copy
+resources/fragments/pulls/

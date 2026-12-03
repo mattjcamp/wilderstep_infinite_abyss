@@ -13,6 +13,7 @@
     "publish-server": "node scripts/publish-server.mjs",
     "reindex-sprites": "node scripts/reindex-sprites.mjs",
     "reindex-audio": "node scripts/reindex-audio.mjs",
+    "import-fragments": "node scripts/import-fragments.mjs",
     "prebuild:itch": "node scripts/reindex-sprites.mjs",
     "build:itch": "STATIC_EXPORT=1 NEXT_PUBLIC_BASE_PATH=/__WSBASE__ NEXT_PUBLIC_DEMO_MODULE=the-crystal-skull NEXT_PUBLIC_MODULE_SOURCE=static next build && node scripts/package-itch.mjs",
     "build:manual": "bash ../docs/manual/build-manual.sh",

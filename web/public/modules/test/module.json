@@ -13,5 +13,17 @@
     "/audio/Ambient 1 Loop.mp3",
     "/audio/Ambient 11 Loop.mp3",
     "/audio/Ambient 17 Loop.mp3"
-  ]
+  ],
+  "settings": {
+    "fragments": {
+      "themes": [
+        "Deep Ones"
+      ],
+      "chatter_lines": 2,
+      "tokens": {
+        "town": "Hallowmere",
+        "god": "the Deep Ones"
+      }
+    }
+  }
 }

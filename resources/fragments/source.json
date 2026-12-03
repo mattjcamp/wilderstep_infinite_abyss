@@ -1,0 +1,5 @@
+{
+  "_comment": "Where npm run import-fragments pulls the Fragment Library from. Paste the Google Sheet's Publish-to-web link (or its normal link, if shared as 'Anyone with the link can view') into url. module = which module's fragments.json to write.",
+  "url": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSI3eqyoBeWGjbUzhd8UKHsbiH7gbpCFH7dcb39Qyy381rSrcH381KjfREJuBayE0W8gU8s1zz1Amwu/pubhtml",
+  "module": "default"
+}

@@ -41,7 +41,8 @@ export type ModelKey =
   | "quests"
   | "lore"
   | "fx"
-  | "npcs";
+  | "npcs"
+  | "fragments";
 
 export interface ColumnDef {
   /** Object path on the record. Supports a single key for now; nested
@@ -574,6 +575,22 @@ const DEFS: Record<ModelKey, ModelDef> = {
       { field: "dialogs", label: "Dialogs", format: countItems },
     ],
   },
+  fragments: {
+    key: "fragments",
+    label: "Fragments",
+    fileName: "fragments.json",
+    collectionKey: "fragments",
+    docKey: "fragment",
+    blurb:
+      "Hand-written pieces the game combines (dialog, history, lore, names…) — imported from the Fragment Library spreadsheet with `npm run import-fragments`",
+    columns: [
+      { field: "kind", label: "Kind" },
+      { field: "text", label: "Text" },
+      { field: "theme", label: "Theme" },
+      { field: "status", label: "Status" },
+      { field: "writer", label: "Writer" },
+    ],
+  },
 };
 
 export const MODELS = DEFS;
@@ -617,6 +634,7 @@ const SINGULAR_LABELS: Record<ModelKey, string> = {
   lore: "Lore",
   fx: "FX",
   npcs: "NPC",
+  fragments: "Fragment",
 };
 
 /** Singular label for a model ("Effect"), falling back to the plural

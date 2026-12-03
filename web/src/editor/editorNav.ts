@@ -13,12 +13,13 @@ import { MODELS, type ModelKey } from "@/data_model/models";
 import {
   editorBattleSimHref,
   editorDungeonSimHref,
+  editorFragmentsSimHref,
   editorModelHref,
   editorSoundtrackHref,
   editorSpritesHref,
 } from "./moduleRoutes";
 
-export type NavPage = "sprites" | "soundtrack" | "battle" | "dungeon";
+export type NavPage = "sprites" | "soundtrack" | "battle" | "dungeon" | "fragments";
 
 export type NavEntry =
   | { kind: "model"; key: ModelKey }
@@ -41,6 +42,7 @@ export const EDITOR_NAV_GROUPS: NavGroup[] = [
       m("dungeons"),
       m("log_events"),
       m("lore"),
+      m("fragments"),
       m("npcs"),
       m("counters"),
       m("traps"),
@@ -74,7 +76,7 @@ export const EDITOR_NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "Simulations",
-    entries: [p("battle"), p("dungeon")],
+    entries: [p("battle"), p("dungeon"), p("fragments")],
   },
 ];
 
@@ -109,6 +111,13 @@ const PAGES: Record<
       "Procedurally generate a floor from a Dungeon record and walk the party through it.",
     pathname: "/editor/sim/dungeon",
     href: (id) => editorDungeonSimHref(id),
+  },
+  fragments: {
+    label: "Fragment Preview",
+    blurb:
+      "See how fragment lines read with this module's token values filled in, five random fills at a time, with problems flagged.",
+    pathname: "/editor/sim/fragments",
+    href: editorFragmentsSimHref,
   },
 };
 

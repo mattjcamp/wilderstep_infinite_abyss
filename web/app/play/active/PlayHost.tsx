@@ -94,6 +94,12 @@ import {
 } from "@/play/encounterChoices";
 import { PlayNpcDialogOverlay } from "./PlayNpcDialogOverlay";
 import { normalizeNpcDialogs } from "@/data_model/npcDialogs";
+import { rolledNpcChatter } from "@/fragments/npcChatter";
+import {
+  DEFAULT_FRAGMENT_SETTINGS,
+  type FragmentSettings,
+} from "@/fragments/settings";
+import { normalizeFragments, type Fragment } from "@/fragments/types";
 import { LinkPlacard } from "@/play/LinkPlacard";
 import { TravelPlacard } from "@/play/TravelPlacard";
 import {
@@ -940,6 +946,13 @@ interface PlayNpc {
   /** Authored backstory. Readable in the dialog via the Backstory
    *  toggle (same as the editor simulation). */
   personal_history?: string;
+  /** Editor tags; "Role: X" (or a bare word) adds a speaker role for
+   *  rolled chatter alongside the sprite's role. */
+  tags?: unknown;
+  /** Rolled chatter lines from the fragment library (0 = none). Absent
+   *  → the module's settings.fragments.chatter_lines, for NPCs with no
+   *  authored dialog only. See src/fragments/npcChatter.ts. */
+  chatter_lines?: number;
 }
 
 /** One temple-style service row on a `kind: "service"` counter
@@ -1083,6 +1096,10 @@ interface LoadedCatalog {
    *  conversation) from `settings.exploration_xp`, resolved up the
    *  extends chain with engine defaults filled in. */
   explorationXp: ExplorationXpSettings;
+  /** Fragment library (fragments.json, merged up the chain) and the
+   *  module's settings.fragments — drive rolled NPC chatter. */
+  fragments: Fragment[];
+  fragmentSettings: FragmentSettings;
 }
 
 interface State {
@@ -9085,10 +9102,42 @@ export function PlayHost() {
             // Tolerant read — a bare dialog object or string (instead
             // of the canonical array) still renders rather than
             // collapsing to the "regards you in silence" fallback.
-            dialogs={[
-              ...(npcMeetLines?.npcId === npc.id ? npcMeetLines.lines : []),
-              ...normalizeNpcDialogs(npc.dialogs),
-            ]}
+            dialogs={(() => {
+              const meet = npcMeetLines?.npcId === npc.id ? npcMeetLines.lines : [];
+              const authored = normalizeNpcDialogs(npc.dialogs);
+              // Rolled chatter from the fragment library, appended
+              // after anything hand-written (see fragments/npcChatter).
+              const cat = state.catalog!;
+              const mapNpcIds = new Set<string>();
+              for (const row of cat.map.grid) {
+                for (const cell of row) {
+                  const id = (cell as { npc?: string } | null)?.npc;
+                  if (id) mapNpcIds.add(id);
+                }
+              }
+              // {hero}: the first party member's name — custom
+              // characters carry their record in the save.
+              const leaderId = liveSave?.party.roster[0];
+              const leaderCustom = liveSave?.party.members.find((m) => m.id === leaderId)
+                ?.custom as { name?: string } | null | undefined;
+              const leader =
+                leaderCustom ??
+                (cat.characters.find((c) => c.id === leaderId) as { name?: string } | undefined);
+              const rolled = liveSave
+                ? rolledNpcChatter({
+                    npc,
+                    hasAuthoredLines: meet.length + authored.length > 0,
+                    mapNpcs: cat.npcs.filter((n) => mapNpcIds.has(n.id)),
+                    fragments: cat.fragments,
+                    settings: cat.fragmentSettings,
+                    moduleId: liveSave.moduleId,
+                    partyIds: liveSave.party.roster,
+                    leaderName: leader?.name,
+                    day: Math.floor(liveSave.clockMinutes / 1440),
+                  })
+                : [];
+              return [...meet, ...authored, ...rolled];
+            })()}
             backstory={
               typeof npc.personal_history === "string"
                 ? npc.personal_history
@@ -9502,6 +9551,7 @@ async function loadCatalog(save: WorldSave): Promise<LoadedCatalog> {
     trapsLayers,
     logEventsLayers,
     loreLayers,
+    fragmentsLayers,
   ] = await Promise.all([
     src.loadModelLayers(moduleId, "map_tiles"),
     src.loadModelLayers(moduleId, "maps"),
@@ -9523,6 +9573,7 @@ async function loadCatalog(save: WorldSave): Promise<LoadedCatalog> {
     src.loadModelLayers(moduleId, "traps").catch(() => null),
     src.loadModelLayers(moduleId, "log_events").catch(() => null),
     src.loadModelLayers(moduleId, "lore").catch(() => null),
+    src.loadModelLayers(moduleId, "fragments").catch(() => null),
   ]);
 
   const paletteDoc = (mergeModel(
@@ -9762,6 +9813,20 @@ async function loadCatalog(save: WorldSave): Promise<LoadedCatalog> {
     // Silent — engine defaults apply if the manifest read fails.
   }
 
+  // Fragment library + settings.fragments (rolled NPC chatter). Only
+  // Ready lines are ever used; absent file / settings → no chatter.
+  const fragmentsDoc = (mergeModel(
+    "fragments",
+    fragmentsLayers?.inherited ?? [],
+    fragmentsLayers?.ownFile ?? null,
+  ) ?? {}) as { fragments?: unknown };
+  let fragmentSettings: FragmentSettings = DEFAULT_FRAGMENT_SETTINGS;
+  try {
+    fragmentSettings = await src.resolveModuleFragmentSettings(moduleId);
+  } catch {
+    // Silent — no chatter if the manifest read fails.
+  }
+
   return {
     map,
     allMaps,
@@ -9794,6 +9859,8 @@ async function loadCatalog(save: WorldSave): Promise<LoadedCatalog> {
     moduleSoundtrack,
     sightRadius,
     explorationXp,
+    fragments: normalizeFragments(fragmentsDoc.fragments),
+    fragmentSettings,
   };
 }
 

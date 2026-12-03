@@ -66,9 +66,12 @@ const TAGGED_MODELS = new Set(["encounters", "monsters", "lore", "npcs"]);
  *  Left blank they're dropped from the saved record (not written as
  *  `null`), so untouched records stay shape-clean.
  *    - npcs.exploration_xp — one-time "first conversation" XP override
- *      (blank = module default, 0 = none). See play/explorationXp.ts. */
+ *      (blank = module default, 0 = none). See play/explorationXp.ts.
+ *    - npcs.chatter_lines — rolled lines from the fragment library
+ *      added after the NPC's own dialogs (blank = module default for
+ *      NPCs with no dialogs, 0 = none). See fragments/npcChatter.ts. */
 const OPTIONAL_NUMBER_FIELDS: Record<string, readonly string[]> = {
-  npcs: ["exploration_xp"],
+  npcs: ["exploration_xp", "chatter_lines"],
 };
 
 /** Optional checkbox fields injected per model even when a record

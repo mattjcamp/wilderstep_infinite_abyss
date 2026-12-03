@@ -30,6 +30,7 @@ The v2 codebase is just being built. The **Used?** column is `TBD` everywhere fo
 | Character | [character.md](character.md) | Character catalog — class, race, base stats, starting gear; referenced by Party.roster by id |
 | Party | [party.md](party.md) | Starting party seed (singleton) — references Character ids; party-wide gold, effect slots, shared inventory |
 | NPC | [npc.md](npc.md) | TBD |
+| Fragment | [fragment.md](fragment.md) | Hand-written text pieces (dialog, history, lore, names…) imported from the Fragment Library spreadsheet; drive rolled NPC chatter and, later, rolled adventures |
 | Encounter | [encounter.md](encounter.md) | Named monster rosters for the random-encounter sampler, with area discriminator; ported from v1 |
 | Spawn | [spawn.md](spawn.md) | Monster-lair behavior bound to a map tile id; ported from v1 |
 | Log Event | [log_event.md](log_event.md) | Lines that appear in the exploration log a set number of steps after the party enters a map (tutorials, unfolding descriptions) |
