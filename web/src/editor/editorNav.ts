@@ -11,15 +11,17 @@
 
 import { MODELS, type ModelKey } from "@/data_model/models";
 import {
+  editorAdventureSimHref,
   editorBattleSimHref,
   editorDungeonSimHref,
   editorFragmentsSimHref,
   editorModelHref,
   editorSoundtrackHref,
   editorSpritesHref,
+  editorStorySimHref,
 } from "./moduleRoutes";
 
-export type NavPage = "sprites" | "soundtrack" | "battle" | "dungeon" | "fragments";
+export type NavPage = "sprites" | "soundtrack" | "battle" | "dungeon" | "fragments" | "adventure" | "story";
 
 export type NavEntry =
   | { kind: "model"; key: ModelKey }
@@ -76,7 +78,7 @@ export const EDITOR_NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "Simulations",
-    entries: [p("battle"), p("dungeon"), p("fragments")],
+    entries: [p("battle"), p("dungeon"), p("fragments"), p("adventure"), p("story")],
   },
 ];
 
@@ -118,6 +120,20 @@ const PAGES: Record<
       "See how fragment lines read with this module's token values filled in, five random fills at a time, with problems flagged.",
     pathname: "/editor/sim/fragments",
     href: editorFragmentsSimHref,
+  },
+  adventure: {
+    label: "Adventure Roll",
+    blurb:
+      "Roll a whole adventure outline from the fragment library — history, hook, townsfolk, twist, lore, places, rumors — and see which parts the library can't fill yet.",
+    pathname: "/editor/sim/adventure",
+    href: editorAdventureSimHref,
+  },
+  story: {
+    label: "Story Board",
+    blurb:
+      "This module's story as a corkboard, read from its data: quests, the people, places and things they involve, separate story threads, and the holes.",
+    pathname: "/editor/sim/story",
+    href: editorStorySimHref,
   },
 };
 

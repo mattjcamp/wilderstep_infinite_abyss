@@ -1,0 +1,74 @@
+{
+  "quests": [
+    {
+      "id": "the_crystal_skull",
+      "name": "The Crystal Skull",
+      "description": "Undead haunt the land because the Orc King stole the Deep Ones' Crystal Skull and hid it deep in the mountains to the east.",
+      "tags": [],
+      "steps": [
+        {
+          "id": "the_crystal_skull_step_2",
+          "name": "Step 2 Find the Crystal Skull",
+          "kind": "retrieve",
+          "item_id": "crystal_skull",
+          "location_kind": "map",
+          "map_id": "dungeon_2",
+          "col": 14,
+          "row": 8,
+          "description": "Find the Crystal Skull hidden in the wizards maze"
+        }
+      ],
+      "quest_giver": {
+        "npc_name": "Gareth",
+        "npc_sprite": "person/person_male_villager_wealthy.png",
+        "start_dialog": "Please help! The undead haunt our lands because the Orc King has stolen the Crystal Skull and hidden it deep in the mountains to the east. Please return the Skull to the Deep Ones' shrine. Once it's back, our dead can rest again.",
+        "end_dialog": "I'm glad to see you've returned. Now our departed friends and family can rest with the Deep Ones."
+      },
+      "return_to_giver": true
+    },
+    {
+      "id": "the_wandering_corpse",
+      "name": "The Wandering Corpse",
+      "description": "The town's dead will not stay in their resting places, and it is up to you to put them to rest",
+      "tags": [],
+      "steps": [
+        {
+          "id": "the_wandering_corpse_step_1",
+          "name": "Step 1",
+          "kind": "kill",
+          "encounter_id": "restless_dead",
+          "count": 2,
+          "location_kind": "map",
+          "map_id": "town_1",
+          "description": "Put the Town's love ones... to rest"
+        },
+        {
+          "id": "the_wandering_corpse_step_2",
+          "name": "Step 2",
+          "kind": "kill",
+          "encounter_id": "ghosts",
+          "location_kind": "map",
+          "map_id": "town_1",
+          "positions": [
+            {
+              "col": 3,
+              "row": 2
+            }
+          ],
+          "description": "Send the last ghost back to the spirit world"
+        }
+      ],
+      "quest_giver": {
+        "npc_name": "Earnest",
+        "npc_sprite": "person/person_male_cleric.png",
+        "start_dialog": "The Orc King is harassing Willowbrook again. He caused our dead to rise, and they won't stay in their graves. Can you put their spirits to rest?",
+        "end_dialog": "Thank you for your service to The Deep Ones"
+      },
+      "rewards": {
+        "xp": 200,
+        "gold": 200
+      },
+      "return_to_giver": true
+    }
+  ]
+}

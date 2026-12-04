@@ -95,6 +95,16 @@ export function editorFragmentsSimHref(moduleId: string): string {
   return `/editor/sim/fragments?m=${encodeModuleId(moduleId)}`;
 }
 
+/** Adventure roll preview — `/editor/sim/adventure?m=<id>`. */
+export function editorAdventureSimHref(moduleId: string): string {
+  return `/editor/sim/adventure?m=${encodeModuleId(moduleId)}`;
+}
+
+/** Story board — `/editor/sim/story?m=<id>`. */
+export function editorStorySimHref(moduleId: string): string {
+  return `/editor/sim/story?m=${encodeModuleId(moduleId)}`;
+}
+
 /** Battle simulator — `/editor/sim/battle?m=<id>`. */
 export function editorBattleSimHref(moduleId: string): string {
   return `/editor/sim/battle?m=${encodeModuleId(moduleId)}`;

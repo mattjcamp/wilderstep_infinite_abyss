@@ -58,3 +58,17 @@ A module turns fragments on in `module.json`, resolved up the extends chain (`we
 ## Used in play
 
 Only `Ready` dialog fragments of type Greeting, Rumor or Chat (and not Hostile) are used, as rolled NPC chatter (`web/src/fragments/npcChatter.ts`). Lines are chosen per NPC per in-game day. The other kinds are imported and previewable (DM Mode → Simulations → Fragment Preview) but not used in play yet.
+
+## Adventure Roll (DM Mode → Simulations)
+
+A text-only dry run of the rolled-module generator (`web/src/fragments/roll.ts`). One roll picks a history, a plot (hook + beats), townsfolk with different roles, a twist, lore, places (town, road, dungeon rooms) and rumors, and binds every token once for the whole roll: one `{villain}`, one `{place}`, one culture's names. Module tokens from `settings.fragments.tokens` are used as-is; the rest are sampled and shown in amber.
+
+How pieces link (case-insensitive):
+
+- **Lore** is *linked* when `ties_to` equals the history's `event_type`; otherwise *loose*.
+- **Twists**: `fires_when` is scanned for plot titles (`title` on plot rows) and history event types the library contains. If it names some, the roll must have all of them; if it names none, the twist is *unchecked*. Writing conditions with those exact words is what lets the generator use them.
+- **History `{npc}`** is a figure from the past and is the same person in the lore; the plot's `{npc}` is the first townsperson (the quest giver).
+- **Town vs place names**: a Place name without "the" is used for `{town}`, one with "the" for `{place}`.
+
+Each roll lists its **gaps**; *Run 200 rolls* shows how often each part comes up short and which fragments are never picked — the writing to-do list. *Copy as text* gives a plain outline to share with a writer.
+

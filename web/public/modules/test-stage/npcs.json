@@ -1,0 +1,15 @@
+{
+  "npcs": [
+    {
+      "id": "traveler",
+      "name": "Traveler",
+      "sprite": "person/person_female_villager_poor.png",
+      "counter": null,
+      "personal_history": null,
+      "dialogs": [],
+      "behavior": "still",
+      "exploration_xp": 100,
+      "chatter_lines": 2
+    }
+  ]
+}

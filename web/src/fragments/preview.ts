@@ -12,7 +12,7 @@ import type { RNG } from "@/battle/rng";
 import { bindingsFor, fillFragment, MODULE_TOKENS, tokensIn, type Person } from "./fill";
 import type { Fragment } from "./types";
 
-const BUILTIN: Record<string, string[]> = {
+export const BUILTIN: Record<string, string[]> = {
   town: ["Hallowmere", "Saltmere", "Greywater Hollow"],
   place: ["the Drowned Chapel", "the Salt Caves", "the old lighthouse"],
   faction: ["the Tidebound", "the Lantern Watch", "the Pale Brotherhood"],
@@ -22,24 +22,24 @@ const BUILTIN: Record<string, string[]> = {
   item: ["the Pearl Reliquary", "the Crown of Salt", "the Drowned Bell"],
   years: ["forty years", "seven years", "a hundred years"],
 };
-const MONSTERS: Array<[string, string]> = [
+export const MONSTERS: Array<[string, string]> = [
   ["ghoul", "ghouls"],
   ["owlbear", "owlbears"],
   ["wolf", "wolves"],
   ["drowned one", "drowned ones"],
 ];
-const PEOPLE: Person[] = [
+export const PEOPLE: Person[] = [
   { name: "Wenna", gender: "female" },
   { name: "Tobin", gender: "male" },
   { name: "Maren", gender: "female" },
   { name: "Corrin", gender: "male" },
 ];
-const HEROES = ["Aldric", "Mira", "Bran"];
+export const HEROES = ["Aldric", "Mira", "Bran"];
 
 const pick = <T>(xs: readonly T[], rng: RNG): T => xs[Math.floor(rng() * xs.length)];
 
 /** Sample pools from the library's Names (Person/Place/Faction). */
-function namePools(fragments: readonly Fragment[]) {
+export function namePools(fragments: readonly Fragment[]) {
   const names = fragments.filter((f) => f.kind === "name" && f.status !== "Cut");
   const people: Person[] = names
     .filter((n) => (n.name_kind ?? "").toLowerCase() === "person")

@@ -4,13 +4,13 @@
     {
       "id": "H001",
       "kind": "history",
-      "text": "{town} prayed to {god} for rain, and {god} answered with {disaster}.",
+      "text": "{town} prayed to {god} for rain, and {god} answered with a famine.",
       "leaves_behind": "A flooded ruin; a bitter survivor; a shrine still kept by someone",
       "event_type": "Bargain",
       "theme": "Deep Ones",
       "tone": "Grim",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "H002",
@@ -21,7 +21,7 @@
       "theme": "Deep Ones",
       "tone": "Eerie",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "H003",
@@ -32,18 +32,18 @@
       "theme": "Deep Ones",
       "tone": "Grim",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "H004",
       "kind": "history",
-      "text": "For {years}, {faction} paid the tide-tithe in silence. Last spring, they stopped.",
+      "text": "For {years}, {faction} gave their crops in silence. Last spring, they stopped.",
       "leaves_behind": "{monsters} raiding the shore; frightened villagers",
       "event_type": "Broken pact",
       "theme": "Deep Ones",
       "tone": "Grim",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "H005",
@@ -54,7 +54,7 @@
       "theme": "Deep Ones",
       "tone": "Eerie",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "H006",
@@ -62,10 +62,10 @@
       "text": "The miners of {place} dug too deep and broke into the sea beneath the stone.",
       "leaves_behind": "A flooded mine dungeon; a sealed shaft",
       "event_type": "Delving",
-      "theme": "Dwarven",
+      "theme": "Deep Ones",
       "tone": "Eerie",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "H007",
@@ -76,7 +76,7 @@
       "theme": "Any",
       "tone": "Grim",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "H008",
@@ -87,7 +87,7 @@
       "theme": "Undead",
       "tone": "Eerie",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "P001",
@@ -98,7 +98,7 @@
       "theme": "Any",
       "tone": "Hopeful",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "P002",
@@ -109,7 +109,7 @@
       "theme": "Any",
       "tone": "Wry",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "P003",
@@ -120,7 +120,7 @@
       "theme": "Deep Ones",
       "tone": "Eerie",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "P004",
@@ -131,7 +131,7 @@
       "theme": "Any",
       "tone": "Grim",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "P005",
@@ -142,7 +142,7 @@
       "theme": "Deep Ones",
       "tone": "Grim",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "P006",
@@ -153,7 +153,7 @@
       "theme": "Any",
       "tone": "Hopeful",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "T001",
@@ -230,14 +230,14 @@
     {
       "id": "N001",
       "kind": "npc",
-      "text": "\"Another sellsword? Kill what's in the water and I'll shoe your horse for free.\"",
+      "text": "\"Another mercenary? Kill what's in the water and I'll take care of your horse.\"",
       "role": "Smith",
       "motive": "Revenge for a brother lost at sea",
       "secret": "Sold the boat that sank, knowing it leaked",
       "theme": "Deep Ones",
       "tone": "Grim",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "N002",
@@ -249,7 +249,7 @@
       "theme": "Deep Ones",
       "tone": "Eerie",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "N003",
@@ -261,7 +261,7 @@
       "theme": "Deep Ones",
       "tone": "Wry",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "N004",
@@ -273,7 +273,7 @@
       "theme": "Any",
       "tone": "Wry",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "N005",
@@ -285,7 +285,7 @@
       "theme": "Any",
       "tone": "Grim",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "N006",
@@ -297,7 +297,7 @@
       "theme": "Any",
       "tone": "Hopeful",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "N007",
@@ -309,7 +309,7 @@
       "theme": "Deep Ones",
       "tone": "Eerie",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "N008",
@@ -321,7 +321,7 @@
       "theme": "Any",
       "tone": "Grim",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "D001",
@@ -332,7 +332,7 @@
       "mood": "Afraid",
       "theme": "Deep Ones",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "D002",
@@ -343,7 +343,7 @@
       "mood": "Afraid",
       "theme": "Deep Ones",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "D003",
@@ -354,7 +354,7 @@
       "mood": "Friendly",
       "theme": "Any",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "D004",
@@ -365,18 +365,18 @@
       "mood": "Friendly",
       "theme": "Any",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "D005",
       "kind": "dialog",
-      "text": "Another hero. The last one's boots are still by the door.",
+      "text": "Another \"adventurer\". The last one's boots are still by the door.",
       "line_type": "Greeting",
       "speaker_role": "Any",
       "mood": "Friendly",
       "theme": "Any",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "D006",
@@ -387,7 +387,7 @@
       "mood": "Friendly",
       "theme": "Deep Ones",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "D007",
@@ -398,7 +398,7 @@
       "mood": "Hostile",
       "theme": "Any",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "D008",
@@ -409,7 +409,7 @@
       "mood": "Afraid",
       "theme": "Any",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "D009",
@@ -420,7 +420,7 @@
       "mood": "Grieving",
       "theme": "Any",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "D010",
@@ -431,7 +431,7 @@
       "mood": "Grieving",
       "theme": "Deep Ones",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "D011",
@@ -442,7 +442,7 @@
       "mood": "Afraid",
       "theme": "Deep Ones",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "D012",
@@ -453,7 +453,7 @@
       "mood": "Friendly",
       "theme": "Any",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "D013",
@@ -718,19 +718,19 @@
       "theme": "Deep Ones",
       "tone": "Eerie",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "L002",
       "kind": "lore",
-      "text": "The tithe is due and they have chosen our girl. I've gone to {place} to bargain. Don't follow me.",
+      "text": "The payment is due and they have chosen our girl. I've gone to {place} to bargain. Don't follow me.",
       "title": "A letter never sent",
       "lore_type": "Letter",
       "ties_to": "Bargain",
       "theme": "Deep Ones",
       "tone": "Grim",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "L003",
@@ -742,7 +742,7 @@
       "theme": "Deep Ones",
       "tone": "Eerie",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "L004",
@@ -754,7 +754,7 @@
       "theme": "Any",
       "tone": "Grim",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "L005",
@@ -766,7 +766,7 @@
       "theme": "Dwarven",
       "tone": "Eerie",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "L006",
@@ -778,7 +778,7 @@
       "theme": "Deep Ones",
       "tone": "Grim",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "PL001",
@@ -789,7 +789,7 @@
       "theme": "Deep Ones",
       "tone": "Eerie",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "PL002",
@@ -800,7 +800,7 @@
       "theme": "Deep Ones",
       "tone": "Eerie",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "PL003",
@@ -811,7 +811,7 @@
       "theme": "Any",
       "tone": "Eerie",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "PL004",
@@ -822,7 +822,7 @@
       "theme": "Any",
       "tone": "Grim",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "PL005",
@@ -833,7 +833,7 @@
       "theme": "Deep Ones",
       "tone": "Grim",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "PL006",
@@ -844,7 +844,7 @@
       "theme": "Deep Ones",
       "tone": "Eerie",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "PL007",
@@ -855,7 +855,7 @@
       "theme": "Deep Ones",
       "tone": "Eerie",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "PL008",
@@ -866,7 +866,7 @@
       "theme": "Any",
       "tone": "Grim",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "name_varnfell_coast_wenna",
@@ -876,7 +876,7 @@
       "culture": "Varnfell coast",
       "gender": "Female",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "name_varnfell_coast_maren",
@@ -886,7 +886,7 @@
       "culture": "Varnfell coast",
       "gender": "Female",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "name_varnfell_coast_tobin",
@@ -896,7 +896,7 @@
       "culture": "Varnfell coast",
       "gender": "Male",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "name_varnfell_coast_corrin",
@@ -906,7 +906,7 @@
       "culture": "Varnfell coast",
       "gender": "Male",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "name_varnfell_coast_ash",
@@ -916,7 +916,7 @@
       "culture": "Varnfell coast",
       "gender": "Any",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "name_varnfell_coast_saltmere",
@@ -926,7 +926,7 @@
       "culture": "Varnfell coast",
       "gender": "n/a",
       "writer": "Example",
-      "status": "Draft",
+      "status": "Ready",
       "notes": "A town"
     },
     {
@@ -937,7 +937,7 @@
       "culture": "Varnfell coast",
       "gender": "n/a",
       "writer": "Example",
-      "status": "Draft",
+      "status": "Ready",
       "notes": "Include \"the\" when the name needs it"
     },
     {
@@ -948,7 +948,7 @@
       "culture": "Varnfell coast",
       "gender": "n/a",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "name_varnfell_coast_tidebound",
@@ -958,7 +958,7 @@
       "culture": "Varnfell coast",
       "gender": "n/a",
       "writer": "Example",
-      "status": "Draft",
+      "status": "Ready",
       "notes": "A cult"
     },
     {
@@ -969,7 +969,7 @@
       "culture": "Varnfell coast",
       "gender": "n/a",
       "writer": "Example",
-      "status": "Draft",
+      "status": "Ready",
       "notes": "Town guard"
     },
     {
@@ -980,7 +980,7 @@
       "culture": "Dwarven",
       "gender": "Male",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "name_dwarven_hilde",
@@ -990,7 +990,7 @@
       "culture": "Dwarven",
       "gender": "Female",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "name_dwarven_deepforge_hold",
@@ -1000,7 +1000,7 @@
       "culture": "Dwarven",
       "gender": "n/a",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     },
     {
       "id": "name_dwarven_iron_oath",
@@ -1010,7 +1010,7 @@
       "culture": "Dwarven",
       "gender": "n/a",
       "writer": "Example",
-      "status": "Draft"
+      "status": "Ready"
     }
   ]
 }

@@ -1,0 +1,146 @@
+import { describe, expect, it } from "vitest";
+import { deriveStoryGraph, records, type StoryInput } from "./derive";
+
+const grid = (w: number, h: number, put: Record<string, Record<string, unknown>>) =>
+  Array.from({ length: h }, (_, r) => Array.from({ length: w }, (_, c) => ({ id: "g", sprite: "x.png", ...(put[`${c},${r}`] ?? {}) })));
+
+const input: StoryInput = {
+  start: { map_id: "camp", col: 0, row: 0 },
+  maps: [
+    { id: "camp", name: "Camp", grid: grid(3, 3, { "2,2": { link: { map_id: "town", x: 0, y: 0 } } }) },
+    {
+      id: "town", name: "Town", tags: ["Town"],
+      grid: grid(4, 4, {
+        "0,0": { quest: "relic" },
+        "1,0": { npc: "dreamer" },
+        "2,0": { npc: "sheep" },
+        "3,0": { board: "b1" },
+        "0,1": { dungeon: "crypt" },
+        "1,1": { link: { map_id: "arena", x: 0, y: 0 } },
+        "2,1": { link: { map_id: "nowhere", x: 0, y: 0 } },
+      }),
+    },
+    { id: "arena", tags: ["battle_screen_arena"], grid: grid(1, 1, {}) },
+    { id: "tower", name: "Tower", grid: grid(1, 1, {}) },
+  ],
+  npcs: [
+    { id: "dreamer", name: "Cercie", sprite: "person/person_female_villager_normal.png" },
+    { id: "sheep", name: "Sheep", sprite: "person/animal_sheep.png" },
+    { id: "bard", name: "Bjorn", sprite: "person/person_male_musician_lute.png" },
+  ],
+  quests: [
+    {
+      id: "revenge", name: "Revenge", main_quest: true,
+      start_triggers: [{ kind: "leave_map", map_id: "camp" }],
+      steps: [{ kind: "discover", map_id: "town" }, { kind: "discover", map_id: "tower" }, { kind: "kill", encounter_id: "king" }],
+    },
+    {
+      id: "relic", name: "The Relic",
+      quest_giver: { npc_name: "Gareth" },
+      steps: [{ kind: "retrieve", item_id: "skull", map_id: "town", col: 1, row: 1 }],
+    },
+    { id: "bats", name: "Bats", boards: ["b1"], steps: [{ kind: "kill", encounter_id: "bats" }] },
+    { id: "lost", name: "Lost", steps: [] },
+  ],
+  items: [{ id: "skull", name: "Skull", item_type: "quest_item" }],
+  encounters: [{ id: "king", name: "The King" }, { id: "bats", name: "Bats" }],
+  spawns: [],
+  dungeons: [{ id: "crypt", name: "Crypt", style: "dungeon", levels: [{}, {}], prisoner_npc: "bard" }],
+  lore: [],
+};
+
+describe("deriveStoryGraph", () => {
+  const g = deriveStoryGraph(input);
+  const node = (id: string) => g.nodes.find((n) => n.id === id);
+  const msgs = g.checks.map((c) => c.message).join("\n");
+
+  it("reads places, people, givers and quest targets", () => {
+    expect(node("map:camp")?.flags).toContain("start");
+    expect(node("map:arena")).toBeUndefined();
+    expect(node("giver:relic")?.label).toBe("Gareth");
+    expect(node("item:skull")?.at).toEqual([{ map: "town", col: 1, row: 1 }]);
+    expect(node("npc:sheep")?.flags).toContain("animal");
+    expect(g.edges).toContainEqual({ from: "npc:bard", to: "dungeon:crypt", rel: "held prisoner in", kind: "story" });
+  });
+
+  it("splits quests into threads, main first", () => {
+    expect(g.threads[0]).toMatchObject({ main: true, quests: ["Revenge"] });
+    expect(node("map:tower")?.thread).toBe(0);
+    expect(node("giver:relic")?.thread).not.toBe(0);
+    expect(msgs).toMatch(/main story \(Revenge\) shares nothing with/);
+  });
+
+  it("flags holes", () => {
+    expect(msgs).toMatch(/Lost has no way to start/);
+    expect(msgs).toMatch(/take part in no quest: Cercie\./);
+    expect(msgs).toMatch(/Unused hook.*Bjorn held prisoner in Crypt/);
+    expect(msgs).not.toMatch(/Sheep/);
+    expect(msgs).toMatch(/Tower is used by a quest but can't be reached/);
+    expect(msgs).toMatch(/missing map "nowhere"/);
+  });
+
+  it("reads merged model blobs", () => {
+    expect(records({ maps: { maps: [{ id: "a" }] } }, "maps")).toEqual([{ id: "a" }]);
+    expect(records({ maps: [{ id: "b" }] }, "maps")).toEqual([{ id: "b" }]);
+  });
+});
+
+import { CARD_H, CARD_W, COL_GAP, layoutBoard, stringPath, visibleNodes } from "./layout";
+
+describe("layoutBoard", () => {
+  const g = deriveStoryGraph(input);
+  const L = layoutBoard(g, visibleNodes(g, { everything: false, background: false }));
+
+  it("puts the main story first and loose cards last", () => {
+    expect(L.bands[0].main).toBe(true);
+    expect(L.bands[L.bands.length - 1].title).toBe("Not in any story");
+    expect(L.cards.has("npc:sheep")).toBe(false);
+    expect(L.cards.has("npc:dreamer")).toBe(true);
+  });
+
+  it("routes column-skipping strings through a row gap", () => {
+    const a = { node: g.nodes[0], x: 0, y: 0 };
+    const b = { node: g.nodes[0], x: 2 * (CARD_W + COL_GAP), y: 0 };
+    expect(stringPath(a, b)).toContain(`L${b.x - COL_GAP},${CARD_H + 5}`);
+  });
+});
+
+import { newCardId, normalizeAnnotations } from "./derive";
+
+describe("drawn cards and strings", () => {
+  const drawn = normalizeAnnotations({
+    cards: [
+      { id: "card:guild", kind: "faction", label: "The Guild" },
+      { id: "card:bad", kind: "spaceship", label: "Nope" },
+    ],
+    strings: [
+      { id: "s1", from: "enc:king", to: "card:guild", rel: "hired" },
+      { id: "s2", from: "card:guild", to: "item:skull", rel: "stole" },
+      { id: "s3", from: "npc:dreamer", to: "card:gone", rel: "fears" },
+      { id: "s4", from: "x", to: "x", rel: "self" },
+    ],
+  });
+  const g = deriveStoryGraph(input, drawn);
+  const msgs = g.checks.map((c) => c.message).join("\n");
+
+  it("reads story.json tolerantly", () => {
+    expect(drawn.cards.map((c) => c.id)).toEqual(["card:guild"]);
+    expect(drawn.strings.map((s) => s.id)).toEqual(["s1", "s2", "s3"]);
+  });
+
+  it("joins threads through drawn strings", () => {
+    const main = g.threads.find((t) => t.main)!;
+    expect(main.quests).toEqual(["Revenge", "The Relic"]);
+    expect(g.nodes.find((n) => n.id === "card:guild")?.flags).toContain("drawn");
+    expect(msgs).not.toMatch(/shares nothing with .*The Relic/);
+  });
+
+  it("flags drawn cards a story depends on, and strings to missing cards", () => {
+    expect(msgs).toMatch(/Only on the board, not in the game yet: The Guild/);
+    expect(msgs).toMatch(/no longer exists: card:gone/);
+  });
+
+  it("makes unique card ids", () => {
+    expect(newCardId("The Guild!", new Set(["card:the_guild"]))).toBe("card:the_guild_2");
+  });
+});

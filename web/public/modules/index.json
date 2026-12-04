@@ -20,6 +20,11 @@
       "id": "test",
       "title": "Test",
       "role": "playable"
+    },
+    {
+      "id": "test-stage",
+      "title": "Test Stage",
+      "role": "playable"
     }
   ]
 }

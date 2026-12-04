@@ -452,6 +452,13 @@ export class StaticModuleSource implements ModuleSource {
     };
   }
 
+  /** Read one of a module's own JSON files that isn't a registered
+   *  model (e.g. the Story Board's story.json) — just this module's
+   *  file, no extends-chain merge. Null when the file is absent. */
+  async loadOwnFile(moduleId: string, fileName: string): Promise<unknown | null> {
+    return tryFetchJson(this.locator.moduleFile(moduleId, fileName), editorFetchInit(this.preferDrafts));
+  }
+
   /** Read a module's raw manifest (the full module.json blob),
    *  preferring a localStorage draft over the on-disk file. The
    *  editor uses this when editing the manifest so it can preserve

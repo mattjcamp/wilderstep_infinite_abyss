@@ -1,0 +1,593 @@
+/**
+ * Story graph — derives a module's story structure from its game data,
+ * with no annotation: who and what is where, and what each quest
+ * touches. The Story Board (DM Mode → Simulations) draws it.
+ *
+ * Two kinds of edge:
+ *   - "story": a quest and the things it involves (its giver, the
+ *     encounters it sends you to fight, the item it wants found, the
+ *     place it starts from, the board it's posted on), plus a
+ *     dungeon's prisoner.
+ *   - "space": where things are (an NPC on a map, a dungeon entrance
+ *     on the overview, a link between maps).
+ *
+ * Story threads are the connected groups over story edges only. Two
+ * quests in different threads share nothing but geography — the
+ * "two stories that never touch" problem.
+ *
+ * Pure: give it the module's merged data (Module Source `load()`).
+ */
+
+export type StoryNodeKind =
+  | "quest"
+  | "person"
+  | "place"
+  | "dungeon"
+  | "creature"
+  | "item"
+  | "lore"
+  | "board"
+  // Kinds that exist only as drawn cards (story.json) for now — the
+  // grammar's vocabulary for things the game data has no record for.
+  | "faction"
+  | "power"
+  | "event"
+  | "secret";
+
+/** Kinds a hand-drawn card can be. */
+export const DRAWN_KINDS: StoryNodeKind[] = [
+  "person", "faction", "power", "event", "secret", "place", "item", "creature", "dungeon", "lore",
+];
+
+export interface CellRef {
+  map: string;
+  col: number;
+  row: number;
+}
+
+export interface StoryNode {
+  id: string;
+  kind: StoryNodeKind;
+  label: string;
+  sub?: string;
+  /** Model + record id this node comes from, when it has one. */
+  ref?: { model: string; id: string };
+  /** Cells it stands on, for "where is this?". */
+  at: CellRef[];
+  /** main (main quest), shop, animal, performer, unbuilt-ish markers. */
+  flags: string[];
+  /** Index into threads, or -1 when the node is in no story. */
+  thread: number;
+}
+
+export interface StoryEdge {
+  from: string;
+  to: string;
+  rel: string;
+  kind: "story" | "space";
+  /** Set on strings drawn on the board (story.json), with their id. */
+  drawn?: string;
+}
+
+// ── Hand-drawn annotations (story.json) ──────────────────────────────
+
+/** A card drawn on the board for something the game data doesn't
+ *  have (the Guild of Sorcerers, the theft of the Skull). */
+export interface DrawnCard {
+  id: string;
+  kind: StoryNodeKind;
+  label: string;
+  note?: string;
+}
+
+/** A string drawn between two cards (derived or drawn): a relation
+ *  that lives only in prose, e.g. Gareth "worships" the Deep Ones. */
+export interface DrawnString {
+  id: string;
+  from: string;
+  to: string;
+  rel: string;
+  note?: string;
+}
+
+export interface StoryAnnotations {
+  cards: DrawnCard[];
+  strings: DrawnString[];
+}
+
+export const EMPTY_ANNOTATIONS: StoryAnnotations = { cards: [], strings: [] };
+
+/** Tolerant reader for story.json. */
+export function normalizeAnnotations(raw: unknown): StoryAnnotations {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Rec;
+  const cards = arr(r.cards).flatMap((c): DrawnCard[] => {
+    const id = str(c.id);
+    const kind = str(c.kind) as StoryNodeKind;
+    const label = str(c.label);
+    if (!id || !label || !DRAWN_KINDS.includes(kind)) return [];
+    return [{ id, kind, label, ...(str(c.note) ? { note: str(c.note) } : {}) }];
+  });
+  const strings = arr(r.strings).flatMap((e): DrawnString[] => {
+    const id = str(e.id);
+    const from = str(e.from);
+    const to = str(e.to);
+    const rel = str(e.rel);
+    if (!id || !from || !to || !rel || from === to) return [];
+    return [{ id, from, to, rel, ...(str(e.note) ? { note: str(e.note) } : {}) }];
+  });
+  return { cards, strings };
+}
+
+/** File shape written by the board. */
+export function annotationsToFile(a: StoryAnnotations): Record<string, unknown> {
+  return {
+    _comment:
+      "Story Board annotations: cards and strings drawn by hand on DM Mode → Simulations → Story Board. Card ids are drawn cards (card:…); string endpoints may also be derived cards (npc:…, quest:…, map:…, enc:…, item:…, dungeon:…, lore:…, giver:…, board:…).",
+    cards: a.cards,
+    strings: a.strings,
+  };
+}
+
+/** A card id from a label, unique among `taken`. */
+export function newCardId(label: string, taken: ReadonlySet<string>): string {
+  const base = `card:${label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "card"}`;
+  let id = base;
+  for (let i = 2; taken.has(id); i++) id = `${base}_${i}`;
+  return id;
+}
+
+/** Relations suggested when drawing a string (any text is allowed). */
+export const SUGGESTED_RELATIONS = [
+  "worships", "serves", "leads", "member of", "rival of", "hired", "owes", "cares for", "fled",
+  "captive of", "wants", "wants destroyed", "knows", "fears", "hides", "holds", "guards", "took", "took from",
+  "stole", "caused", "woke", "lives in", "watches over",
+];
+
+export interface StoryThread {
+  index: number;
+  /** Quest names in this thread, main quest first. */
+  quests: string[];
+  main: boolean;
+}
+
+export type StoryCheckLevel = "hole" | "warning";
+export interface StoryCheck {
+  level: StoryCheckLevel;
+  message: string;
+  nodes: string[];
+}
+
+export interface StoryGraph {
+  nodes: StoryNode[];
+  edges: StoryEdge[];
+  threads: StoryThread[];
+  checks: StoryCheck[];
+}
+
+type Rec = Record<string, unknown>;
+const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "");
+const arr = (v: unknown): Rec[] => (Array.isArray(v) ? (v.filter((x) => x && typeof x === "object") as Rec[]) : []);
+
+/** The record list of a merged model blob ({ maps: [...] } or a bare array). */
+export function records(data: Record<string, unknown>, key: string): Rec[] {
+  const blob = data[key];
+  if (Array.isArray(blob)) return arr(blob);
+  if (blob && typeof blob === "object") return arr((blob as Rec)[key]);
+  return [];
+}
+
+export interface StoryInput {
+  maps: Rec[];
+  npcs: Rec[];
+  quests: Rec[];
+  items: Rec[];
+  encounters: Rec[];
+  spawns: Rec[];
+  dungeons: Rec[];
+  lore: Rec[];
+  start?: { map_id?: string; col?: number; row?: number } | null;
+}
+
+export function storyInputFromModule(data: Record<string, unknown>): StoryInput {
+  const party = (data.party && typeof data.party === "object" ? data.party : {}) as Rec;
+  return {
+    maps: records(data, "maps"),
+    npcs: records(data, "npcs"),
+    quests: records(data, "quests"),
+    items: records(data, "items"),
+    encounters: records(data, "encounters"),
+    spawns: records(data, "spawns"),
+    dungeons: records(data, "dungeons"),
+    lore: records(data, "lore"),
+    start: (party.start_position as StoryInput["start"]) ?? null,
+  };
+}
+
+function npcFlags(n: Rec | undefined): string[] {
+  if (!n) return [];
+  const sprite = str(n.sprite);
+  const f: string[] = [];
+  if (/(^|\/)animal_/.test(sprite)) f.push("animal");
+  if (str(n.counter)) f.push("shop");
+  if (/_musician_/.test(sprite)) f.push("performer");
+  return f;
+}
+
+export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EMPTY_ANNOTATIONS): StoryGraph {
+  const byId = <T extends Rec>(xs: T[]) => new Map(xs.map((x) => [str(x.id), x]));
+  const maps = byId(input.maps);
+  const npcs = byId(input.npcs);
+  const items = byId(input.items);
+  const encounters = byId(input.encounters);
+  const spawns = byId(input.spawns);
+  const dungeons = byId(input.dungeons);
+  const lore = byId(input.lore);
+  const quests = byId(input.quests);
+
+  const nodes = new Map<string, StoryNode>();
+  const edges: StoryEdge[] = [];
+  const edgeKeys = new Set<string>();
+  const checks: StoryCheck[] = [];
+
+  const node = (id: string, kind: StoryNodeKind, label: string, extra: Partial<StoryNode> = {}): StoryNode => {
+    let n = nodes.get(id);
+    if (!n) {
+      n = { id, kind, label, at: [], flags: [], thread: -1, ...extra };
+      nodes.set(id, n);
+    }
+    return n;
+  };
+  const edge = (from: string, to: string, rel: string, kind: StoryEdge["kind"]) => {
+    if (from === to) return;
+    const k = `${from}|${to}|${rel}`;
+    if (edgeKeys.has(k)) return;
+    edgeKeys.add(k);
+    edges.push({ from, to, rel, kind });
+  };
+
+  const placeNode = (id: string) => {
+    const m = maps.get(id);
+    return node(`map:${id}`, "place", str(m?.name) || id, {
+      ref: { model: "maps", id },
+      sub: (Array.isArray(m?.tags) ? (m?.tags as string[]) : []).filter((t) => t !== "battle_screen_arena")[0],
+    });
+  };
+  const npcNode = (id: string) => {
+    const n = npcs.get(id);
+    const pn = node(`npc:${id}`, "person", str(n?.name) || id, { ref: { model: "npcs", id }, flags: npcFlags(n) });
+    if (!n && !pn.flags.includes("missing")) pn.flags.push("missing");
+    return pn;
+  };
+  const encNode = (id: string) => {
+    const e = encounters.get(id);
+    const n = node(`enc:${id}`, "creature", str(e?.name) || id, { ref: { model: "encounters", id }, sub: "encounter" });
+    if (!e && !n.flags.includes("missing")) n.flags.push("missing");
+    return n;
+  };
+  const itemNode = (id: string) => {
+    const it = items.get(id);
+    const n = node(`item:${id}`, "item", str(it?.name) || id, { ref: { model: "items", id }, sub: str(it?.item_type) || "item" });
+    if (!it && !n.flags.includes("missing")) n.flags.push("missing");
+    return n;
+  };
+  const dungeonNode = (id: string) => {
+    const d = dungeons.get(id);
+    const n = node(`dungeon:${id}`, "dungeon", str(d?.name) || id, {
+      ref: { model: "dungeons", id },
+      sub: [str(d?.style), Array.isArray(d?.levels) ? `${(d?.levels as unknown[]).length} floors` : ""].filter(Boolean).join(", "),
+    });
+    if (!d && !n.flags.includes("missing")) n.flags.push("missing");
+    return n;
+  };
+  const loreNode = (id: string) => {
+    const l = lore.get(id);
+    const n = node(`lore:${id}`, "lore", str(l?.name) || str(l?.title) || id, { ref: { model: "lore", id }, sub: "lore" });
+    if (!l && !n.flags.includes("missing")) n.flags.push("missing");
+    return n;
+  };
+
+  // ── Maps reachable from the start (links), arenas skipped ──────────
+  const isArena = (m: Rec | undefined) =>
+    (Array.isArray(m?.tags) ? (m?.tags as string[]) : []).some((t) => t.toLowerCase() === "battle_screen_arena");
+  const startMap = str(input.start?.map_id);
+  const reached = new Set<string>();
+  const queue: string[] = [];
+  if (startMap && maps.has(startMap)) {
+    reached.add(startMap);
+    queue.push(startMap);
+  } else {
+    checks.push({ level: "warning", message: startMap ? `Start map "${startMap}" doesn't exist.` : "No start position.", nodes: [] });
+  }
+  const cellsOf = (m: Rec) => {
+    const out: Array<{ col: number; row: number; cell: Rec }> = [];
+    if (!Array.isArray(m.grid)) return out;
+    (m.grid as unknown[]).forEach((row, r) => {
+      if (Array.isArray(row)) row.forEach((cell, c) => cell && typeof cell === "object" && out.push({ col: c, row: r, cell: cell as Rec }));
+    });
+    return out;
+  };
+  while (queue.length) {
+    const id = queue.shift() as string;
+    for (const { cell } of cellsOf(maps.get(id) as Rec)) {
+      const to = str((cell.link as Rec | null | undefined)?.map_id);
+      if (to && maps.has(to) && !isArena(maps.get(to)) && !reached.has(to)) {
+        reached.add(to);
+        queue.push(to);
+      }
+    }
+  }
+  if (startMap && maps.has(startMap)) placeNode(startMap).flags.push("start");
+
+  // ── What stands where ───────────────────────────────────────────────
+  const questCells = new Map<string, CellRef[]>();
+  for (const mapId of reached) {
+    const place = placeNode(mapId);
+    for (const { col, row, cell } of cellsOf(maps.get(mapId) as Rec)) {
+      const at = { map: mapId, col, row };
+      const link = str((cell.link as Rec | null | undefined)?.map_id);
+      if (link) {
+        if (!maps.has(link)) checks.push({ level: "warning", message: `${place.label} links to missing map "${link}".`, nodes: [place.id] });
+        else if (!isArena(maps.get(link))) edge(place.id, placeNode(link).id, "leads to", "space");
+      }
+      const npc = str(cell.npc);
+      if (npc) {
+        const n = npcNode(npc);
+        n.at.push(at);
+        edge(n.id, place.id, "in", "space");
+      }
+      const quest = str(cell.quest);
+      if (quest) questCells.set(quest, [...(questCells.get(quest) ?? []), at]);
+      const dungeon = str(cell.dungeon);
+      if (dungeon) {
+        const d = dungeonNode(dungeon);
+        d.at.push(at);
+        edge(d.id, place.id, "entrance in", "space");
+      }
+      const spawn = str(cell.spawn);
+      if (spawn) {
+        const s = spawns.get(spawn);
+        const n = node(`spawn:${spawn}`, "creature", str(s?.name) || spawn, { ref: { model: "spawns", id: spawn }, sub: "lair" });
+        n.at.push(at);
+        edge(n.id, place.id, "in", "space");
+      }
+      const enc = str(cell.encounter);
+      if (enc) {
+        const n = encNode(enc);
+        n.at.push(at);
+        edge(n.id, place.id, "in", "space");
+      }
+      const item = str(cell.item);
+      if (item && str(items.get(item)?.item_type) === "quest_item") {
+        const n = itemNode(item);
+        n.at.push(at);
+        edge(n.id, place.id, "in", "space");
+      }
+      const l = str(cell.lore);
+      if (l) {
+        const n = loreNode(l);
+        n.at.push(at);
+        edge(n.id, place.id, "in", "space");
+      }
+      const board = str(cell.board);
+      if (board) {
+        const n = node(`board:${board}`, "board", "Notice board", { sub: board });
+        n.at.push(at);
+        edge(n.id, place.id, "in", "space");
+      }
+    }
+  }
+
+  // ── Dungeons: lore inside, prisoners, keepers ───────────────────────
+  for (const n of Array.from(nodes.values())) {
+    if (n.kind !== "dungeon" || !n.ref) continue;
+    const d = dungeons.get(n.ref.id);
+    if (!d) continue;
+    for (const l of Array.isArray(d.lore) ? (d.lore as unknown[]) : []) {
+      if (str(l)) edge(loreNode(str(l)).id, n.id, "found in", "space");
+    }
+    if (str(d.prisoner_npc)) edge(npcNode(str(d.prisoner_npc)).id, n.id, "held prisoner in", "story");
+    if (str(d.sanctuary_npc)) edge(npcNode(str(d.sanctuary_npc)).id, n.id, "keeps sanctuary in", "space");
+    if (str(d.trader_npc)) edge(npcNode(str(d.trader_npc)).id, n.id, "trades in", "space");
+  }
+
+  // ── Quests ──────────────────────────────────────────────────────────
+  for (const q of input.quests) {
+    const qid = str(q.id);
+    if (!qid) continue;
+    const qn = node(`quest:${qid}`, "quest", str(q.name) || qid, { ref: { model: "quests", id: qid } });
+    if (q.main_quest === true) qn.flags.push("main");
+    const giver = (q.quest_giver ?? null) as Rec | null;
+    const cells = questCells.get(qid) ?? [];
+    let startable = false;
+    if (giver && str(giver.npc_name)) {
+      const g = node(`giver:${qid}`, "person", str(giver.npc_name), { sub: "quest giver", ref: { model: "quests", id: qid } });
+      g.at.push(...cells);
+      for (const c of cells) edge(g.id, placeNode(c.map).id, "in", "space");
+      edge(g.id, qn.id, "gives", "story");
+      if (cells.length) startable = true;
+      else checks.push({ level: "hole", message: `${qn.label}: its giver ${g.label} isn't placed on any map.`, nodes: [qn.id, g.id] });
+    }
+    for (const b of Array.isArray(q.boards) ? (q.boards as unknown[]) : []) {
+      if (!str(b)) continue;
+      const bn = node(`board:${str(b)}`, "board", "Notice board", { sub: str(b) });
+      edge(qn.id, bn.id, "posted on", "story");
+      if (bn.at.length) startable = true;
+      else checks.push({ level: "hole", message: `${qn.label} is posted on board "${str(b)}", which isn't on any reachable map.`, nodes: [qn.id] });
+    }
+    for (const t of arr(q.start_triggers)) {
+      const kind = str(t.kind);
+      if (kind === "game_start") startable = true;
+      if ((kind === "enter_map" || kind === "leave_map") && str(t.map_id)) {
+        edge(qn.id, placeNode(str(t.map_id)).id, kind === "enter_map" ? "starts on entering" : "starts on leaving", "story");
+        startable = true;
+      }
+      if (kind === "read_lore" && str(t.lore_id)) {
+        edge(qn.id, loreNode(str(t.lore_id)).id, "starts on reading", "story");
+        startable = true;
+      }
+    }
+    if (!startable) checks.push({ level: "hole", message: `${qn.label} has no way to start (no placed giver, board or trigger).`, nodes: [qn.id] });
+
+    for (const s of arr(q.steps)) {
+      const params = (s.params && typeof s.params === "object" ? s.params : {}) as Rec;
+      const p = (k: string) => str(s[k]) || str(params[k]);
+      const kind = str(s.kind);
+      const stepName = str(s.name);
+      if (kind === "kill" && p("encounter_id")) {
+        const e = encNode(p("encounter_id"));
+        edge(qn.id, e.id, "defeat", "story");
+        if (p("map_id")) edge(e.id, placeNode(p("map_id")).id, "in", "space");
+      } else if (kind === "retrieve" && p("item_id")) {
+        const it = itemNode(p("item_id"));
+        edge(qn.id, it.id, "find", "story");
+        if (p("map_id")) {
+          it.at.push({ map: p("map_id"), col: Number(s.col ?? params.col ?? 0), row: Number(s.row ?? params.row ?? 0) });
+          edge(it.id, placeNode(p("map_id")).id, "in", "space");
+        }
+      } else if (kind === "discover" && p("map_id")) {
+        edge(qn.id, placeNode(p("map_id")).id, "reach", "story");
+      } else if (kind === "reach" && p("dungeon_id")) {
+        edge(qn.id, dungeonNode(p("dungeon_id")).id, "delve into", "story");
+      } else if (kind === "meet" && p("npc_id")) {
+        edge(qn.id, npcNode(p("npc_id")).id, "meet", "story");
+      } else if (kind === "clear_dungeon") {
+        if (p("dungeon_id")) edge(qn.id, dungeonNode(p("dungeon_id")).id, "clear", "story");
+        else {
+          const any = node("dungeon:*", "dungeon", "Any dungeon", { sub: "clear_dungeon" });
+          edge(qn.id, any.id, "clear", "story");
+        }
+      } else if (kind) {
+        checks.push({ level: "warning", message: `${qn.label}: step "${stepName || kind}" (${kind}) has no target the board can show.`, nodes: [qn.id] });
+      }
+      const travel = (s.rewards as Rec | undefined)?.travel as Rec | undefined;
+      if (str(travel?.map)) edge(qn.id, placeNode(str(travel?.map)).id, "sends you to", "story");
+    }
+    const travel = (q.rewards as Rec | undefined)?.travel as Rec | undefined;
+    if (str(travel?.map)) edge(qn.id, placeNode(str(travel?.map)).id, "sends you to", "story");
+  }
+  for (const [qid, cells] of questCells) {
+    if (!quests.has(qid)) {
+      checks.push({ level: "warning", message: `A quest giver on ${cells.map((c) => c.map).join(", ")} offers missing quest "${qid}".`, nodes: [] });
+    }
+  }
+
+  // ── Hand-drawn cards and strings ────────────────────────────────────
+  for (const c of drawn.cards) {
+    const n = node(c.id, c.kind, c.label, { sub: c.note });
+    if (!n.flags.includes("drawn")) n.flags.push("drawn");
+  }
+  for (const e of drawn.strings) {
+    const missingEnd = [e.from, e.to].filter((id) => !nodes.has(id));
+    if (missingEnd.length) {
+      checks.push({ level: "warning", message: `A drawn string (${e.rel}) points at a card that no longer exists: ${missingEnd.join(", ")}.`, nodes: [] });
+      continue;
+    }
+    edges.push({ from: e.from, to: e.to, rel: e.rel, kind: "story", drawn: e.id });
+  }
+
+  // ── Missing records ─────────────────────────────────────────────────
+  for (const n of nodes.values()) {
+    if (n.flags.includes("missing")) checks.push({ level: "warning", message: `${n.kind} "${n.ref?.id ?? n.id}" is referenced but doesn't exist.`, nodes: [n.id] });
+    if (n.kind === "place" && n.ref && !reached.has(n.ref.id) && maps.has(n.ref.id)) {
+      n.flags.push("unreachable");
+      checks.push({ level: "hole", message: `${n.label} is used by a quest but can't be reached from the start.`, nodes: [n.id] });
+    }
+  }
+
+  // ── Threads: connected groups over story edges ─────────────────────
+  const adj = new Map<string, string[]>();
+  for (const e of edges) {
+    if (e.kind !== "story") continue;
+    adj.set(e.from, [...(adj.get(e.from) ?? []), e.to]);
+    adj.set(e.to, [...(adj.get(e.to) ?? []), e.from]);
+  }
+  // Generic hubs (a shared notice board, "any dungeon") don't make two
+  // quests one story.
+  const isHub = (id: string) => id.startsWith("board:") || id === "dungeon:*";
+  const groups: string[][] = [];
+  const seen = new Set<string>();
+  const questIds = Array.from(nodes.values()).filter((n) => n.kind === "quest").map((n) => n.id);
+  for (const q of questIds) {
+    if (seen.has(q)) continue;
+    const group: string[] = [];
+    const stack = [q];
+    seen.add(q);
+    while (stack.length) {
+      const id = stack.pop() as string;
+      group.push(id);
+      if (isHub(id) && id !== q) continue;
+      for (const nb of adj.get(id) ?? []) {
+        if (seen.has(nb) && !isHub(nb)) continue;
+        if (isHub(nb)) {
+          if (!group.includes(nb)) group.push(nb);
+          continue;
+        }
+        seen.add(nb);
+        stack.push(nb);
+      }
+    }
+    groups.push(group);
+  }
+  const quest = (id: string) => nodes.get(id) as StoryNode;
+  groups.sort((a, b) => {
+    const am = a.some((id) => quest(id).flags.includes("main")) ? 1 : 0;
+    const bm = b.some((id) => quest(id).flags.includes("main")) ? 1 : 0;
+    return bm - am || b.length - a.length;
+  });
+  const threads: StoryThread[] = groups.map((g, i) => {
+    for (const id of g) {
+      const n = nodes.get(id) as StoryNode;
+      if (!isHub(id) || n.thread === -1) n.thread = n.thread === -1 ? i : n.thread;
+    }
+    const qs = g.map((id) => nodes.get(id) as StoryNode).filter((n) => n.kind === "quest");
+    qs.sort((a, b) => Number(b.flags.includes("main")) - Number(a.flags.includes("main")));
+    return { index: i, quests: qs.map((n) => n.label), main: qs.some((n) => n.flags.includes("main")) };
+  });
+
+  const mainThread = threads.find((t) => t.main);
+  if (!mainThread) checks.push({ level: "warning", message: "No quest is marked as the main quest.", nodes: [] });
+  const separate = threads.filter((t) => !t.main && t.quests.length);
+  if (mainThread && separate.length) {
+    checks.push({
+      level: "hole",
+      message: `The main story (${mainThread.quests.join(" + ")}) shares nothing with ${separate.length} other thread(s): ${separate.map((t) => t.quests.join(" + ")).join("; ")}.`,
+      nodes: [],
+    });
+  }
+
+  // ── Loose people ───────────────────────────────────────────────────
+  const loose = Array.from(nodes.values()).filter(
+    (n) => n.kind === "person" && n.thread === -1 && !n.flags.some((f) => f === "animal" || f === "shop" || f === "performer"),
+  );
+  if (loose.length) {
+    checks.push({ level: "hole", message: `${loose.length} character(s) take part in no quest: ${loose.map((n) => n.label).join(", ")}.`, nodes: loose.map((n) => n.id) });
+  }
+  // Story edges outside every thread: a set-up no quest pays off
+  // (a prisoner nobody is sent to free).
+  const hooks = edges.filter(
+    (e) => e.kind === "story" && (nodes.get(e.from) as StoryNode).thread === -1 && (nodes.get(e.to) as StoryNode).thread === -1,
+  );
+  if (hooks.length) {
+    checks.push({
+      level: "hole",
+      message: `Unused hook(s), no quest leads here: ${hooks
+        .map((e) => `${(nodes.get(e.from) as StoryNode).label} ${e.rel} ${(nodes.get(e.to) as StoryNode).label}`)
+        .join("; ")}.`,
+      nodes: hooks.flatMap((e) => [e.from, e.to]),
+    });
+  }
+  const unbuilt = Array.from(nodes.values()).filter((n) => n.flags.includes("drawn") && n.thread >= 0);
+  if (unbuilt.length) {
+    checks.push({
+      level: "hole",
+      message: `Only on the board, not in the game yet: ${unbuilt.map((n) => n.label).join(", ")} — a story depends on ${unbuilt.length === 1 ? "it" : "them"}.`,
+      nodes: unbuilt.map((n) => n.id),
+    });
+  }
+  const loreLoose = Array.from(nodes.values()).filter((n) => n.kind === "lore" && n.thread === -1);
+  if (loreLoose.length) {
+    checks.push({ level: "warning", message: `${loreLoose.length} lore piece(s) placed but tied to no quest: ${loreLoose.map((n) => n.label).join(", ")}.`, nodes: loreLoose.map((n) => n.id) });
+  }
+
+  return { nodes: Array.from(nodes.values()), edges, threads, checks };
+}

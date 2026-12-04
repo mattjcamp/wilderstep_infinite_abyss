@@ -1,0 +1,24 @@
+{
+  "_comment": "Story Board annotations: cards and strings drawn by hand on DM Mode → Simulations → Story Board. Card ids are drawn cards (card:…); string endpoints may also be derived cards (npc:…, quest:…, map:…, enc:…, item:…, dungeon:…, lore:…, giver:…, board:…).",
+  "cards": [],
+  "strings": [
+    {
+      "id": "s1",
+      "from": "npc:cercie",
+      "to": "enc:the_orc_king",
+      "rel": "fears"
+    },
+    {
+      "id": "s2",
+      "from": "npc:the_orc_kings_voice",
+      "to": "enc:the_orc_king",
+      "rel": "serves"
+    },
+    {
+      "id": "s3",
+      "from": "npc:bjorn",
+      "to": "enc:restless_dead",
+      "rel": "captive of"
+    }
+  ]
+}

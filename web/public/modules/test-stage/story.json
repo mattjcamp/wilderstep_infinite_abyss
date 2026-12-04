@@ -1,0 +1,31 @@
+{
+  "_comment": "Story Board annotations: cards and strings drawn by hand on DM Mode → Simulations → Story Board. Card ids are drawn cards (card:…); string endpoints may also be derived cards (npc:…, quest:…, map:…, enc:…, item:…, dungeon:…, lore:…, giver:…, board:…).",
+  "cards": [
+    {
+      "id": "card:the_theft_of_the_skull",
+      "kind": "event",
+      "label": "The theft of the Skull",
+      "note": "The Orc King stole it from the shrine and hid it."
+    }
+  ],
+  "strings": [
+    {
+      "id": "s4",
+      "from": "npc:the_orc_kings_voice",
+      "to": "enc:the_orc_king",
+      "rel": "serves"
+    },
+    {
+      "id": "s5",
+      "from": "card:the_theft_of_the_skull",
+      "to": "item:crystal_skull",
+      "rel": "took"
+    },
+    {
+      "id": "s3",
+      "from": "card:the_theft_of_the_skull",
+      "to": "enc:restless_dead",
+      "rel": "caused"
+    }
+  ]
+}
