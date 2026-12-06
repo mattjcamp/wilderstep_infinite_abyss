@@ -233,3 +233,60 @@ describe("side quests", () => {
     expect(msgs).toMatch(/shares nothing with[^\n]*The Relic/);
   });
 });
+
+describe("quests that start after another", () => {
+  const chained: StoryInput = {
+    ...input,
+    quests: [
+      ...input.quests.filter((q) => q.id !== "lost"),
+      { id: "act2", name: "Act Two", start_triggers: [{ kind: "quest_done", quest_id: "relic" }], steps: [] },
+      { id: "act3", name: "Act Three", start_triggers: [{ kind: "quest_done", quest_id: "act2" }], steps: [] },
+      { id: "loopA", name: "Loop A", start_triggers: [{ kind: "quest_done", quest_id: "loopB" }], steps: [] },
+      { id: "loopB", name: "Loop B", start_triggers: [{ kind: "quest_done", quest_id: "loopA" }], steps: [] },
+      { id: "orphan", name: "Orphan", start_triggers: [{ kind: "quest_done", quest_id: "nope" }], steps: [] },
+    ],
+  };
+  const g = deriveStoryGraph(chained);
+  const node = (id: string) => g.nodes.find((n) => n.id === id);
+  const msgs = g.checks.map((c) => c.message).join("\n");
+
+  it("draws unlocks strings and numbers the stages", () => {
+    expect(g.edges.some((e) => e.from === "quest:relic" && e.to === "quest:act2" && e.rel === "unlocks")).toBe(true);
+    expect(node("quest:relic")?.stage).toBe(0);
+    expect(node("quest:act3")?.stage).toBe(2);
+    expect(node("quest:act3")?.flags).toContain("stage 3");
+    expect(node("quest:bats")?.stage).toBeUndefined();
+  });
+
+  it("joins a chain into one thread", () => {
+    expect(node("quest:act3")?.thread).toBe(node("quest:relic")?.thread);
+  });
+
+  it("flags chains that can never start, and missing quests", () => {
+    expect(msgs).toMatch(/Loop A only starts after Loop B, which can never start/);
+    expect(msgs).toMatch(/Orphan starts after quest "nope", which doesn't exist/);
+    expect(msgs).toMatch(/Orphan has no way to start/);
+    expect(msgs).not.toMatch(/Act Two has no way to start/);
+  });
+});
+
+describe("quests only available after another", () => {
+  const gated: StoryInput = {
+    ...input,
+    quests: input.quests.map((q) =>
+      q.id === "relic" ? { ...q, requires: ["bats"] } : q.id === "bats" ? { ...q, requires: ["relic"] } : q,
+    ).concat([{ id: "finale", name: "Finale", start_triggers: [{ kind: "game_start" }], requires: ["revenge"], steps: [] }]),
+  };
+  const g = deriveStoryGraph(gated);
+  const node = (id: string) => g.nodes.find((n) => n.id === id);
+  const msgs = g.checks.map((c) => c.message).join("\n");
+
+  it("puts a gated quest after what it requires, even if it could start sooner", () => {
+    expect(g.edges.some((e) => e.from === "quest:revenge" && e.to === "quest:finale" && e.rel === "unlocks")).toBe(true);
+    expect(node("quest:finale")?.stage).toBe(1);
+  });
+
+  it("flags quests that require each other", () => {
+    expect(msgs).toMatch(/The Relic is only available after Bats, which can never be done/);
+  });
+});

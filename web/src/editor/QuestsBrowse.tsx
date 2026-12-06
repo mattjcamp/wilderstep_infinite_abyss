@@ -186,6 +186,10 @@ interface QuestGiver {
    *  becomes a normal NPC and this is their line. The runtime falls
    *  back to a generic thank-you when empty. */
   post_dialog?: string;
+  /** Optional line before the quest is offered (a quest it `requires`
+   *  isn't turned in yet). The runtime falls back to a generic "not
+   *  now" when empty. */
+  locked_dialog?: string;
 }
 
 interface TileOp {
@@ -208,12 +212,13 @@ interface Rewards {
   travel?: TravelReward;
 }
 
-type StartTriggerKind = "game_start" | "enter_map" | "leave_map" | "read_lore";
+type StartTriggerKind = "game_start" | "enter_map" | "leave_map" | "read_lore" | "quest_done";
 
 interface StartTrigger {
   kind: StartTriggerKind;
   map_id?: string;
   lore_id?: string;
+  quest_id?: string;
   message?: string;
 }
 
@@ -222,6 +227,7 @@ const START_TRIGGER_LABELS: Record<StartTriggerKind, string> = {
   enter_map: "Party enters map",
   leave_map: "Party leaves map",
   read_lore: "Party reads lore",
+  quest_done: "Another quest is turned in",
 };
 
 interface QuestRecord {
@@ -243,6 +249,9 @@ interface QuestRecord {
   return_to_giver?: boolean;
   /** Events that start the quest automatically (no giver dialog). */
   start_triggers?: StartTrigger[];
+  /** Quests to turn in before this one is offered at all (giver,
+   *  boards and triggers all wait). */
+  requires?: string[];
   /** Notice-board ids (map cell `board`) the quest is posted on. */
   boards?: string[];
   quest_giver?: QuestGiver;
@@ -592,6 +601,7 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
           if (next.side_quest !== true) delete next.side_quest;
           if (next.return_to_giver !== true) delete next.return_to_giver;
           if (!next.start_triggers?.length) delete next.start_triggers;
+          if (!next.requires?.length) delete next.requires;
           if (!next.boards?.length) delete next.boards;
           return next;
         }
@@ -865,6 +875,7 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
           npcs={state.npcs}
           encounters={state.encounters}
           existingTags={allTags}
+          otherQuests={state.quests.filter((q) => q.id !== current.id).map((q) => ({ id: q.id, name: q.name }))}
           onUpdate={(patch) => onUpdateQuest(current.id, patch)}
           onAddStep={() => onAddStep(current.id)}
           onUpdateStep={(idx, patch) => onUpdateStep(current.id, idx, patch)}
@@ -998,6 +1009,7 @@ function QuestEditor({
   encounters,
   npcs,
   existingTags,
+  otherQuests,
   onUpdate,
   onAddStep,
   onUpdateStep,
@@ -1005,6 +1017,7 @@ function QuestEditor({
 }: {
   moduleId: string;
   quest: QuestRecord;
+  otherQuests: Array<{ id: string; name: string }>;
   items: ItemSummary[];
   maps: MapSummary[];
   dungeons: DungeonSummary[];
@@ -1148,10 +1161,19 @@ function QuestEditor({
           />
         </div>
         <section className="rounded border border-parchment/10 bg-ink/30 p-2 [&>div]:mt-0">
+          <RequiresEditor
+            requires={quest.requires ?? []}
+            quests={otherQuests}
+            hasGiver={!!quest.quest_giver?.npc_name}
+            onChange={(requires) => onUpdate({ requires })}
+          />
+        </section>
+        <section className="rounded border border-parchment/10 bg-ink/30 p-2 [&>div]:mt-0">
           <StartTriggersEditor
             moduleId={moduleId}
             triggers={quest.start_triggers ?? []}
             maps={maps}
+            quests={otherQuests}
             returnToGiver={quest.return_to_giver === true}
             hasGiver={!!quest.quest_giver?.npc_name}
             onChange={(start_triggers) => onUpdate({ start_triggers })}
@@ -1883,6 +1905,20 @@ function QuestGiverEditor({
               }
               rows={2}
               placeholder="Good to see you again, friend. (Shown after turn-in — the giver becomes a normal NPC.)"
+              className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
+            />
+          </label>
+          <label className="block sm:col-span-2">
+            <span className="text-xs uppercase tracking-wide text-parchment/65">
+              Before it&apos;s available (optional)
+            </span>
+            <textarea
+              value={g.locked_dialog ?? ""}
+              onChange={(e) =>
+                onUpdate({ ...g, locked_dialog: e.target.value || undefined })
+              }
+              rows={2}
+              placeholder="Times are hard, friend. (Shown while a quest under “Only available after” isn't turned in yet.)"
               className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
             />
           </label>
@@ -2777,6 +2813,7 @@ function StartTriggersEditor({
   moduleId,
   triggers,
   maps,
+  quests,
   returnToGiver,
   hasGiver,
   onChange,
@@ -2784,6 +2821,7 @@ function StartTriggersEditor({
   moduleId: string;
   triggers: StartTrigger[];
   maps: MapSummary[];
+  quests: Array<{ id: string; name: string }>;
   returnToGiver: boolean;
   hasGiver: boolean;
   onChange: (next: StartTrigger[]) => void;
@@ -2796,6 +2834,7 @@ function StartTriggersEditor({
         // Keep only the id field the kind uses, and drop empties.
         if (next.kind !== "enter_map" && next.kind !== "leave_map") delete next.map_id;
         if (next.kind !== "read_lore") delete next.lore_id;
+        if (next.kind !== "quest_done") delete next.quest_id;
         if (!next.message) delete next.message;
         return next;
       }),
@@ -2859,6 +2898,23 @@ function StartTriggersEditor({
                       maps={maps}
                       onChange={(id) => updateAt(i, { map_id: id })}
                     />
+                  ) : t.kind === "quest_done" ? (
+                    <select
+                      value={t.quest_id ?? ""}
+                      onChange={(e) => updateAt(i, { quest_id: e.target.value })}
+                      className="w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
+                      title="Starts when this quest is turned in (its rewards granted). Chains quests into stages of a story."
+                    >
+                      <option value="">— choose the quest before —</option>
+                      {t.quest_id && !quests.some((q) => q.id === t.quest_id) ? (
+                        <option value={t.quest_id}>{t.quest_id} (missing)</option>
+                      ) : null}
+                      {quests.map((q) => (
+                        <option key={q.id} value={q.id}>
+                          {q.name || q.id}
+                        </option>
+                      ))}
+                    </select>
                   ) : t.kind === "read_lore" ? (
                     <LorePicker
                       value={t.lore_id ?? ""}
@@ -2894,6 +2950,74 @@ function StartTriggersEditor({
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+/** "Only available after" — quests to turn in before this one is
+ *  offered at all. Until then its giver only chats (their locked
+ *  line), its notice boards don't list it and its triggers don't fire. */
+function RequiresEditor({
+  requires,
+  quests,
+  hasGiver,
+  onChange,
+}: {
+  requires: string[];
+  quests: Array<{ id: string; name: string }>;
+  hasGiver: boolean;
+  onChange: (next: string[]) => void;
+}) {
+  const nameOf = (id: string) => quests.find((q) => q.id === id)?.name || id;
+  const left = quests.filter((q) => !requires.includes(q.id));
+  return (
+    <div className="mt-4">
+      <h3 className="text-[13px] uppercase tracking-wide text-parchment/75">
+        Only available after ({requires.length})
+      </h3>
+      <p className="mt-1 text-xs text-parchment/65">
+        Quests the party must turn in first. Until then this quest isn&apos;t
+        offered anywhere: {hasGiver ? "its giver just chats (their locked line), " : ""}notice
+        boards don&apos;t list it and its start triggers don&apos;t fire. All of
+        them are needed.
+      </p>
+      {requires.length > 0 ? (
+        <ul className="mt-2 flex flex-wrap gap-1.5">
+          {requires.map((id) => (
+            <li
+              key={id}
+              className="flex items-center gap-1 rounded border border-parchment/20 bg-ink/40 px-2 py-0.5 text-[13px] text-parchment/90"
+            >
+              {nameOf(id)}
+              {!quests.some((q) => q.id === id) ? (
+                <span className="text-amber-300/90" title="No quest with this id — it's ignored in play">
+                  (missing)
+                </span>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => onChange(requires.filter((r) => r !== id))}
+                className="ml-1 text-parchment/60 hover:text-ember"
+                title="Remove"
+              >
+                ✕
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <select
+        value=""
+        onChange={(e) => e.target.value && onChange([...requires, e.target.value])}
+        className="mt-2 rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
+      >
+        <option value="">+ Add a quest to finish first…</option>
+        {left.map((q) => (
+          <option key={q.id} value={q.id}>
+            {q.name || q.id}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

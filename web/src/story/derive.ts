@@ -58,6 +58,9 @@ export interface StoryNode {
   flags: string[];
   /** Index into threads, or -1 when the node is in no story. */
   thread: number;
+  /** Quests in a chain of `quest_done` triggers: 0 for one that starts
+   *  on its own, n for one that opens after n quests in a row. */
+  stage?: number;
 }
 
 export interface StoryEdge {
@@ -406,6 +409,11 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
   }
 
   // ── Quests ──────────────────────────────────────────────────────────
+  /** Quests that can start by themselves (placed giver, board, or an
+   *  event trigger), and the quests each one waits on (`quest_done`). */
+  const selfStart = new Set<string>();
+  const after = new Map<string, string[]>();
+  const requires = new Map<string, string[]>();
   for (const q of input.quests) {
     const qid = str(q.id);
     if (!qid) continue;
@@ -441,8 +449,23 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
         edge(qn.id, loreNode(str(t.lore_id)).id, "starts on reading", "story");
         startable = true;
       }
+      if (kind === "quest_done" && str(t.quest_id)) after.set(qid, [...(after.get(qid) ?? []), str(t.quest_id)]);
     }
-    if (!startable) checks.push({ level: "hole", message: `${qn.label} has no way to start (no placed giver, board or trigger).`, nodes: [qn.id] });
+    if (startable) selfStart.add(qid);
+    const req = (Array.isArray(q.requires) ? (q.requires as unknown[]) : []).map(str).filter(Boolean);
+    if (req.length) {
+      requires.set(qid, req);
+      // A trigger that fires while the quest is still locked is simply
+      // missed — these only fire once (or when the party happens back).
+      const once = arr(q.start_triggers).map((t) => str(t.kind)).filter((k) => k === "game_start" || k === "enter_map" || k === "leave_map" || k === "read_lore");
+      if (once.length) {
+        checks.push({
+          level: "warning",
+          message: `${qn.label} is only available after other quests but starts on ${Array.from(new Set(once)).join(", ")} — if that happens before then, it's missed until it happens again. A giver, a board or "after a quest" trigger is safer.`,
+          nodes: [qn.id],
+        });
+      }
+    }
 
     for (const s of arr(q.steps)) {
       const params = (s.params && typeof s.params === "object" ? s.params : {}) as Rec;
@@ -484,6 +507,68 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
   for (const [qid, cells] of questCells) {
     if (!quests.has(qid)) {
       checks.push({ level: "warning", message: `A quest giver on ${cells.map((c) => c.map).join(", ")} offers missing quest "${qid}".`, nodes: [] });
+    }
+  }
+
+  // ── Quest order: one quest's turn-in starts the next ───────────────
+  const questLabel = (id: string) => nodes.get(`quest:${id}`)?.label ?? id;
+  const chained = new Set<string>();
+  const link = (from: Map<string, string[]>, what: string) => {
+    for (const [qid, prev] of from) {
+      for (const p of prev) {
+        if (!quests.has(p)) {
+          checks.push({ level: "warning", message: `${questLabel(qid)} ${what} quest "${p}", which doesn't exist.`, nodes: [`quest:${qid}`] });
+          continue;
+        }
+        edge(`quest:${p}`, `quest:${qid}`, "unlocks", "story");
+        chained.add(p).add(qid);
+      }
+    }
+  };
+  link(after, "starts after");
+  link(requires, "is only available after");
+  // Stage: how many quests in a row come before it. A quest can start
+  // at its earliest way in (on its own = 0, or after a quest_done
+  // trigger's quest), but never before every quest it requires is
+  // done. Recomputed until stable; quests in a loop never get one.
+  const stage = new Map<string, number>();
+  for (let round = 0; round <= input.quests.length + 1; round++) {
+    let changed = false;
+    for (const q of input.quests) {
+      const qid = str(q.id);
+      if (!qid) continue;
+      const ways = (after.get(qid) ?? []).filter((p) => stage.has(p)).map((p) => (stage.get(p) as number) + 1);
+      if (selfStart.has(qid)) ways.push(0);
+      if (!ways.length) continue;
+      let s = Math.min(...ways);
+      const req = (requires.get(qid) ?? []).filter((p) => quests.has(p));
+      if (req.some((p) => !stage.has(p))) continue;
+      if (req.length) s = Math.max(s, ...req.map((p) => (stage.get(p) as number) + 1));
+      if (stage.get(qid) !== s) {
+        stage.set(qid, s);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  for (const q of input.quests) {
+    const qid = str(q.id);
+    if (!qid) continue;
+    const qn = nodes.get(`quest:${qid}`) as StoryNode;
+    const s = stage.get(qid);
+    if (s === undefined) {
+      const prev = (after.get(qid) ?? []).filter((p) => quests.has(p));
+      const blocked = (requires.get(qid) ?? []).filter((p) => quests.has(p) && !stage.has(p));
+      checks.push(
+        blocked.length
+          ? { level: "hole", message: `${qn.label} is only available after ${blocked.map(questLabel).join(" and ")}, which can never be done (or loops back to it).`, nodes: [qn.id] }
+          : prev.length
+            ? { level: "hole", message: `${qn.label} only starts after ${prev.map(questLabel).join(" or ")}, which can never start (or loops back to it).`, nodes: [qn.id] }
+            : { level: "hole", message: `${qn.label} has no way to start (no placed giver, board or trigger).`, nodes: [qn.id] },
+      );
+    } else if (chained.has(qid)) {
+      qn.stage = s;
+      qn.flags.push(`stage ${s + 1}`);
     }
   }
 

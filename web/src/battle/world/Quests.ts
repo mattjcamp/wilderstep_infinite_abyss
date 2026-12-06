@@ -302,6 +302,20 @@ export interface QuestDef {
    *  Reading the board lists every still-available quest posted
    *  there and lets the player pick which to take. JSON key: `boards`. */
   boards: string[];
+  /** Quests that must be turned in before this one is offered at
+   *  all: its giver, notice boards and start triggers all wait until
+   *  then. JSON key: `requires`. Ids of quests that don't exist are
+   *  ignored, so a typo never locks a quest forever. */
+  requires: string[];
+}
+
+/** Whether `def` is offered yet: every quest it `requires` (that the
+ *  module has) is turned in. */
+export function questUnlocked(def: QuestDef, states: ReadonlyMap<string, QuestState>): boolean {
+  return def.requires.every((id) => {
+    const s = states.get(id);
+    return !s || s.status === "turned_in";
+  });
 }
 
 // ── Automatic start triggers ───────────────────────────────────
@@ -313,12 +327,16 @@ export interface QuestDef {
  *   - `leave_map`  — the party departs `map_id` (through a link,
  *                    dungeon entrance, or travel).
  *   - `read_lore`  — the party reads lore record `lore_id` (a map
- *                    object or a book item), first read or not. */
+ *                    object or a book item), first read or not.
+ *   - `quest_done` — quest `quest_id` is turned in (its rewards
+ *                    granted). Chains quests into a timeline: one
+ *                    stage of a story opens the next. */
 export type QuestStartTriggerKind =
   | "game_start"
   | "enter_map"
   | "leave_map"
-  | "read_lore";
+  | "read_lore"
+  | "quest_done";
 
 export interface QuestStartTrigger {
   kind: QuestStartTriggerKind;
@@ -326,6 +344,9 @@ export interface QuestStartTrigger {
   mapId: string;
   /** Target lore record for `read_lore`. JSON key: `lore_id`. */
   loreId: string;
+  /** The quest whose turn-in starts this one, for `quest_done`.
+   *  JSON key: `quest_id`. */
+  questId: string;
   /** Optional line shown on the "new quest" notification (a voice
    *  in the party's head, the gist of the book). Empty = the quest
    *  description is shown instead. */
@@ -337,13 +358,15 @@ export type QuestTriggerEvent =
   | { kind: "game_start" }
   | { kind: "enter_map"; mapId: string }
   | { kind: "leave_map"; mapId: string }
-  | { kind: "read_lore"; loreId: string };
+  | { kind: "read_lore"; loreId: string }
+  | { kind: "quest_done"; questId: string };
 
 const TRIGGER_KINDS: ReadonlySet<string> = new Set([
   "game_start",
   "enter_map",
   "leave_map",
   "read_lore",
+  "quest_done",
 ]);
 
 /** Parse `start_triggers`. Unknown kinds and triggers missing their
@@ -360,11 +383,14 @@ export function parseStartTriggers(raw: unknown): QuestStartTrigger[] {
     const mapId = typeof o.map_id === "string" ? o.map_id.trim() : "";
     const loreId = typeof o.lore_id === "string" ? o.lore_id.trim() : "";
     if ((kind === "enter_map" || kind === "leave_map") && !mapId) continue;
+    const questId = typeof o.quest_id === "string" ? o.quest_id.trim() : "";
     if (kind === "read_lore" && !loreId) continue;
+    if (kind === "quest_done" && !questId) continue;
     out.push({
       kind: kind as QuestStartTriggerKind,
       mapId,
       loreId,
+      questId,
       message: typeof o.message === "string" ? o.message.trim() : "",
     });
   }
@@ -381,6 +407,8 @@ function triggerMatches(t: QuestStartTrigger, ev: QuestTriggerEvent): boolean {
       return t.mapId === ev.mapId;
     case "read_lore":
       return t.loreId === ev.loreId;
+    case "quest_done":
+      return t.questId === ev.questId;
   }
 }
 
@@ -404,6 +432,7 @@ export function questsStartedBy(
   const out: QuestAutoStart[] = [];
   for (const def of defs) {
     if (states.get(def.id)?.status !== "available") continue;
+    if (!questUnlocked(def, states)) continue;
     const trigger = def.startTriggers.find((t) => triggerMatches(t, ev));
     if (trigger) out.push({ def, trigger });
   }
@@ -411,7 +440,8 @@ export function questsStartedBy(
 }
 
 /** Quests posted on notice board `boardId` that the party can still
- *  take (status `available`), in module order. */
+ *  take (status `available`, and unlocked — see {@link questUnlocked}),
+ *  in module order. */
 export function questsOnBoard(
   defs: ReadonlyArray<QuestDef>,
   states: ReadonlyMap<string, QuestState>,
@@ -420,7 +450,9 @@ export function questsOnBoard(
   if (!boardId) return [];
   return defs.filter(
     (d) =>
-      d.boards.includes(boardId) && states.get(d.id)?.status === "available",
+      d.boards.includes(boardId) &&
+      states.get(d.id)?.status === "available" &&
+      questUnlocked(d, states),
   );
 }
 
@@ -541,6 +573,8 @@ interface RawQuest {
   /** Notice-board ids this quest is posted on — see
    *  {@link QuestDef.boards}. */
   boards?: unknown;
+  /** Quests to turn in first — see {@link QuestDef.requires}. */
+  requires?: unknown;
 }
 
 /** Top-level envelope. v2 quests.json wraps the list as
@@ -752,6 +786,7 @@ function fromRaw(raw: RawQuest): QuestDef | null {
     returnToGiver: raw.return_to_giver === true,
     startTriggers: parseStartTriggers(raw.start_triggers),
     boards: coerceStringArray(raw.boards),
+    requires: coerceStringArray(raw.requires).map((s) => s.trim()).filter(Boolean),
   };
 }
 

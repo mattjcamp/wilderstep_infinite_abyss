@@ -154,6 +154,7 @@ import {
   parseQuestsFile,
   questsOnBoard,
   questsStartedBy,
+  questUnlocked,
   type CombatLocation,
   type QuestTriggerEvent,
   type QuestDef,
@@ -1977,7 +1978,15 @@ export function PlayHost() {
         ReadonlyArray<{ quest?: string; encounter?: string; item?: string }>
       >,
       defs,
-      { acceptedQuests: accepted, turnedInQuests: turnedIn },
+      {
+        acceptedQuests: accepted,
+        turnedInQuests: turnedIn,
+        lockedQuests: new Set(
+          defs
+            .filter((d) => !questUnlocked(d, questStatesRef.current))
+            .map((d) => d.id),
+        ),
+      },
     );
     r.setQuestGlowCells(cells);
   }, []);
@@ -2186,6 +2195,10 @@ export function PlayHost() {
       // Travel reward — announced (and taken) after the other rewards
       // land, so the party arrives already paid.
       queueRewardTravel(claim.travel, claim.questId);
+      // The next stage of the story: quests that start when this one
+      // is turned in (`quest_done` start triggers). Deferred a beat so
+      // the "Quest Complete" placard lands first.
+      runQuestTriggersRef.current({ kind: "quest_done", questId: claim.questId }, { deferFx: true });
       // The MAIN quest gets the full finale on top: a short beat so
       // the regular "Quest Complete" placard + burst land first, then
       // the full-screen celebration with the adventure recap (built
@@ -5429,7 +5442,16 @@ export function PlayHost() {
             const run = runQuestTriggersRef.current;
             const curMap = dungeonNow ? null : save.party.currentMapId;
             const prevMap = lastTriggerMapRef.current;
-            if (prevMap === undefined) run({ kind: "game_start" }, { deferFx: true });
+            if (prevMap === undefined) {
+              run({ kind: "game_start" }, { deferFx: true });
+              // Catch-up for `quest_done`: a save made before a module
+              // chained a quest after one already turned in still gets
+              // the next stage on load. Already-started quests are
+              // skipped, so this is a no-op otherwise.
+              for (const qid of save.turnedInQuests ?? []) {
+                run({ kind: "quest_done", questId: qid }, { deferFx: true });
+              }
+            }
             if (prevMap !== curMap) {
               if (prevMap) run({ kind: "leave_map", mapId: prevMap }, { deferFx: true });
               if (curMap) run({ kind: "enter_map", mapId: curMap }, { deferFx: true });
@@ -6546,6 +6568,25 @@ export function PlayHost() {
                 return;
               }
               const def = questDefsRef.current.find((d) => d.id === ev.questId);
+              // Not offered yet: a quest it `requires` isn't turned in.
+              // The giver is just a person for now — their locked line
+              // (or a generic "not now"), no quest overlay.
+              if (
+                def &&
+                qstate?.status === "available" &&
+                !questUnlocked(def, questStatesRef.current)
+              ) {
+                const giver = ev.quest.quest_giver;
+                setGiverChatter({
+                  questId: ev.questId,
+                  name: giver?.npc_name ?? "Quest Giver",
+                  sprite: giver?.npc_sprite,
+                  text:
+                    giver?.locked_dialog ??
+                    "Times are hard, friend. Perhaps I'll have work for you another day.",
+                });
+                return;
+              }
               const stepCount = def?.steps.length ?? 0;
               const progress = qstate?.stepProgress ?? [];
               let pendingIdx = progress.findIndex((p) => !p);

@@ -59,6 +59,9 @@ export interface QuestGlowOptions {
    *  the legacy "always glow the giver" behaviour, which is what the
    *  editor's authoring view wants. */
   turnedInQuests?: ReadonlySet<string>;
+  /** Quests not offered yet (a quest they `require` isn't turned in):
+   *  their givers stay dark until then. */
+  lockedQuests?: ReadonlySet<string>;
 }
 
 /**
@@ -147,7 +150,11 @@ export function computeQuestGlowCells(
       // through to the encounter / item checks below: the cell
       // might double as a kill-target or item-stash for some other
       // still-active quest.
-      if (cell.quest && (!turnedIn || !turnedIn.has(cell.quest))) {
+      if (
+        cell.quest &&
+        (!turnedIn || !turnedIn.has(cell.quest)) &&
+        !opts.lockedQuests?.has(cell.quest)
+      ) {
         glow.add(`${c},${r}`);
         continue;
       }

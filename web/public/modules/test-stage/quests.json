@@ -24,7 +24,10 @@
         "start_dialog": "Please help! The undead haunt our lands because the Orc King has stolen the Crystal Skull and hidden it deep in the mountains to the east. Please return the Skull to the Deep Ones' shrine. Once it's back, our dead can rest again.",
         "end_dialog": "I'm glad to see you've returned. Now our departed friends and family can rest with the Deep Ones."
       },
-      "return_to_giver": true
+      "return_to_giver": true,
+      "requires": [
+        "the_missing_bard"
+      ]
     },
     {
       "id": "the_wandering_corpse",
@@ -73,7 +76,7 @@
     {
       "id": "the_missing_bard",
       "name": "The Missing Bard",
-      "description": "Bjorn has gone missing, and we suspect the Orc King has imprisoned him, but we do not know where. A reward to anyone who finds him and brings him home.",
+      "description": "Bjorn has gone missing, and we suspect the Orc King has imprisoned him, but we do not know where. We believe that Bjorn has information about an artifact that was stolen from The Deep Ones. Returning this skull may help with our unfortunate Undead Problem. A reward to anyone who finds this bard, learn what he knows and brings him home. ",
       "tags": [],
       "steps": [
         {

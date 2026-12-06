@@ -78,7 +78,16 @@ export function layoutBoard(g: StoryGraph, shown: StoryNode[]): BoardLayout {
     if (!inBand.length) continue;
     const cols: StoryNode[][] = COLUMNS.map(() => []);
     for (const n of inBand) cols[colOf(n)].push(n);
-    for (const c of cols) c.sort((a, b) => kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind) || a.label.localeCompare(b.label));
+    // Quests in story order: a chain's stages top to bottom, so its
+    // "unlocks" strings read as a timeline down the Quests column.
+    for (const c of cols) {
+      c.sort(
+        (a, b) =>
+          kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind) ||
+          (a.stage ?? -1) - (b.stage ?? -1) ||
+          a.label.localeCompare(b.label),
+      );
+    }
     const rows = Math.max(...cols.map((c) => c.length));
     const height = BAND_HEAD + BAND_PAD * 2 + rows * CARD_H + (rows - 1) * ROW_GAP;
     const thread = g.threads[t];

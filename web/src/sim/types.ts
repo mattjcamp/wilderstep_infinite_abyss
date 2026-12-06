@@ -304,7 +304,13 @@ export interface SimQuestRef {
      *  becomes a normal NPC and this is their line. Falls back to a
      *  generic "thanks again" when absent. */
     post_dialog?: string;
+    /** Optional line for BEFORE the quest is offered — while a quest
+     *  it `requires` isn't turned in yet. Falls back to a generic
+     *  "not now" when absent. */
+    locked_dialog?: string;
   };
+  /** Quest ids to turn in before this quest is offered at all. */
+  requires?: string[];
 }
 
 /** Minimal encounters.json record the sim reads. Loader pulls these
