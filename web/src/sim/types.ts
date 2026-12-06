@@ -287,6 +287,9 @@ export interface SimQuestRef {
   /** Authored flag: this is the module's main quest. The quest log
    *  pins it to the top and starts it expanded. */
   main_quest?: boolean;
+  /** Authored flag: a stand-alone side quest. Story Board only (it
+   *  isn't expected to tie into the main story); play ignores it. */
+  side_quest?: boolean;
   /** When true the party must go back to the giver to turn the quest
    *  in; absent / false → auto turn-in when the last step completes. */
   return_to_giver?: boolean;

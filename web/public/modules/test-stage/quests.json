@@ -15,7 +15,7 @@
           "map_id": "dungeon_2",
           "col": 14,
           "row": 8,
-          "description": "Find the Crystal Skull hidden in the wizards maze"
+          "description": "Find the Crystal Skull hidden in the dungeon to the East"
         }
       ],
       "quest_giver": {
@@ -69,6 +69,28 @@
         "gold": 200
       },
       "return_to_giver": true
+    },
+    {
+      "id": "the_missing_bard",
+      "name": "The Missing Bard",
+      "description": "Bjorn has gone missing, and we suspect the Orc King has imprisoned him, but we do not know where. A reward to anyone who finds him and brings him home.",
+      "tags": [],
+      "steps": [
+        {
+          "id": "the_missing_bard_step_1",
+          "name": "Step 1 Find Bjorn",
+          "kind": "meet",
+          "npc_id": "bjorn",
+          "description": "Find where Bjorn is being held and free him"
+        }
+      ],
+      "rewards": {
+        "xp": 100,
+        "gold": 50
+      },
+      "boards": [
+        "willowbrook_notice_board"
+      ]
     }
   ]
 }

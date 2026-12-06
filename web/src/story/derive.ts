@@ -93,6 +93,9 @@ export interface DrawnString {
 export interface StoryAnnotations {
   cards: DrawnCard[];
   strings: DrawnString[];
+  /** Suggested strings the writer turned down (`${from}>${to}`), so the
+   *  Suggestions list doesn't offer them again. */
+  dismissed?: string[];
 }
 
 export const EMPTY_ANNOTATIONS: StoryAnnotations = { cards: [], strings: [] };
@@ -115,7 +118,8 @@ export function normalizeAnnotations(raw: unknown): StoryAnnotations {
     if (!id || !from || !to || !rel || from === to) return [];
     return [{ id, from, to, rel, ...(str(e.note) ? { note: str(e.note) } : {}) }];
   });
-  return { cards, strings };
+  const dismissed = Array.isArray(r.dismissed) ? (r.dismissed as unknown[]).map(str).filter(Boolean) : [];
+  return { cards, strings, ...(dismissed.length ? { dismissed } : {}) };
 }
 
 /** File shape written by the board. */
@@ -125,6 +129,7 @@ export function annotationsToFile(a: StoryAnnotations): Record<string, unknown> 
       "Story Board annotations: cards and strings drawn by hand on DM Mode → Simulations → Story Board. Card ids are drawn cards (card:…); string endpoints may also be derived cards (npc:…, quest:…, map:…, enc:…, item:…, dungeon:…, lore:…, giver:…, board:…).",
     cards: a.cards,
     strings: a.strings,
+    ...(a.dismissed?.length ? { dismissed: a.dismissed } : {}),
   };
 }
 
@@ -136,8 +141,14 @@ export function newCardId(label: string, taken: ReadonlySet<string>): string {
   return id;
 }
 
+/** The relation that builds a drawn card: a string "<real card> tells
+ *  of <drawn card>" says the game carries it (a placed lore piece, an
+ *  NPC, a dungeon), so the card is no longer "only on the board". */
+export const TELLS_OF = "tells of";
+
 /** Relations suggested when drawing a string (any text is allowed). */
 export const SUGGESTED_RELATIONS = [
+  TELLS_OF,
   "worships", "serves", "leads", "member of", "rival of", "hired", "owes", "cares for", "fled",
   "captive of", "wants", "wants destroyed", "knows", "fears", "hides", "holds", "guards", "took", "took from",
   "stole", "caused", "woke", "lives in", "watches over",
@@ -148,6 +159,10 @@ export interface StoryThread {
   /** Quest names in this thread, main quest first. */
   quests: string[];
   main: boolean;
+  /** Every quest in it is a side quest (quests.json `side_quest`):
+   *  meant to stand alone, so not a hole when it doesn't touch the main
+   *  story. */
+  side: boolean;
 }
 
 export type StoryCheckLevel = "hole" | "warning";
@@ -396,6 +411,7 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
     if (!qid) continue;
     const qn = node(`quest:${qid}`, "quest", str(q.name) || qid, { ref: { model: "quests", id: qid } });
     if (q.main_quest === true) qn.flags.push("main");
+    else if (q.side_quest === true) qn.flags.push("side");
     const giver = (q.quest_giver ?? null) as Rec | null;
     const cells = questCells.get(qid) ?? [];
     let startable = false;
@@ -484,6 +500,22 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
     }
     edges.push({ from: e.from, to: e.to, rel: e.rel, kind: "story", drawn: e.id });
   }
+  // A drawn card the game tells of is built: the player can learn it.
+  // The teller must be real (not drawn, not missing), and a lore piece
+  // must be placed somewhere the party can read it.
+  for (const e of edges) {
+    if (!e.drawn || e.rel.trim().toLowerCase() !== TELLS_OF) continue;
+    const teller = nodes.get(e.from) as StoryNode;
+    const told = nodes.get(e.to) as StoryNode;
+    if (!told.flags.includes("drawn")) continue;
+    if (teller.flags.includes("drawn") || teller.flags.includes("missing")) continue;
+    const unplacedLore = teller.kind === "lore" && !teller.at.length && !edges.some((x) => x.from === teller.id && x.rel === "found in");
+    if (unplacedLore) {
+      checks.push({ level: "warning", message: `${teller.label} tells of ${told.label}, but isn't placed anywhere the party can read it.`, nodes: [teller.id, told.id] });
+      continue;
+    }
+    if (!told.flags.includes("told")) told.flags.push("told");
+  }
 
   // ── Missing records ─────────────────────────────────────────────────
   for (const n of nodes.values()) {
@@ -541,12 +573,13 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
     }
     const qs = g.map((id) => nodes.get(id) as StoryNode).filter((n) => n.kind === "quest");
     qs.sort((a, b) => Number(b.flags.includes("main")) - Number(a.flags.includes("main")));
-    return { index: i, quests: qs.map((n) => n.label), main: qs.some((n) => n.flags.includes("main")) };
+    const main = qs.some((n) => n.flags.includes("main"));
+    return { index: i, quests: qs.map((n) => n.label), main, side: !main && qs.length > 0 && qs.every((n) => n.flags.includes("side")) };
   });
 
   const mainThread = threads.find((t) => t.main);
   if (!mainThread) checks.push({ level: "warning", message: "No quest is marked as the main quest.", nodes: [] });
-  const separate = threads.filter((t) => !t.main && t.quests.length);
+  const separate = threads.filter((t) => !t.main && !t.side && t.quests.length);
   if (mainThread && separate.length) {
     checks.push({
       level: "hole",
@@ -576,7 +609,7 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
       nodes: hooks.flatMap((e) => [e.from, e.to]),
     });
   }
-  const unbuilt = Array.from(nodes.values()).filter((n) => n.flags.includes("drawn") && n.thread >= 0);
+  const unbuilt = Array.from(nodes.values()).filter((n) => n.flags.includes("drawn") && !n.flags.includes("told") && n.thread >= 0);
   if (unbuilt.length) {
     checks.push({
       level: "hole",

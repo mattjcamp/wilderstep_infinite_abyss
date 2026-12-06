@@ -140,7 +140,96 @@ describe("drawn cards and strings", () => {
     expect(msgs).toMatch(/no longer exists: card:gone/);
   });
 
+  it("counts a drawn card as built once something real and placed tells of it", () => {
+    const withLore: StoryInput = {
+      ...input,
+      maps: input.maps.map((m) =>
+        m.id === "town" ? { ...m, grid: grid(4, 4, { ...{ "0,0": { quest: "relic" } }, "3,3": { lore: "tale" } }) } : m,
+      ),
+      lore: [{ id: "tale", name: "The Tale" }, { id: "shelved", name: "Shelved" }],
+    };
+    const told = normalizeAnnotations({
+      cards: [{ id: "card:guild", kind: "faction", label: "The Guild" }],
+      strings: [
+        { id: "s1", from: "card:guild", to: "item:skull", rel: "stole" },
+        { id: "s2", from: "lore:tale", to: "card:guild", rel: "tells of" },
+      ],
+    });
+    const g2 = deriveStoryGraph(withLore, told);
+    expect(g2.nodes.find((n) => n.id === "card:guild")?.flags).toContain("told");
+    expect(g2.checks.map((c) => c.message).join("\n")).not.toMatch(/Only on the board/);
+
+    // A drawn teller doesn't count.
+    const drawnTeller = normalizeAnnotations({
+      cards: [{ id: "card:guild", kind: "faction", label: "The Guild" }, { id: "card:rumor", kind: "lore", label: "A Rumor" }],
+      strings: [
+        { id: "s1", from: "card:guild", to: "item:skull", rel: "stole" },
+        { id: "s2", from: "card:rumor", to: "card:guild", rel: "tells of" },
+      ],
+    });
+    expect(deriveStoryGraph(withLore, drawnTeller).checks.map((c) => c.message).join("\n")).toMatch(/Only on the board, not in the game yet: .*The Guild/);
+  });
+
   it("makes unique card ids", () => {
     expect(newCardId("The Guild!", new Set(["card:the_guild"]))).toBe("card:the_guild_2");
+  });
+});
+
+import { normalize, suggestStrings } from "./suggest";
+
+describe("suggested strings", () => {
+  const story: StoryInput = {
+    ...input,
+    npcs: [
+      ...input.npcs,
+    ],
+    quests: input.quests.map((q) =>
+      q.id === "relic"
+        ? { ...q, quest_giver: { npc_name: "Gareth", start_dialog: "The King's men took the Skull! Ask a fellow traveler... or Cercie." } }
+        : q,
+    ),
+  };
+  const drawn = normalizeAnnotations({ cards: [{ id: "card:guild", kind: "faction", label: "The Guild", note: "Hired by the King to steal the Skull." }], strings: [] });
+  const g = deriveStoryGraph(story, drawn);
+  const sug = suggestStrings(story, g, drawn);
+  const has = (from: string, to: string) => sug.find((s) => s.from === from && s.to === to);
+
+  it("drops possessives when matching", () => {
+    expect(normalize("The Orc King's tower, the Deep Ones' shrine").norm).toBe("the orc king tower the deep ones shrine");
+  });
+
+  it("suggests mentions no string covers yet", () => {
+    expect(has("giver:relic", "enc:king")?.rel).toBe("mentions");
+    expect(has("giver:relic", "enc:king")?.quote).toContain("King's men");
+    expect(has("giver:relic", "npc:dreamer")).toBeTruthy();
+    expect(has("card:guild", "enc:king")).toBeTruthy();
+  });
+
+  it("skips cards a string already joins", () => {
+    expect(has("giver:relic", "item:skull")).toBeTruthy();
+    expect(has("giver:relic", "quest:relic")).toBeUndefined();
+  });
+
+  it("skips dismissed suggestions", () => {
+    const d2 = { ...drawn, dismissed: ["giver:relic>enc:king"] };
+    expect(suggestStrings(story, deriveStoryGraph(story, d2), d2).find((s) => s.id === "giver:relic>enc:king")).toBeUndefined();
+    expect(normalizeAnnotations({ cards: [], strings: [], dismissed: ["a>b", 3] }).dismissed).toEqual(["a>b"]);
+  });
+
+  it("matches one-word names only when capitalized", () => {
+    const withTraveler: StoryInput = { ...story, npcs: [...story.npcs, { id: "trav", name: "Traveler" }], maps: story.maps.map((m) => m.id === "town" ? { ...m, grid: grid(4, 4, { "0,0": { quest: "relic" }, "1,0": { npc: "dreamer" }, "3,3": { npc: "trav" } }) } : m) };
+    const g3 = deriveStoryGraph(withTraveler, drawn);
+    expect(suggestStrings(withTraveler, g3, drawn).find((s) => s.to === "npc:trav")).toBeUndefined();
+  });
+});
+
+describe("side quests", () => {
+  it("doesn't call a thread of side quests a hole", () => {
+    const sided: StoryInput = { ...input, quests: input.quests.map((q) => (q.id === "bats" || q.id === "lost" ? { ...q, side_quest: true } : q)) };
+    const g = deriveStoryGraph(sided);
+    const msgs = g.checks.map((c) => c.message).join("\n");
+    expect(g.threads.find((t) => t.quests.includes("Bats"))?.side).toBe(true);
+    expect(msgs).not.toMatch(/shares nothing with[^\n]*Bats/);
+    expect(msgs).toMatch(/shares nothing with[^\n]*The Relic/);
   });
 });

@@ -948,7 +948,8 @@
             "spawn": null,
             "sprite": "town/house/shrine/shrine_r0c1.png",
             "tag": "town:house:shrine",
-            "background_sprite": "map/grass.png"
+            "background_sprite": "map/grass.png",
+            "lore": "the_watcher_in_crystal"
           },
           {
             "boat": false,

@@ -1,0 +1,21 @@
+{
+  "_comment": "Test Stage overrides of default lore (merged by id).",
+  "lore": [
+    {
+      "id": "the_watcher_in_crystal",
+      "name": "The Watcher in Crystal",
+      "tags": [
+        "Legends",
+        "The Deep Ones",
+        "The Crystal Skull"
+      ],
+      "xp": 25,
+      "paragraphs": [
+        "The greatest treasure of the Deep Ones' shrine was the Crystal Skull, carved from a single flawless crystal. Those who tended it swore that pale light gathered in its eyes, as if something on the other side were looking out.",
+        "The keepers called it the Watcher. While it watched, they said, the dead slept soundly, for the Deep Ones could see through it and hold them down.",
+        "Then the Watcher was stolen. The keepers name the Orc King: his raiders came over the shrine wall on a moonless night and carried it off into the hills, where he keeps it hidden. Since that night the graves have not been quiet.",
+        "If the Skull is found and returned to the shrine, the keepers believe, the dead will lie still again."
+      ]
+    }
+  ]
+}

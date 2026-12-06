@@ -26,6 +26,7 @@ import {
   type StoryNodeKind,
 } from "@/story/derive";
 import { CARD_H, CARD_W, COL_GAP, COLUMNS, layoutBoard, MARGIN, stringPath, visibleNodes } from "@/story/layout";
+import { suggestStrings, type StorySuggestion } from "@/story/suggest";
 import { discardStoryDraft, downloadStory, loadStory, publishStory, saveStoryDraft } from "@/story/storyFile";
 import { usePublishServer } from "./usePublishServer";
 
@@ -113,6 +114,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
   const graph = useMemo(() => (data ? deriveStoryGraph(data, story) : null), [data, story]);
   const shown = useMemo(() => (graph ? visibleNodes(graph, { everything, background }) : []), [graph, everything, background]);
   const layout = useMemo(() => (graph ? layoutBoard(graph, shown) : null), [graph, shown]);
+  const suggestions = useMemo(() => (data && graph ? suggestStrings(data, graph, story) : []), [data, graph, story]);
 
   if (error) return <p className="p-4 text-ember">Failed to load the module: {error}</p>;
   if (!graph || !layout) return <p className="p-4 text-parchment/80">Reading the module…</p>;
@@ -133,16 +135,25 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
     setSelected(id);
   };
 
-  const addString = () => {
-    if (!selected || !target || !rel.trim() || target === selected) return;
-    const [from, to] = reverse ? [target, selected] : [selected, target];
+  const nextStringId = () => {
     const taken = new Set(story.strings.map((s) => s.id));
     let n = story.strings.length + 1;
     while (taken.has(`s${n}`)) n++;
-    update({ ...story, strings: [...story.strings, { id: `s${n}`, from, to, rel: rel.trim() }] });
+    return `s${n}`;
+  };
+
+  const addString = () => {
+    if (!selected || !target || !rel.trim() || target === selected) return;
+    const [from, to] = reverse ? [target, selected] : [selected, target];
+    update({ ...story, strings: [...story.strings, { id: nextStringId(), from, to, rel: rel.trim() }] });
     setRel("");
     setTarget("");
   };
+
+  const acceptSuggestion = (sg: StorySuggestion) =>
+    update({ ...story, strings: [...story.strings, { id: nextStringId(), from: sg.from, to: sg.to, rel: sg.rel }] });
+  const dismissSuggestion = (sg: StorySuggestion) => update({ ...story, dismissed: [...(story.dismissed ?? []), sg.id] });
+  const restoreDismissed = () => update({ ...story, dismissed: [] });
 
   const removeString = (id: string) => update({ ...story, strings: story.strings.filter((s) => s.id !== id) });
   const saveRel = () => {
@@ -162,6 +173,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
     const n = story.strings.filter((s) => s.from === drawnCard.id || s.to === drawnCard.id).length;
     if (n && !window.confirm(`Delete "${drawnCard.label}" and its ${n} string(s)?`)) return;
     update({
+      ...story,
       cards: story.cards.filter((c) => c.id !== drawnCard.id),
       strings: story.strings.filter((s) => s.from !== drawnCard.id && s.to !== drawnCard.id),
     });
@@ -212,6 +224,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
   const label = (id: string) => nodeById.get(id)?.label ?? id;
   const holes = graph.checks.filter((c) => c.level === "hole");
   const warnings = graph.checks.filter((c) => c.level === "warning");
+  const shownSuggestions = selected ? suggestions.filter((s) => s.from === selected || s.to === selected) : suggestions;
   const targets = [...graph.nodes]
     .filter((n) => n.id !== selected)
     .sort((a, b) => a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label));
@@ -272,6 +285,50 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
         </div>
       )}
 
+      {(suggestions.length > 0 || (story.dismissed?.length ?? 0) > 0) && (
+        <details open className="mt-3 max-w-4xl rounded border border-sky-400/30 bg-sky-950/20 p-3 text-sm">
+          <summary className="cursor-pointer font-semibold text-sky-200">
+            Suggested strings ({suggestions.length})
+          </summary>
+          <p className="mt-1 text-[12px] text-parchment/60">
+            Your writing names these cards together, but no string joins them yet. Add the ones that are true (you can
+            change the relation afterwards with ✎), dismiss the rest.
+            {selected && (
+              <>
+                {" "}Showing those for <b>{label(selected)}</b>.{" "}
+                <button className="underline" onClick={() => setSelected(null)}>Show all</button>
+              </>
+            )}
+          </p>
+          {shownSuggestions.length > 0 ? (
+            <ul className="mt-2 max-h-72 space-y-1.5 overflow-y-auto pr-1">
+              {shownSuggestions.map((sg) => (
+                <li key={sg.id} className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1 text-parchment/85">
+                    <button className="font-semibold hover:underline" onClick={() => setSelected(sg.from)}>{label(sg.from)}</button>{" "}
+                    <i className="text-sky-200">{sg.rel}</i>{" "}
+                    <button className="font-semibold hover:underline" onClick={() => setSelected(sg.to)}>{label(sg.to)}</button>
+                    <span className="block text-[12px] text-parchment/55">
+                      &ldquo;{sg.quote}&rdquo; · {sg.where}
+                    </span>
+                  </div>
+                  <button className={btn} onClick={() => acceptSuggestion(sg)}>Add</button>
+                  <button className={`${btn} text-parchment/60`} onClick={() => dismissSuggestion(sg)}>Dismiss</button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-parchment/60">Nothing to suggest{selected ? " for this card" : ""}.</p>
+          )}
+          {(story.dismissed?.length ?? 0) > 0 && (
+            <p className="mt-2 text-[12px] text-parchment/55">
+              {story.dismissed!.length} dismissed.{" "}
+              <button className="underline" onClick={restoreDismissed}>Bring them back</button>
+            </p>
+          )}
+        </details>
+      )}
+
       <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
         <Toggle on={space} set={setSpace}>Show where things are</Toggle>
         <Toggle on={background} set={setBackground}>Show shopkeepers, animals, musicians</Toggle>
@@ -285,7 +342,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
             {s.label}
           </span>
         ))}
-        <span>· red: from the data · gold: drawn · dotted: where it is</span>
+        <span>· red: from the data · gold: drawn (dashed until something "tells of" it) · dotted: where it is</span>
       </div>
 
       {picking && (
@@ -332,7 +389,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
                   onClick={(ev) => { ev.stopPropagation(); onCardClick(n.id); }}>
                   <rect x={x} y={y} width={CARD_W} height={CARD_H} rx={5} fill={s.fill}
                     stroke={drawn ? DRAWN_STROKE : s.stroke} strokeWidth={n.id === selected ? 2.5 : 1}
-                    strokeDasharray={drawn || n.thread === -1 ? "4 3" : undefined} />
+                    strokeDasharray={(drawn && !n.flags.includes("told")) || n.thread === -1 ? "4 3" : undefined} />
                   <text x={x + 10} y={y + 17} fill="#f6efd6" fontSize={13} fontWeight={600}>
                     {n.label.length > 24 ? `${n.label.slice(0, 23)}…` : n.label}
                     {n.flags.includes("main") ? " ★" : ""}

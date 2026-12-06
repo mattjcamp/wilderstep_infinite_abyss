@@ -75,6 +75,7 @@
       "id": "the_giant_bats",
       "name": "Bats in the Inn",
       "description": "The inn has become infested with Giant Bats",
+      "side_quest": true,
       "tags": [],
       "steps": [
         {
@@ -150,6 +151,7 @@
       "id": "clear_the_dungeon",
       "name": "Clear out the dungeons",
       "description": "We have caves and abandoned ruins scattered throughout our lands and they are a danger. Destroy any monsters lurking in these dark spaces.",
+      "side_quest": true,
       "tags": [],
       "steps": [
         {
@@ -177,6 +179,7 @@
       "id": "the_north_grotto",
       "name": "The Grotto in the North",
       "description": "Caves in the mountains to the north are giving refuge to all sorts of unsavory characters and making the roads less safe. There is an outstanding bounty on anyone able to clear out these dens and help us make Willowbrook safer",
+      "side_quest": true,
       "tags": [],
       "steps": [
         {

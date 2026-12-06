@@ -4,7 +4,7 @@
     {
       "id": "card:the_theft_of_the_skull",
       "kind": "event",
-      "label": "The theft of the Skull",
+      "label": "The Theft of the Skull",
       "note": "The Orc King stole it from the shrine and hid it."
     }
   ],
@@ -26,6 +26,30 @@
       "from": "card:the_theft_of_the_skull",
       "to": "enc:restless_dead",
       "rel": "caused"
+    },
+    {
+      "id": "s6",
+      "from": "lore:the_watcher_in_crystal",
+      "to": "card:the_theft_of_the_skull",
+      "rel": "tells of"
+    },
+    {
+      "id": "s7",
+      "from": "enc:the_orc_king",
+      "to": "card:the_theft_of_the_skull",
+      "rel": "caused"
+    },
+    {
+      "id": "s8",
+      "from": "npc:frida",
+      "to": "enc:the_orc_king",
+      "rel": "mentions"
+    },
+    {
+      "id": "s9",
+      "from": "npc:bjorn",
+      "to": "enc:the_orc_king",
+      "rel": "mentions"
     }
   ]
 }

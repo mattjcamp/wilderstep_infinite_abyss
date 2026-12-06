@@ -84,7 +84,7 @@ export function layoutBoard(g: StoryGraph, shown: StoryNode[]): BoardLayout {
     const thread = g.threads[t];
     bands.push({
       key: String(t),
-      title: t === -1 ? "Not in any story" : `${thread.main ? "Main story" : "Thread"}: ${thread.quests.join(" + ")}`,
+      title: t === -1 ? "Not in any story" : `${thread.main ? "Main story" : thread.side ? "Side quest" : "Thread"}: ${thread.quests.join(" + ")}`,
       main: !!thread?.main,
       y,
       height,

@@ -233,6 +233,10 @@ interface QuestRecord {
    *  quest log and expanded by default. At most one per module; the
    *  editor clears the flag on the others when one is set. */
   main_quest?: boolean;
+  /** A side quest: meant to stand on its own (a bounty, a pest to
+   *  clear). The Story Board doesn't count it as a hole when it never
+   *  ties into the main story. Never set together with main_quest. */
+  side_quest?: boolean;
   /** When true, the party has to go back to the quest giver to turn
    *  the quest in. Absent / false (the default) → rewards are granted
    *  the moment the last step completes. */
@@ -580,8 +584,12 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
       state.quests.map((q) => {
         if (q.id === id) {
           const next = { ...q, ...patch };
+          // Main and side are exclusive: the one just set wins.
+          if (patch.main_quest === true) delete next.side_quest;
+          if (patch.side_quest === true) delete next.main_quest;
           // Keep the file clean — absent means "not main" / "no return".
           if (next.main_quest !== true) delete next.main_quest;
+          if (next.side_quest !== true) delete next.side_quest;
           if (next.return_to_giver !== true) delete next.return_to_giver;
           if (!next.start_triggers?.length) delete next.start_triggers;
           if (!next.boards?.length) delete next.boards;
@@ -1070,6 +1078,22 @@ function QuestEditor({
                   Pinned to the top of the player&apos;s quest log and expanded
                   by default. Only one quest can be the main quest — checking
                   this clears it on any other.
+                </span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                checked={quest.side_quest === true}
+                onChange={(e) => onUpdate({ side_quest: e.target.checked })}
+                className="mt-0.5"
+              />
+              <span className="flex flex-col">
+                <span className="text-[13px] text-parchment/85">Side quest</span>
+                <span className="text-xs text-parchment/65">
+                  Meant to stand on its own (a bounty, a pest to clear). The
+                  Story Board won&apos;t call it a hole when it doesn&apos;t tie
+                  into the main story. Can&apos;t also be the main quest.
                 </span>
               </span>
             </label>
