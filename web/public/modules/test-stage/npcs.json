@@ -6,10 +6,32 @@
       "sprite": "person/person_female_villager_poor.png",
       "counter": null,
       "personal_history": null,
-      "dialogs": [],
+      "dialogs": [
+        {
+          "id": "dialog_1",
+          "title": "Grotto in the North",
+          "text": "I keep hearing about those old caves to the north of us. They sound like a real problem, I will try to avoid them when I move on."
+        }
+      ],
       "behavior": "still",
       "exploration_xp": 100,
       "chatter_lines": 2
+    },
+    {
+      "id": "bjorn",
+      "name": "Bjorn",
+      "sprite": "person/person_male_musician_lute.png",
+      "counter": null,
+      "personal_history": "Bjorn is a half-elf who has survived by playing his music for The Orc King.",
+      "dialogs": [
+        {
+          "id": "dialog_1",
+          "title": "Freed",
+          "text": "Thank you, friends! I thought I'd rot in that cell. While I played for the Orc King, I heard his captains laughing about the Deep Ones' Skull. He hid it in the dungeon in the mountains to the east. Tell Gareth in Willowbrook; he'll know what to do."
+        }
+      ],
+      "behavior": "dance",
+      "exploration_xp": 10
     }
   ]
 }

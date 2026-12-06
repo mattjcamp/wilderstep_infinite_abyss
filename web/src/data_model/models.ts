@@ -42,7 +42,8 @@ export type ModelKey =
   | "lore"
   | "fx"
   | "npcs"
-  | "fragments";
+  | "fragments"
+  | "patterns";
 
 export interface ColumnDef {
   /** Object path on the record. Supports a single key for now; nested
@@ -591,6 +592,22 @@ const DEFS: Record<ModelKey, ModelDef> = {
       { field: "writer", label: "Writer" },
     ],
   },
+  patterns: {
+    key: "patterns",
+    label: "Story Patterns",
+    fileName: "patterns.json",
+    collectionKey: "patterns",
+    docKey: "pattern",
+    blurb:
+      "Story shapes the Story Board offers as Ideas (a sacred theft, a captive who knows) — imported from the Fragment Library spreadsheet's Patterns tab with `npm run import-fragments`",
+    columns: [
+      { field: "name", label: "Name" },
+      { field: "shape", label: "Shape" },
+      { field: "starts_from", label: "Starts from" },
+      { field: "status", label: "Status" },
+      { field: "writer", label: "Writer" },
+    ],
+  },
 };
 
 export const MODELS = DEFS;
@@ -635,6 +652,7 @@ const SINGULAR_LABELS: Record<ModelKey, string> = {
   fx: "FX",
   npcs: "NPC",
   fragments: "Fragment",
+  patterns: "Story Pattern",
 };
 
 /** Singular label for a model ("Effect"), falling back to the plural

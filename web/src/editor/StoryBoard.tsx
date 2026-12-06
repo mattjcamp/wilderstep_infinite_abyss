@@ -6,7 +6,9 @@
  * game data (src/story/derive.ts); cards and strings that live only in
  * prose (who worships whom, who hired the thieves) are drawn by hand
  * and kept in the module's story.json (draft → Publish, like every
- * other editor file). Cards are grouped into bands by story thread, so
+ * other editor file). Places where the module's writing names two cards
+ * together show as faint "mention" strings, to be named (fears, serves…)
+ * or dismissed (src/story/suggest.ts). Cards are grouped into bands by story thread, so
  * stories that never touch show up as separate bands, and the checks
  * list the holes — all recomputed as you draw.
  */
@@ -20,13 +22,15 @@ import {
   newCardId,
   storyInputFromModule,
   SUGGESTED_RELATIONS,
+  TELLS_OF,
   type StoryAnnotations,
   type StoryInput,
   type StoryNode,
   type StoryNodeKind,
 } from "@/story/derive";
 import { CARD_H, CARD_W, COL_GAP, COLUMNS, layoutBoard, MARGIN, stringPath, visibleNodes } from "@/story/layout";
-import { suggestStrings, type StorySuggestion } from "@/story/suggest";
+import { MENTIONS, suggestStrings, type StorySuggestion } from "@/story/suggest";
+import { questIdOf, questsHaveDraft, setQuestRequirement, UNLOCKS } from "@/story/questEdits";
 import { discardStoryDraft, downloadStory, loadStory, publishStory, saveStoryDraft } from "@/story/storyFile";
 import { usePublishServer } from "./usePublishServer";
 
@@ -45,6 +49,9 @@ const KIND_STYLE: Record<StoryNodeKind, { fill: string; stroke: string; label: s
   secret: { fill: "#2b2233", stroke: "#c08fd6", label: "Secret" },
 };
 const DRAWN_STROKE = "#e8c25a";
+const MENTION_STROKE = "#8cc4e8";
+/** One-click relations for naming a mention (any text via "other…"). */
+const QUICK_RELATIONS = ["knows", "fears", "serves", "wants", "hates", TELLS_OF];
 
 const input = "rounded border border-parchment/20 bg-ink/60 px-2 py-1 text-parchment placeholder:text-parchment/40";
 const btn = "rounded border border-parchment/30 px-2 py-1 text-parchment hover:bg-ink/60 disabled:opacity-40";
@@ -81,6 +88,12 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
   const [reverse, setReverse] = useState(false);
   // In-place edit of a drawn string's relation
   const [editing, setEditing] = useState<{ id: string; rel: string } | null>(null);
+  // Quest order edited from the board lands in the quests draft.
+  const [questsDraft, setQuestsDraft] = useState(false);
+  // Mentions in the writing, drawn as faint strings; and the one being
+  // named with a free-text relation.
+  const [showMentions, setShowMentions] = useState(true);
+  const [naming, setNaming] = useState<{ id: string; rel: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -90,6 +103,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
         setData(storyInputFromModule(m.data));
         setStory(s.story);
         setIsDraft(s.isDraft);
+        setQuestsDraft(questsHaveDraft(moduleId));
       })
       .catch((e) => !cancelled && setError(String(e)));
     return () => {
@@ -142,17 +156,57 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
     return `s${n}`;
   };
 
+  /** "unlocks" between two quests is game data: write the quest's
+   *  "Only available after" list, then re-read the module. */
+  const editUnlock = async (from: string, to: string, add: boolean) => {
+    const before = questIdOf(from);
+    const quest = questIdOf(to);
+    if (!before || !quest) return;
+    setBusy(true);
+    try {
+      await setQuestRequirement(moduleId, quest, before, add);
+      const m = await getEditorModuleSource().load(moduleId);
+      setData(storyInputFromModule(m.data));
+      setQuestsDraft(questsHaveDraft(moduleId));
+    } catch (e) {
+      window.alert(`Couldn't change the quest: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const addString = () => {
     if (!selected || !target || !rel.trim() || target === selected) return;
     const [from, to] = reverse ? [target, selected] : [selected, target];
+    if (rel.trim().toLowerCase() === UNLOCKS && questIdOf(from) && questIdOf(to)) {
+      void editUnlock(from, to, true);
+      setRel("");
+      setTarget("");
+      return;
+    }
     update({ ...story, strings: [...story.strings, { id: nextStringId(), from, to, rel: rel.trim() }] });
     setRel("");
     setTarget("");
   };
 
-  const acceptSuggestion = (sg: StorySuggestion) =>
-    update({ ...story, strings: [...story.strings, { id: nextStringId(), from: sg.from, to: sg.to, rel: sg.rel }] });
-  const dismissSuggestion = (sg: StorySuggestion) => update({ ...story, dismissed: [...(story.dismissed ?? []), sg.id] });
+  /** Name a mention: it becomes a drawn string with that relation. */
+  const nameMention = (sg: StorySuggestion, relation: string) => {
+    setNaming(null);
+    // An older bare "mentions" string for the same pair is renamed in place.
+    const old = story.strings.find((x) => x.from === sg.from && x.to === sg.to && x.rel === MENTIONS);
+    update({
+      ...story,
+      strings: old
+        ? story.strings.map((x) => (x.id === old.id ? { ...x, rel: relation } : x))
+        : [...story.strings, { id: nextStringId(), from: sg.from, to: sg.to, rel: relation }],
+    });
+  };
+  const dismissSuggestion = (sg: StorySuggestion) =>
+    update({
+      ...story,
+      strings: story.strings.filter((x) => !(x.from === sg.from && x.to === sg.to && x.rel === MENTIONS)),
+      dismissed: [...(story.dismissed ?? []), sg.id],
+    });
   const restoreDismissed = () => update({ ...story, dismissed: [] });
 
   const removeString = (id: string) => update({ ...story, strings: story.strings.filter((s) => s.id !== id) });
@@ -209,11 +263,14 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
     setSelected(id === selected ? null : id);
   };
 
-  const strings = graph.edges.filter((e) => (e.kind === "story" || space) && layout.cards.has(e.from) && layout.cards.has(e.to));
+  // Bare "mentions" strings draw as mentions (blue dots), not as gold.
+  const strings = graph.edges.filter(
+    (e) => (e.kind === "story" || space) && !(e.drawn && e.rel === MENTIONS) && layout.cards.has(e.from) && layout.cards.has(e.to),
+  );
   const neighbours = new Set<string>();
   if (selected) {
     neighbours.add(selected);
-    for (const e of graph.edges) {
+    for (const e of [...graph.edges, ...(showMentions ? suggestions : [])]) {
       if (e.from === selected) neighbours.add(e.to);
       if (e.to === selected) neighbours.add(e.from);
     }
@@ -231,6 +288,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
 
   return (
     <div className="p-4">
+      <datalist id="story-relations">{SUGGESTED_RELATIONS.map((r) => <option key={r} value={r} />)}</datalist>
       <header className="max-w-4xl">
         <h1 className="font-display text-3xl text-parchment">Story Board</h1>
         <p className="mt-1 text-sm text-parchment/80">
@@ -256,6 +314,11 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
           <span className="text-parchment/55">
             {story.cards.length + story.strings.length ? "story.json is up to date." : "Nothing drawn yet."}{" "}
             {story.cards.length} drawn card(s), {story.strings.length} drawn string(s).
+          </span>
+        )}
+        {questsDraft && (
+          <span className="text-amber-200">
+            Quest order changed here is in the quests draft — publish it from the Quests page.
           </span>
         )}
       </div>
@@ -288,11 +351,12 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
       {(suggestions.length > 0 || (story.dismissed?.length ?? 0) > 0) && (
         <details open className="mt-3 max-w-4xl rounded border border-sky-400/30 bg-sky-950/20 p-3 text-sm">
           <summary className="cursor-pointer font-semibold text-sky-200">
-            Suggested strings ({suggestions.length})
+            Mentions in your writing ({suggestions.length})
           </summary>
           <p className="mt-1 text-[12px] text-parchment/60">
-            Your writing names these cards together, but no string joins them yet. Add the ones that are true (you can
-            change the relation afterwards with ✎), dismiss the rest.
+            Places where your writing names two cards together that no string joins yet. They show on the board as
+            faint blue dotted strings. Say what the mention means to turn it into a real string, or dismiss a false
+            match.
             {selected && (
               <>
                 {" "}Showing those for <b>{label(selected)}</b>.{" "}
@@ -301,24 +365,44 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
             )}
           </p>
           {shownSuggestions.length > 0 ? (
-            <ul className="mt-2 max-h-72 space-y-1.5 overflow-y-auto pr-1">
-              {shownSuggestions.map((sg) => (
-                <li key={sg.id} className="flex items-start gap-2">
-                  <div className="min-w-0 flex-1 text-parchment/85">
-                    <button className="font-semibold hover:underline" onClick={() => setSelected(sg.from)}>{label(sg.from)}</button>{" "}
-                    <i className="text-sky-200">{sg.rel}</i>{" "}
-                    <button className="font-semibold hover:underline" onClick={() => setSelected(sg.to)}>{label(sg.to)}</button>
-                    <span className="block text-[12px] text-parchment/55">
-                      &ldquo;{sg.quote}&rdquo; · {sg.where}
-                    </span>
-                  </div>
-                  <button className={btn} onClick={() => acceptSuggestion(sg)}>Add</button>
-                  <button className={`${btn} text-parchment/60`} onClick={() => dismissSuggestion(sg)}>Dismiss</button>
-                </li>
-              ))}
+            <ul className="mt-2 max-h-80 space-y-2 overflow-y-auto pr-1">
+              {shownSuggestions.map((sg) => {
+                const picks = nodeById.get(sg.to)?.flags.includes("drawn") ? [TELLS_OF, ...QUICK_RELATIONS.filter((r) => r !== TELLS_OF)] : QUICK_RELATIONS;
+                return (
+                  <li key={sg.id} className="rounded border border-parchment/10 bg-ink/30 px-2 py-1.5">
+                    <div className="text-parchment/85">
+                      <button className="font-semibold hover:underline" onClick={() => setSelected(sg.from)}>{label(sg.from)}</button>{" "}
+                      <i className="text-sky-200">mentions</i>{" "}
+                      <button className="font-semibold hover:underline" onClick={() => setSelected(sg.to)}>{label(sg.to)}</button>
+                      <span className="block text-[12px] text-parchment/55">&ldquo;{sg.quote}&rdquo; · {sg.where}</span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1 text-[12px]">
+                      <span className="text-parchment/55">{label(sg.from)} …</span>
+                      {picks.map((r) => (
+                        <button key={r} className="rounded border border-sky-300/30 px-1.5 py-0.5 text-sky-100 hover:bg-sky-900/40"
+                          onClick={() => nameMention(sg, r)}>{r}</button>
+                      ))}
+                      {naming?.id === sg.id ? (
+                        <input autoFocus className={`${input} w-36 py-0.5`} list="story-relations" placeholder="relation" value={naming.rel}
+                          onChange={(e) => setNaming({ id: sg.id, rel: e.target.value })}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && naming.rel.trim()) nameMention(sg, naming.rel.trim());
+                            if (e.key === "Escape") setNaming(null);
+                          }} />
+                      ) : (
+                        <button className="rounded border border-parchment/20 px-1.5 py-0.5 text-parchment/70 hover:bg-ink/60"
+                          onClick={() => setNaming({ id: sg.id, rel: "" })}>other…</button>
+                      )}
+                      <span className="text-parchment/55">… {label(sg.to)}</span>
+                      <button className="ml-auto text-parchment/50 hover:text-ember" title="Not a real mention (a false match)"
+                        onClick={() => dismissSuggestion(sg)}>Dismiss</button>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           ) : (
-            <p className="mt-2 text-parchment/60">Nothing to suggest{selected ? " for this card" : ""}.</p>
+            <p className="mt-2 text-parchment/60">Nothing unnamed{selected ? " for this card" : ""}.</p>
           )}
           {(story.dismissed?.length ?? 0) > 0 && (
             <p className="mt-2 text-[12px] text-parchment/55">
@@ -330,6 +414,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
+        <Toggle on={showMentions} set={setShowMentions}>Show mentions in your writing</Toggle>
         <Toggle on={space} set={setSpace}>Show where things are</Toggle>
         <Toggle on={background} set={setBackground}>Show shopkeepers, animals, musicians</Toggle>
         <Toggle on={everything} set={setEverything}>Show everything (lairs, extra fights, all places)</Toggle>
@@ -342,7 +427,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
             {s.label}
           </span>
         ))}
-        <span>· red: from the data · gold: drawn (dashed until something "tells of" it) · dotted: where it is</span>
+        <span>· red: from the data · gold: drawn (dashed until something "tells of" it) · blue dots: mentioned in your writing · grey dotted: where it is</span>
       </div>
 
       {picking && (
@@ -380,6 +465,18 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
                 </path>
               );
             })}
+            {showMentions && suggestions
+              .filter((m) => layout.cards.has(m.from) && layout.cards.has(m.to))
+              .map((m) => {
+                const lit = !selected || m.from === selected || m.to === selected;
+                return (
+                  <path key={`m:${m.id}`} d={stringPath(layout.cards.get(m.from)!, layout.cards.get(m.to)!)} fill="none"
+                    stroke={MENTION_STROKE} strokeWidth={1.2} strokeDasharray="1 4" strokeLinecap="round"
+                    opacity={lit ? (selected ? 0.9 : 0.55) : 0.06}>
+                    <title>{`${label(m.from)} mentions ${label(m.to)} — ${m.where}: “${m.quote}”`}</title>
+                  </path>
+                );
+              })}
             {Array.from(layout.cards.values()).map(({ node: n, x, y }) => {
               const s = KIND_STYLE[n.kind];
               const dim = selected && !picking && !neighbours.has(n.id);
@@ -446,6 +543,13 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
                             {e.from === sel.id ? <>→ {e.rel} <b>{label(e.to)}</b></> : <><b>{label(e.from)}</b> {e.rel} ←</>}
                           </span>
                         )}
+                        {!e.drawn && e.rel === UNLOCKS && questIdOf(e.from) && questIdOf(e.to) && (
+                          <span className="flex shrink-0 gap-1.5 text-parchment/50">
+                            <button className="hover:text-ember" disabled={busy}
+                              title="Remove: the later quest no longer waits for the earlier one (edits the quests draft)"
+                              onClick={() => void editUnlock(e.from, e.to, false)}>×</button>
+                          </span>
+                        )}
                         {e.drawn && !(editing && e.drawn === editing.id) && (
                           <span className="flex shrink-0 gap-1.5 text-parchment/50">
                             <button className="hover:text-parchment" title="Edit the relation" onClick={() => setEditing({ id: e.drawn!, rel: e.rel })}>✎</button>
@@ -476,7 +580,6 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
                   </p>
                   <input className={`${input} w-full`} list="story-relations" placeholder="Relation, e.g. worships" value={rel}
                     onChange={(e) => setRel(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addString()} />
-                  <datalist id="story-relations">{SUGGESTED_RELATIONS.map((r) => <option key={r} value={r} />)}</datalist>
                   <div className="flex gap-2">
                     <select className={`${input} min-w-0 flex-1`} value={target} onChange={(e) => setTarget(e.target.value)}>
                       <option value="">Other card…</option>
@@ -484,7 +587,13 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
                     </select>
                     <button className={btn} onClick={() => setPicking(true)} title="Pick the other card on the board">Pick</button>
                   </div>
-                  <button className={btn} disabled={!rel.trim() || !target} onClick={addString}>Add string</button>
+                  <button className={btn} disabled={!rel.trim() || !target || busy} onClick={addString}>Add string</button>
+                  {sel.kind === "quest" && (
+                    <p className="text-[12px] text-parchment/55">
+                      &ldquo;{UNLOCKS}&rdquo; to or from another quest changes the game: the later quest is only
+                      available after the earlier one is turned in.
+                    </p>
+                  )}
                 </div>
               </div>
 

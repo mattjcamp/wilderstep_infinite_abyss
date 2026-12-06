@@ -45,6 +45,7 @@ export const EDITOR_NAV_GROUPS: NavGroup[] = [
       m("log_events"),
       m("lore"),
       m("fragments"),
+      m("patterns"),
       m("npcs"),
       m("counters"),
       m("traps"),

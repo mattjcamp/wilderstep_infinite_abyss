@@ -1,0 +1,64 @@
+/**
+ * Story Board → game data: quest order edited from the board.
+ *
+ * Drawing an "unlocks" string from one quest to another writes the
+ * second quest's `requires` (Quests editor: "Only available after");
+ * removing it there takes the requirement — and any "after a quest"
+ * start trigger behind the same string — back out. Writes go to the
+ * module's quests draft exactly as the Quests editor's own edits do
+ * (own records + inherited ones changed here), so publishing happens
+ * from the Quests page as usual.
+ */
+
+import { hasDraft, loadDraft, saveDraft } from "@/data_model/draft";
+import { mergeModel } from "@/data_model/merge";
+import { inheritedRecords, ownRecordsAfterEdit } from "@/data_model/ownRecords";
+import { getEditorModuleSource } from "@/data_model/sourceConfig";
+
+const MODEL_KEY = "quests";
+type Rec = Record<string, unknown>;
+
+/** The relation whose strings between two quests are game data. */
+export const UNLOCKS = "unlocks";
+
+/** Quest id of a board card id (`quest:<id>`), else null. */
+export const questIdOf = (cardId: string): string | null => (cardId.startsWith("quest:") ? cardId.slice(6) : null);
+
+/** Pure: `quests` with `before` added to / removed from `questId`'s
+ *  `requires`. Removing also drops "after a quest" triggers on
+ *  `before`, since the board draws both as the same string. */
+export function withRequirement(quests: Rec[], questId: string, before: string, add: boolean): Rec[] {
+  return quests.map((q) => {
+    if (q.id !== questId) return q;
+    const next: Rec = { ...q };
+    const req = (Array.isArray(q.requires) ? (q.requires as unknown[]) : []).filter((x): x is string => typeof x === "string");
+    if (add) {
+      if (!req.includes(before)) next.requires = [...req, before];
+    } else {
+      const left = req.filter((r) => r !== before);
+      if (left.length) next.requires = left;
+      else delete next.requires;
+      if (Array.isArray(q.start_triggers)) {
+        const keep = (q.start_triggers as Rec[]).filter((t) => !(t?.kind === "quest_done" && t?.quest_id === before));
+        if (keep.length) next.start_triggers = keep;
+        else delete next.start_triggers;
+      }
+    }
+    return next;
+  });
+}
+
+/** Read-modify-write the module's quests draft. */
+export async function setQuestRequirement(moduleId: string, questId: string, before: string, add: boolean): Promise<void> {
+  const layers = await getEditorModuleSource().loadModelLayers(moduleId, MODEL_KEY);
+  const draft = await loadDraft<Rec>(moduleId, MODEL_KEY);
+  const own = draft ?? (layers.ownFile as Rec | null);
+  const merged = mergeModel(MODEL_KEY, layers.inherited, own) as { quests?: Rec[] } | null;
+  const quests = merged?.quests ?? [];
+  if (!quests.some((q) => q.id === questId)) throw new Error(`No quest "${questId}" in this module.`);
+  const baseFile: Rec = own ? { ...own } : { quests: [] };
+  baseFile.quests = ownRecordsAfterEdit(withRequirement(quests, questId, before, add), inheritedRecords<Rec>(layers.inherited, MODEL_KEY));
+  await saveDraft(moduleId, MODEL_KEY, baseFile);
+}
+
+export const questsHaveDraft = (moduleId: string): boolean => hasDraft(moduleId, MODEL_KEY);

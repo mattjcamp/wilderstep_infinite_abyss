@@ -290,3 +290,38 @@ describe("quests only available after another", () => {
     expect(msgs).toMatch(/The Relic is only available after Bats, which can never be done/);
   });
 });
+
+import { withRequirement } from "./questEdits";
+
+describe("unlocks drawn on the board", () => {
+  const qs = [
+    { id: "a", name: "A" },
+    { id: "b", name: "B", requires: ["x"], start_triggers: [{ kind: "quest_done", quest_id: "a" }, { kind: "game_start" }] },
+  ];
+  it("adds a requirement once", () => {
+    const once = withRequirement(qs, "b", "a", true);
+    expect(once[1].requires).toEqual(["x", "a"]);
+    expect(withRequirement(once, "b", "a", true)[1].requires).toEqual(["x", "a"]);
+    expect(once[0]).toBe(qs[0]);
+  });
+  it("removes the requirement and the matching trigger, tidily", () => {
+    const out = withRequirement(withRequirement(qs, "b", "a", true), "b", "a", false)[1];
+    expect(out.requires).toEqual(["x"]);
+    expect(out.start_triggers).toEqual([{ kind: "game_start" }]);
+    const bare = withRequirement([{ id: "c", requires: ["a"], start_triggers: [{ kind: "quest_done", quest_id: "a" }] }], "c", "a", false)[0];
+    expect(bare).toEqual({ id: "c" });
+  });
+});
+
+describe("bare mentions", () => {
+  it("still offers a drawn string that only says 'mentions', and doesn't join threads with it", () => {
+    const story: StoryInput = {
+      ...input,
+      quests: input.quests.map((q) => (q.id === "bats" ? { ...q, description: "Gareth's town has bats; the King laughs." } : q)),
+    };
+    const drawn = normalizeAnnotations({ cards: [], strings: [{ id: "s1", from: "quest:bats", to: "enc:king", rel: "mentions" }] });
+    const g = deriveStoryGraph(story, drawn);
+    expect(suggestStrings(story, g, drawn).some((s) => s.from === "quest:bats" && s.to === "enc:king")).toBe(true);
+    expect(g.nodes.find((n) => n.id === "quest:bats")?.thread).not.toBe(g.nodes.find((n) => n.id === "enc:king")?.thread);
+  });
+});

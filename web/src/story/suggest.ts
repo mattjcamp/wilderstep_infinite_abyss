@@ -1,17 +1,21 @@
 /**
- * Suggested strings for the Story Board: connections the module's own
- * writing makes but the board doesn't show yet.
+ * Mentions for the Story Board: connections the module's own writing
+ * makes but no string shows yet. The board draws them as faint strings
+ * and asks the writer to name each (fears, serves, tells of…).
  *
  * Scans the prose the game carries — lore paragraphs, NPC dialog and
  * histories, quest descriptions and quest-giver lines, item and
  * encounter descriptions, drawn-card notes — for the names of other
  * cards on the board. Each mention between two cards that no string
- * (from the data or drawn) already joins becomes a suggestion the
- * writer can accept as a drawn string or dismiss. Plain name matching,
- * no guessing: the writer decides what is true.
+ * (from the data or drawn) already joins becomes a mention, until the
+ * writer names it (a drawn string) or dismisses it as a false match.
+ * Plain name matching, no guessing: the writer decides what it means.
  */
 
 import { TELLS_OF, type StoryAnnotations, type StoryGraph, type StoryInput, type StoryNode } from "./derive";
+
+/** The placeholder relation of a mention nobody has named yet. */
+export const MENTIONS = "mentions";
 
 export interface StorySuggestion {
   /** `${from}>${to}` — also the key stored when dismissed. */
@@ -117,6 +121,9 @@ export function suggestStrings(input: StoryInput, graph: StoryGraph, drawn: Stor
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
   const joined = new Set<string>();
   for (const e of graph.edges) {
+    // A drawn string still saying only "mentions" (accepted before
+    // mentions could be named) is still unnamed: keep offering it.
+    if (e.drawn && e.rel === MENTIONS) continue;
     joined.add(`${e.from}|${e.to}`);
     joined.add(`${e.to}|${e.from}`);
   }
@@ -161,7 +168,7 @@ export function suggestStrings(input: StoryInput, graph: StoryGraph, drawn: Stor
               id: key,
               from: src.id,
               to: target.id,
-              rel: target.flags.includes("drawn") ? TELLS_OF : "mentions",
+              rel: target.flags.includes("drawn") ? TELLS_OF : MENTIONS,
               where: t.where,
               quote: excerpt(t.text, start, end),
             });

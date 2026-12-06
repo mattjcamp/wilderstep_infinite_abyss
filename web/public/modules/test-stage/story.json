@@ -43,13 +43,137 @@
       "id": "s8",
       "from": "npc:frida",
       "to": "enc:the_orc_king",
-      "rel": "mentions"
+      "rel": "fears"
     },
     {
       "id": "s9",
       "from": "npc:bjorn",
       "to": "enc:the_orc_king",
-      "rel": "mentions"
+      "rel": "fears"
+    },
+    {
+      "id": "s10",
+      "from": "npc:cercie",
+      "to": "giver:clear_the_dungeon",
+      "rel": "knows"
+    },
+    {
+      "id": "s11",
+      "from": "npc:traveler",
+      "to": "quest:the_north_grotto",
+      "rel": "tells of"
+    },
+    {
+      "id": "s12",
+      "from": "quest:the_missing_bard",
+      "to": "enc:the_orc_king",
+      "rel": "hates"
+    },
+    {
+      "id": "s14",
+      "from": "quest:the_giant_bats",
+      "to": "spawn:bats",
+      "rel": "tells of"
+    },
+    {
+      "id": "s15",
+      "from": "giver:the_wandering_corpse",
+      "to": "enc:the_orc_king",
+      "rel": "tells of"
+    },
+    {
+      "id": "s16",
+      "from": "giver:the_crystal_skull",
+      "to": "enc:the_orc_king",
+      "rel": "tells of"
+    },
+    {
+      "id": "s17",
+      "from": "giver:the_crystal_skull",
+      "to": "item:crystal_skull",
+      "rel": "tells of"
+    },
+    {
+      "id": "s18",
+      "from": "giver:the_crystal_skull",
+      "to": "map:deep_ones_shrine",
+      "rel": "tells of"
+    },
+    {
+      "id": "s20",
+      "from": "npc:bjorn",
+      "to": "giver:the_crystal_skull",
+      "rel": "tells of"
+    },
+    {
+      "id": "s21",
+      "from": "npc:bjorn",
+      "to": "map:town_1",
+      "rel": "tells of"
+    },
+    {
+      "id": "s22",
+      "from": "lore:the_watcher_in_crystal",
+      "to": "enc:the_orc_king",
+      "rel": "knows"
+    },
+    {
+      "id": "s23",
+      "from": "lore:the_watcher_in_crystal",
+      "to": "item:crystal_skull",
+      "rel": "knows"
+    },
+    {
+      "id": "s24",
+      "from": "lore:the_watcher_in_crystal",
+      "to": "map:deep_ones_shrine",
+      "rel": "knows"
+    },
+    {
+      "id": "s25",
+      "from": "enc:goblin_bunkroom",
+      "to": "enc:goblins",
+      "rel": "serves"
+    },
+    {
+      "id": "s26",
+      "from": "enc:goblin_scribes",
+      "to": "enc:the_orc_king",
+      "rel": "serves"
+    },
+    {
+      "id": "s27",
+      "from": "enc:kings_guard",
+      "to": "enc:the_orc_king",
+      "rel": "serves"
+    },
+    {
+      "id": "s28",
+      "from": "enc:armory_troll",
+      "to": "enc:the_orc_king",
+      "rel": "serves"
+    },
+    {
+      "id": "s29",
+      "from": "enc:orc_honor_guard",
+      "to": "enc:war_hounds",
+      "rel": "serves"
+    },
+    {
+      "id": "s30",
+      "from": "enc:goblin_bunkroom",
+      "to": "map:orc_kings_tower",
+      "rel": "guards"
+    },
+    {
+      "id": "s31",
+      "from": "enc:orc_honor_guard",
+      "to": "map:orc_kings_tower",
+      "rel": "guards"
     }
+  ],
+  "dismissed": [
+    "quest:the_north_grotto>map:town_1",
+    "quest:the_crystal_skull>enc:the_orc_king"
   ]
 }

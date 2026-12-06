@@ -152,6 +152,7 @@ export const TELLS_OF = "tells of";
 /** Relations suggested when drawing a string (any text is allowed). */
 export const SUGGESTED_RELATIONS = [
   TELLS_OF,
+  "unlocks",
   "worships", "serves", "leads", "member of", "rival of", "hired", "owes", "cares for", "fled",
   "captive of", "wants", "wants destroyed", "knows", "fears", "hides", "holds", "guards", "took", "took from",
   "stole", "caused", "woke", "lives in", "watches over",
@@ -615,6 +616,9 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
   const adj = new Map<string, string[]>();
   for (const e of edges) {
     if (e.kind !== "story") continue;
+    // A bare "mentions" says nothing about the story; it doesn't make
+    // two stories one (a side quest naming the town isn't the main plot).
+    if (e.drawn && e.rel === "mentions") continue;
     adj.set(e.from, [...(adj.get(e.from) ?? []), e.to]);
     adj.set(e.to, [...(adj.get(e.to) ?? []), e.from]);
   }

@@ -22,7 +22,8 @@
         "npc_name": "Gareth",
         "npc_sprite": "person/person_male_villager_wealthy.png",
         "start_dialog": "Please help! The undead haunt our lands because the Orc King has stolen the Crystal Skull and hidden it deep in the mountains to the east. Please return the Skull to the Deep Ones' shrine. Once it's back, our dead can rest again.",
-        "end_dialog": "I'm glad to see you've returned. Now our departed friends and family can rest with the Deep Ones."
+        "end_dialog": "I'm glad to see you've returned. Now our departed friends and family can rest with the Deep Ones.",
+        "locked_dialog": "The dead won't rest, and I'd wager the Orc King is behind it. If anyone knows his secrets, it's Bjorn the bard, who played in the Orc King's hall for years. But Bjorn has gone missing. Find him, and come back to me."
       },
       "return_to_giver": true,
       "requires": [
