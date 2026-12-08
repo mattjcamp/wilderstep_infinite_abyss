@@ -578,6 +578,21 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
     const n = node(c.id, c.kind, c.label, { sub: c.note });
     if (!n.flags.includes("drawn")) n.flags.push("drawn");
   }
+  // A drawn string may point at a record no map shows yet (lore not
+  // placed, a person not on a map): give it its card rather than calling
+  // the string broken. The record's own checks then say what's left.
+  for (const e of drawn.strings) {
+    for (const id of [e.from, e.to]) {
+      if (nodes.has(id)) continue;
+      const [prefix, rid] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];
+      if (prefix === "lore" && lore.has(rid)) loreNode(rid);
+      else if (prefix === "npc" && npcs.has(rid)) npcNode(rid);
+      else if (prefix === "item" && items.has(rid)) itemNode(rid);
+      else if (prefix === "enc" && encounters.has(rid)) encNode(rid);
+      else if (prefix === "dungeon" && dungeons.has(rid)) dungeonNode(rid);
+      else if (prefix === "map" && maps.has(rid)) placeNode(rid);
+    }
+  }
   for (const e of drawn.strings) {
     const missingEnd = [e.from, e.to].filter((id) => !nodes.has(id));
     if (missingEnd.length) {

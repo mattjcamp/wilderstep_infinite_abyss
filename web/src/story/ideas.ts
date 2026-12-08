@@ -1,0 +1,383 @@
+/**
+ * Ideas for the Story Board: story patterns (patterns.json, from the
+ * Fragment Library's Patterns tab) that fit the selected card, and the
+ * plan of what using one adds. Pure — the board does the writing.
+ *
+ * A pattern names roles ("villain", "sacred thing"…). The selected card
+ * fills the pattern's `starts_from` role; the writer fills the rest in
+ * a short form, each with an existing card or a new name. Using the
+ * idea then adds, per the pattern's `adds`:
+ *   - real records for new quests and lore (module drafts),
+ *   - drawn cards for everything else new,
+ *   - game data for strings that mean something to the game
+ *     (unlocks → requires, meet/defeat → a quest step, gives → giver),
+ *   - drawn strings for the rest, and
+ *   - `set: locked line` → the quest giver's locked line.
+ */
+
+import type { StoryGraph, StoryInput, StoryNode, StoryNodeKind } from "./derive";
+import { DRAWN_KINDS } from "./derive";
+
+type Rec = Record<string, unknown>;
+const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "");
+
+export interface PatternRole {
+  name: string;
+  kinds: string[];
+}
+export type PatternAdd = { from: string; rel: string; to: string } | { set: string };
+export interface StoryPattern {
+  id: string;
+  name: string;
+  shape: string;
+  roles: PatternRole[];
+  starts_from: string;
+  fits_when: Array<{ check: string; arg?: string }>;
+  adds: PatternAdd[];
+  prompts: Record<string, string>;
+  fragments: Array<{ role: string; kind: string; type?: string }>;
+  status?: string;
+  theme?: string;
+}
+
+/** Tolerant reader for patterns.json's records. */
+export function normalizePatterns(raw: unknown): StoryPattern[] {
+  const list = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? (raw as Rec).patterns : null;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((p): StoryPattern[] => {
+    if (!p || typeof p !== "object") return [];
+    const r = p as Rec;
+    const id = str(r.id);
+    const roles = (Array.isArray(r.roles) ? r.roles : [])
+      .map((x) => x as Rec)
+      .map((x) => ({ name: str(x.name), kinds: (Array.isArray(x.kinds) ? x.kinds : []).map(str).filter(Boolean) }))
+      .filter((x) => x.name);
+    if (!id || !roles.length || str(r.status).toLowerCase() === "cut") return [];
+    return [
+      {
+        id,
+        name: str(r.name) || id,
+        shape: str(r.shape),
+        roles,
+        starts_from: str(r.starts_from),
+        fits_when: (Array.isArray(r.fits_when) ? r.fits_when : []).map((c) => c as { check: string; arg?: string }),
+        adds: (Array.isArray(r.adds) ? r.adds : []) as PatternAdd[],
+        prompts: (r.prompts && typeof r.prompts === "object" ? r.prompts : {}) as Record<string, string>,
+        fragments: (Array.isArray(r.fragments) ? r.fragments : []) as StoryPattern["fragments"],
+        ...(str(r.status) ? { status: str(r.status) } : {}),
+        ...(str(r.theme) ? { theme: str(r.theme) } : {}),
+      },
+    ];
+  });
+}
+
+/** One idea: a pattern that fits the selected card. */
+export interface StoryIdea {
+  pattern: StoryPattern;
+  /** The selected card, in the pattern's `starts_from` role. */
+  anchor: string;
+  /** Roles the board could fill from cards already on it. */
+  prefill: Record<string, string>;
+  /** Holes the idea could close (their messages). */
+  closes: string[];
+}
+
+const kindOk = (role: PatternRole, kind: StoryNodeKind) => role.kinds.includes(kind);
+
+/** Context the checks need beyond the graph. */
+function questFacts(input: StoryInput) {
+  const byId = new Map(input.quests.map((q) => [str(q.id), q]));
+  return {
+    gatedWithoutLine: (questId: string) => {
+      const q = byId.get(questId);
+      if (!q) return false;
+      const req = Array.isArray(q.requires) ? q.requires.length : 0;
+      const giver = (q.quest_giver ?? null) as Rec | null;
+      return req > 0 && !!giver && !str(giver.locked_dialog);
+    },
+  };
+}
+
+/** Does `check` hold for node `n`? */
+function checkHolds(c: { check: string; arg?: string }, n: StoryNode, g: StoryGraph, facts: ReturnType<typeof questFacts>): boolean {
+  const touching = g.edges.filter((e) => e.from === n.id || e.to === n.id);
+  const rel = (c.arg ?? "").toLowerCase();
+  switch (c.check) {
+    case "in no quest":
+      return n.thread === -1 || !touching.some((e) => e.kind === "story" && (e.from.startsWith("quest:") || e.to.startsWith("quest:")));
+    case "has":
+      return touching.some((e) => e.rel.toLowerCase() === rel);
+    case "lacks":
+      return !touching.some((e) => e.rel.toLowerCase() === rel);
+    case "prisoner":
+      return touching.some((e) => e.from === n.id && (e.rel === "held prisoner in" || e.rel === "captive of"));
+    case "main villain": {
+      const main = g.nodes.filter((x) => x.kind === "quest" && x.flags.includes("main")).map((x) => x.id);
+      return g.edges.some((e) => main.includes(e.from) && e.to === n.id && e.rel === "defeat");
+    }
+    case "one quest":
+      return new Set(touching.map((e) => (e.from === n.id ? e.to : e.from)).filter((id) => id.startsWith("quest:"))).size === 1;
+    case "untold":
+      return n.flags.includes("drawn") && !n.flags.includes("told");
+    case "gated, no locked line":
+      return n.kind === "quest" && !!n.ref && facts.gatedWithoutLine(n.ref.id);
+    default:
+      return false;
+  }
+}
+
+/** The patterns that fit card `nodeId`, ideas that close a hole first. */
+export function ideasFor(nodeId: string, patterns: StoryPattern[], g: StoryGraph, input: StoryInput): StoryIdea[] {
+  const n = g.nodes.find((x) => x.id === nodeId);
+  if (!n) return [];
+  const facts = questFacts(input);
+  const holes = g.checks.filter((c) => c.level === "hole" && c.nodes.includes(nodeId)).map((c) => c.message);
+  const out: StoryIdea[] = [];
+  for (const p of patterns) {
+    const anchorRole = p.roles.find((r) => r.name === p.starts_from);
+    if (!anchorRole || !kindOk(anchorRole, n.kind)) continue;
+    if (!p.fits_when.every((c) => checkHolds(c, n, g, facts))) continue;
+    // Prefill: a card already joined to the anchor by a relation the
+    // pattern uses (in its adds or a "has" check) fills the first open
+    // role whose kinds allow it.
+    const rels = new Set([
+      ...p.adds.flatMap((a) => ("rel" in a && (a.from === p.starts_from || a.to === p.starts_from) ? [a.rel] : [])),
+      ...p.fits_when.filter((c) => c.check === "has" && c.arg).map((c) => (c.arg as string).toLowerCase()),
+    ]);
+    const prefill: Record<string, string> = {};
+    for (const e of g.edges) {
+      if (!rels.has(e.rel.toLowerCase())) continue;
+      const other = e.from === n.id ? e.to : e.to === n.id ? e.from : null;
+      const on = other ? g.nodes.find((x) => x.id === other) : undefined;
+      if (!on) continue;
+      const role = p.roles.find((r) => r.name !== p.starts_from && !prefill[r.name] && kindOk(r, on.kind));
+      if (role) prefill[role.name] = on.id;
+    }
+    out.push({ pattern: p, anchor: nodeId, prefill, closes: holes });
+  }
+  return out.sort((a, b) => Number(b.closes.length > 0) - Number(a.closes.length > 0));
+}
+
+/** The shape with the known roles filled in: "[villain]" → "The Orc King". */
+export function fillShape(shape: string, names: Record<string, string>): string {
+  return shape.replace(/\[([^\]]+)\]/g, (m, role: string) => names[role.toLowerCase()] ?? m);
+}
+
+// ── Using an idea ───────────────────────────────────────────────────
+
+/** The writer's answer for one role: an existing card, or a new name. */
+export type RoleChoice = { card: string } | { name: string };
+
+export interface IdeaForm {
+  roles: Record<string, RoleChoice>;
+  /** Starting text per role (and for "locked line"), optional. */
+  text: Record<string, string>;
+}
+
+export interface IdeaPlan {
+  /** Drawn cards to add. */
+  cards: Array<{ id: string; kind: StoryNodeKind; label: string; note?: string }>;
+  /** New quest records (module quests draft). */
+  quests: Rec[];
+  /** New lore records (module lore draft). */
+  lore: Rec[];
+  /** Changes to existing quests: id → patch fn applied to the record. */
+  questEdits: Array<{ questId: string; edit: (q: Rec) => Rec }>;
+  /** Drawn strings to add. */
+  strings: Array<{ from: string; to: string; rel: string }>;
+  /** Lore to make readable where the pattern says it is found: on a map
+   *  object (spot null = no free object found, place it by hand) or in
+   *  a dungeon's lore list. */
+  placements: Array<
+    | { loreId: string; mapId: string; spot: { col: number; row: number; tile: string } | null }
+    | { loreId: string; dungeonId: string }
+  >;
+}
+
+/** Tile words for objects a party can read lore from, best first. */
+const READABLE = ["notice", "book", "shelf", "lectern", "plaque", "sign", "desk", "table", "counter", "bar", "altar", "statue", "grave", "fireplace"];
+/** Fields that already make a cell do something. */
+const BUSY = ["npc", "lore", "quest", "board", "link", "counter", "dungeon", "encounter", "spawn", "item"];
+
+/** A map object to carry lore: a free cell whose tile reads as a
+ *  readable object (a notice, shelf, table…) and that the party can
+ *  bump from a walkable neighbour. Best tile word first, then top-left. */
+export function findLoreSpot(map: Rec): { col: number; row: number; tile: string } | null {
+  const grid = Array.isArray(map.grid) ? (map.grid as Rec[][]) : [];
+  let best: { col: number; row: number; tile: string; rank: number } | null = null;
+  for (let row = 0; row < grid.length; row++) {
+    for (let col = 0; col < (grid[row]?.length ?? 0); col++) {
+      const cell = grid[row][col];
+      if (!cell || BUSY.some((k) => cell[k])) continue;
+      const tile = `${str(cell.id)} ${str(cell.name)}`.toLowerCase();
+      const rank = READABLE.findIndex((w) => tile.includes(w));
+      if (rank < 0) continue;
+      const near = [[0, 1], [1, 0], [0, -1], [-1, 0]].some(([dc, dr]) => {
+        const n = grid[row + dr]?.[col + dc];
+        return n && n.walkable === true && !n.npc; // someone standing there would block the bump
+      });
+      if (!near) continue;
+      if (!best || rank < best.rank) best = { col, row, tile: str(cell.name) || str(cell.id), rank };
+    }
+  }
+  return best ? { col: best.col, row: best.row, tile: best.tile } : null;
+}
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "x";
+function uniqueId(base: string, taken: Set<string>): string {
+  let id = base;
+  for (let i = 2; taken.has(id); i++) id = `${base}_${i}`;
+  taken.add(id);
+  return id;
+}
+
+/**
+ * Plan what using `idea` with `form` adds. Pure: the board writes the
+ * plan's drafts and story.json, then re-reads the module.
+ */
+export function planIdea(idea: StoryIdea, form: IdeaForm, g: StoryGraph, input: StoryInput): IdeaPlan {
+  const p = idea.pattern;
+  const plan: IdeaPlan = { cards: [], quests: [], lore: [], questEdits: [], strings: [], placements: [] };
+  const takenCards = new Set(g.nodes.map((n) => n.id));
+  const takenQuests = new Set(input.quests.map((q) => str(q.id)));
+  const takenLore = new Set(input.lore.map((l) => str(l.id)));
+  const nodeOf = new Map(g.nodes.map((n) => [n.id, n]));
+
+  // Resolve every role to a card id (existing or created here).
+  const cardFor: Record<string, string> = { [p.starts_from]: idea.anchor };
+  for (const role of p.roles) {
+    if (role.name === p.starts_from) continue;
+    const choice = form.roles[role.name];
+    if (choice && "card" in choice && nodeOf.has(choice.card)) {
+      cardFor[role.name] = choice.card;
+      continue;
+    }
+    const label = choice && "name" in choice && choice.name.trim() ? choice.name.trim() : `[${role.name}]`;
+    const text = (form.text[role.name] ?? "").trim();
+    if (role.kinds.includes("quest") && role.kinds.length === 1) {
+      const id = uniqueId(slug(label.replace(/[[\]]/g, "")), takenQuests);
+      plan.quests.push({ id, name: label, description: text, tags: [], steps: [] });
+      cardFor[role.name] = `quest:${id}`;
+    } else if (role.kinds.includes("lore") && role.kinds.length === 1) {
+      const id = uniqueId(slug(label.replace(/[[\]]/g, "")), takenLore);
+      plan.lore.push({ id, name: label, tags: [], xp: 25, paragraphs: [text || "(To be written.)"] });
+      cardFor[role.name] = `lore:${id}`;
+    } else {
+      const kind = (role.kinds.find((k) => (DRAWN_KINDS as string[]).includes(k)) ?? "secret") as StoryNodeKind;
+      const id = uniqueId(`card:${slug(label.replace(/[[\]]/g, ""))}`, takenCards);
+      const note = [p.prompts[role.name], text].filter(Boolean).join(" — ");
+      plan.cards.push({ id, kind, label, ...(note ? { note } : {}) });
+      cardFor[role.name] = id;
+    }
+  }
+
+  const realId = (cardId: string, prefix: string) => (cardId.startsWith(prefix) ? cardId.slice(prefix.length) : null);
+  const newQuest = (cardId: string) => plan.quests.find((q) => `quest:${q.id}` === cardId);
+  /** Apply a change to a quest, new (in the plan) or existing (an edit). */
+  const editQuest = (cardId: string, edit: (q: Rec) => Rec) => {
+    const created = newQuest(cardId);
+    if (created) Object.assign(created, edit({ ...created }));
+    else {
+      const qid = realId(cardId, "quest:");
+      if (qid) plan.questEdits.push({ questId: qid, edit });
+    }
+  };
+  const npcRecord = (cardId: string) => {
+    const id = realId(cardId, "npc:");
+    return id ? input.npcs.find((x) => str(x.id) === id) : undefined;
+  };
+
+  for (const a of p.adds) {
+    if ("set" in a) {
+      if (a.set === "locked line") {
+        const line = (form.text["locked line"] ?? "").trim();
+        // The quest it gates: the selected card if it is a quest, else
+        // the pattern's first quest role.
+        const quest = idea.anchor.startsWith("quest:")
+          ? idea.anchor
+          : cardFor[p.roles.find((r) => r.kinds.includes("quest") && cardFor[r.name]?.startsWith("quest:"))?.name ?? ""];
+        if (line && quest) {
+          editQuest(quest, (q) => {
+            const giver = (q.quest_giver ?? null) as Rec | null;
+            return giver ? { ...q, quest_giver: { ...giver, locked_dialog: line } } : q;
+          });
+        }
+      }
+      continue;
+    }
+    const from = cardFor[a.from];
+    const to = cardFor[a.to];
+    if (!from || !to || from === to) continue;
+    // Already joined by this relation? Nothing to add.
+    if (g.edges.some((e) => e.from === from && e.to === to && e.rel === a.rel)) continue;
+    const rel = a.rel.toLowerCase();
+    if (rel === "unlocks" && from.startsWith("quest:") && to.startsWith("quest:")) {
+      const before = from.slice(6);
+      editQuest(to, (q) => {
+        const req = Array.isArray(q.requires) ? (q.requires as string[]) : [];
+        return req.includes(before) ? q : { ...q, requires: [...req, before] };
+      });
+      continue;
+    }
+    if (rel === "meet" && from.startsWith("quest:") && realId(to, "npc:")) {
+      const npcId = realId(to, "npc:") as string;
+      editQuest(from, (q) => ({
+        ...q,
+        steps: [...((q.steps as Rec[]) ?? []), { id: `${str(q.id)}_meet_${npcId}`, name: `Find ${nodeOf.get(to)?.label ?? npcId}`, kind: "meet", npc_id: npcId }],
+      }));
+      continue;
+    }
+    if (rel === "defeat" && from.startsWith("quest:") && realId(to, "enc:")) {
+      const encId = realId(to, "enc:") as string;
+      editQuest(from, (q) => ({
+        ...q,
+        steps: [...((q.steps as Rec[]) ?? []), { id: `${str(q.id)}_defeat_${encId}`, name: `Defeat ${nodeOf.get(to)?.label ?? encId}`, kind: "kill", encounter_id: encId }],
+      }));
+      continue;
+    }
+    if (rel === "found in" && from.startsWith("lore:")) {
+      const loreId = from.slice(5);
+      const mapId = realId(to, "map:");
+      const dungeonId = realId(to, "dungeon:");
+      const map = mapId ? input.maps.find((m) => str(m.id) === mapId) : undefined;
+      if (map) {
+        plan.placements.push({ loreId, mapId: mapId as string, spot: findLoreSpot(map) });
+        continue;
+      }
+      if (dungeonId && input.dungeons.some((d) => str(d.id) === dungeonId)) {
+        plan.placements.push({ loreId, dungeonId });
+        continue;
+      }
+    }
+    if (rel === "gives" && to.startsWith("quest:") && npcRecord(from)) {
+      const npc = npcRecord(from) as Rec;
+      editQuest(to, (q) => ({
+        ...q,
+        quest_giver: { npc_name: str(npc.name), npc_sprite: str(npc.sprite), start_dialog: str(q.description), end_dialog: "" },
+      }));
+      continue;
+    }
+    plan.strings.push({ from, to, rel: a.rel });
+  }
+  return plan;
+}
+
+/** Token bindings for seeding a pattern's fragments: the module's
+ *  tokens, with role names that are tokens ({villain}, {item},
+ *  {place}…) bound to the cards in those roles. */
+export function roleTokens(p: StoryPattern, names: Record<string, string>, moduleTokens: Record<string, string>): Record<string, string> {
+  const t: Record<string, string> = { ...moduleTokens };
+  for (const r of p.roles) {
+    const raw = names[r.name];
+    if (!raw || raw.startsWith("[")) continue;
+    // Token values carry a lower-case "the"; filling capitalizes it at
+    // the start of a sentence.
+    const v = raw.replace(/^The /, "the ");
+    if (/villain/.test(r.name)) t.villain = v;
+    if (r.kinds.length === 1 && r.kinds[0] === "item") t.item = v;
+    if (r.kinds.length === 1 && r.kinds[0] === "place") t.place = v;
+    if (r.name === "town") t.town = v;
+    if (r.kinds.length === 1 && r.kinds[0] === "person" && r.name === p.starts_from) t.npc = v;
+  }
+  return t;
+}

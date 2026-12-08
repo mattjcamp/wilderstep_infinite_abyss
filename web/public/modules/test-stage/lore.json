@@ -16,6 +16,15 @@
         "Then the Watcher was stolen. The keepers name the Orc King: his raiders came over the shrine wall on a moonless night and carried it off into the hills, where he keeps it hidden. Since that night the graves have not been quiet.",
         "If the Skull is found and returned to the shrine, the keepers believe, the dead will lie still again."
       ]
+    },
+    {
+      "id": "the_blight_year",
+      "name": "The Blight Year",
+      "tags": [],
+      "xp": 25,
+      "paragraphs": [
+        "A few years ago, the crops did not come in"
+      ]
     }
   ]
 }

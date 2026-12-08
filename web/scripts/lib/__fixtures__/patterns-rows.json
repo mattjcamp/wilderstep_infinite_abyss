@@ -54,7 +54,7 @@
   "event: event, secret; lore: lore; place: place",
   "event",
   "untold",
-  "lore tells of event",
+  "lore tells of event; lore found in place",
   "lore: What is it (book, letter, inscription)?; place: Where will the party find it?",
   "lore: lore any",
   "",
@@ -110,5 +110,21 @@
   "Matt",
   "Ready",
   "From Cercie, a hole in The Crystal Skull"
+ ],
+ [
+  "P007",
+  "Mystery with a cause",
+  "[event] had no known cause; [culprit] caused it, and [clue] points to them",
+  "event: event, secret; culprit: person, creature, faction, power; clue: lore, item, secret",
+  "event",
+  "lacks caused",
+  "culprit caused event; clue tells of event; clue points to culprit",
+  "culprit: Who or what really caused it?; clue: What points to them?",
+  "culprit: twist",
+  "",
+  "",
+  "Matt",
+  "Ready",
+  "From the Blight Year in Test Stage"
  ]
 ]

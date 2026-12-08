@@ -9,11 +9,11 @@ import { parseAdd, patternsFromSheets } from "../../scripts/lib/patternSheet.mjs
 const rows = JSON.parse(readFileSync(path.resolve(__dirname, "../../scripts/lib/__fixtures__/patterns-rows.json"), "utf8"));
 
 describe("patternsFromSheets", () => {
-  it("reads the six starter patterns with no warnings", () => {
+  it("reads the starter patterns with no warnings", () => {
     const r = patternsFromSheets(new Map([["Patterns", rows]]));
     expect(r.warnings).toEqual([]);
-    expect(r.patterns.map((p: { id: string }) => p.id)).toEqual(["P001", "P002", "P003", "P004", "P005", "P006"]);
-    expect(r.ready).toBe(6);
+    expect(r.patterns.map((p: { id: string }) => p.id)).toEqual(["P001", "P002", "P003", "P004", "P005", "P006", "P007"]);
+    expect(r.ready).toBe(7);
     const theft = r.patterns[0];
     expect(theft.roles[1]).toEqual({ name: "sacred thing", kinds: ["item"] });
     expect(theft.fits_when).toEqual([{ check: "main villain" }, { check: "lacks", arg: "caused" }]);

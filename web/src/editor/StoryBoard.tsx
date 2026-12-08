@@ -20,6 +20,7 @@ import {
   DRAWN_KINDS,
   EMPTY_ANNOTATIONS,
   newCardId,
+  records,
   storyInputFromModule,
   SUGGESTED_RELATIONS,
   TELLS_OF,
@@ -30,7 +31,10 @@ import {
 } from "@/story/derive";
 import { CARD_H, CARD_W, COL_GAP, COLUMNS, layoutBoard, MARGIN, stringPath, visibleNodes } from "@/story/layout";
 import { MENTIONS, suggestStrings, type StorySuggestion } from "@/story/suggest";
-import { questIdOf, questsHaveDraft, setQuestRequirement, UNLOCKS } from "@/story/questEdits";
+import { editDraftRecords, loreHasDraft, questIdOf, questsHaveDraft, setQuestRequirement, UNLOCKS } from "@/story/questEdits";
+import { ideasFor, normalizePatterns, type IdeaPlan, type StoryIdea, type StoryPattern } from "@/story/ideas";
+import { normalizeFragments, type Fragment } from "@/fragments/types";
+import { StoryIdeas } from "./StoryIdeas";
 import { discardStoryDraft, downloadStory, loadStory, publishStory, saveStoryDraft } from "@/story/storyFile";
 import { usePublishServer } from "./usePublishServer";
 
@@ -90,6 +94,10 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
   const [editing, setEditing] = useState<{ id: string; rel: string } | null>(null);
   // Quest order edited from the board lands in the quests draft.
   const [questsDraft, setQuestsDraft] = useState(false);
+  // Ideas: story patterns, fragments to seed text, module tokens.
+  const [patterns, setPatterns] = useState<StoryPattern[]>([]);
+  const [fragments, setFragments] = useState<Fragment[]>([]);
+  const [tokens, setTokens] = useState<Record<string, string>>({});
   // Mentions in the writing, drawn as faint strings; and the one being
   // named with a free-text relation.
   const [showMentions, setShowMentions] = useState(true);
@@ -97,13 +105,17 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([getEditorModuleSource().load(moduleId), loadStory(moduleId)])
-      .then(([m, s]) => {
+    const src = getEditorModuleSource();
+    Promise.all([src.load(moduleId), loadStory(moduleId), src.resolveModuleFragmentSettings(moduleId).catch(() => null)])
+      .then(([m, s, fs]) => {
         if (cancelled) return;
         setData(storyInputFromModule(m.data));
+        setPatterns(normalizePatterns(m.data.patterns));
+        setFragments(normalizeFragments(records(m.data, "fragments")));
+        setTokens(fs?.tokens ?? {});
         setStory(s.story);
         setIsDraft(s.isDraft);
-        setQuestsDraft(questsHaveDraft(moduleId));
+        setQuestsDraft(questsHaveDraft(moduleId) || loreHasDraft(moduleId));
       })
       .catch((e) => !cancelled && setError(String(e)));
     return () => {
@@ -156,6 +168,69 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
     return `s${n}`;
   };
 
+  /** Re-read the module after writing one of its drafts. */
+  const reloadData = async () => {
+    const m = await getEditorModuleSource().load(moduleId);
+    setData(storyInputFromModule(m.data));
+    setQuestsDraft(questsHaveDraft(moduleId) || loreHasDraft(moduleId));
+  };
+
+  /** Use an idea: write its new / changed quests and lore to the drafts,
+   *  add its gold cards and strings to story.json, then re-read. */
+  const applyIdea = async (plan: IdeaPlan, idea: StoryIdea) => {
+    setBusy(true);
+    try {
+      if (plan.quests.length || plan.questEdits.length) {
+        await editDraftRecords(moduleId, "quests", (qs) => [
+          ...qs.map((q) => plan.questEdits.filter((e) => e.questId === q.id).reduce((r, e) => e.edit(r), q)),
+          ...plan.quests,
+        ]);
+      }
+      if (plan.lore.length) await editDraftRecords(moduleId, "lore", (ls) => [...ls, ...plan.lore]);
+      // Make the lore readable where the idea says it's found.
+      const notes: string[] = [];
+      for (const pl of plan.placements) {
+        if ("dungeonId" in pl) {
+          await editDraftRecords(moduleId, "dungeons", (ds) =>
+            ds.map((d) => (d.id === pl.dungeonId ? { ...d, lore: [...((d.lore as string[]) ?? []).filter((x) => x !== pl.loreId), pl.loreId] } : d)),
+          );
+          notes.push(`Added to the dungeon's lore (Dungeons draft).`);
+        } else if (pl.spot) {
+          const { col, row } = pl.spot;
+          await editDraftRecords(moduleId, "maps", (ms) =>
+            ms.map((m) => {
+              if (m.id !== pl.mapId) return m;
+              const grid = (m.grid as Record<string, unknown>[][]).map((r, ri) =>
+                ri === row ? r.map((c, ci) => (ci === col ? { ...c, lore: pl.loreId } : c)) : r,
+              );
+              return { ...m, grid };
+            }),
+          );
+          notes.push(`Placed on the ${pl.spot.tile} at (${col}, ${row}) of ${pl.mapId} — bump it to read (Maps draft). Move it in the Map Editor if you'd like it elsewhere.`);
+        } else {
+          notes.push(`No free object to carry it on ${pl.mapId}: place it by hand in the Map Editor (a cell's Lore field).`);
+        }
+      }
+      const taken = new Set(story.strings.map((x) => x.id));
+      let n = story.strings.length + 1;
+      const strings = plan.strings.map((x) => {
+        while (taken.has(`s${n}`)) n++;
+        taken.add(`s${n}`);
+        return { id: `s${n}`, ...x };
+      });
+      if (plan.cards.length || strings.length) {
+        update({ ...story, cards: [...story.cards, ...plan.cards], strings: [...story.strings, ...strings] });
+      }
+      await reloadData();
+      setSelected(idea.anchor);
+      if (notes.length) window.alert(notes.join("\n"));
+    } catch (e) {
+      window.alert(`Couldn't add the idea: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   /** "unlocks" between two quests is game data: write the quest's
    *  "Only available after" list, then re-read the module. */
   const editUnlock = async (from: string, to: string, add: boolean) => {
@@ -165,9 +240,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
     setBusy(true);
     try {
       await setQuestRequirement(moduleId, quest, before, add);
-      const m = await getEditorModuleSource().load(moduleId);
-      setData(storyInputFromModule(m.data));
-      setQuestsDraft(questsHaveDraft(moduleId));
+      await reloadData();
     } catch (e) {
       window.alert(`Couldn't change the quest: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -318,7 +391,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
         )}
         {questsDraft && (
           <span className="text-amber-200">
-            Quest order changed here is in the quests draft — publish it from the Quests page.
+            Quests, lore, maps or dungeons changed here are in their drafts — publish them from those pages.
           </span>
         )}
       </div>
@@ -332,6 +405,9 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
                 {holes.map((c, i) => (
                   <li key={i}>
                     <button className="text-left hover:underline" onClick={() => setSelected(c.nodes[0] ?? null)}>{c.message}</button>
+                    {c.nodes[0] && data && ideasFor(c.nodes[0], patterns, graph, data).length > 0 && (
+                      <button className="ml-2 text-[12px] text-emerald-200 underline" onClick={() => setSelected(c.nodes[0])}>Ideas</button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -569,6 +645,14 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
                     {sel.at.length > 4 ? ` and ${sel.at.length - 4} more` : ""}
                   </p>
                 )}
+              </div>
+
+              <div className="border-t border-parchment/10 pt-3">
+                <p className="font-semibold text-parchment">Ideas</p>
+                <div className="mt-2">
+                  <StoryIdeas key={sel.id} sel={sel} graph={graph} data={data!} patterns={patterns} fragments={fragments}
+                    tokens={tokens} busy={busy} onUse={(plan, idea) => void applyIdea(plan, idea)} />
+                </div>
               </div>
 
               <div className="border-t border-parchment/10 pt-3">

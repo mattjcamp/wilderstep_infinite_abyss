@@ -6,6 +6,12 @@
       "kind": "event",
       "label": "The Theft of the Skull",
       "note": "The Orc King stole it from the shrine and hid it."
+    },
+    {
+      "id": "card:willowbrook_s_crops_were_destroyed",
+      "kind": "event",
+      "label": "Willowbrook's Crops Were Destroyed",
+      "note": "A few years ago, the crops were mysteriously destroyed"
     }
   ],
   "strings": [
@@ -170,6 +176,24 @@
       "from": "enc:orc_honor_guard",
       "to": "map:orc_kings_tower",
       "rel": "guards"
+    },
+    {
+      "id": "s32",
+      "from": "quest:the_missing_bard",
+      "to": "dungeon:stone_halls",
+      "rel": "suspects"
+    },
+    {
+      "id": "s34",
+      "from": "spawn:orc_goblin",
+      "to": "card:willowbrook_s_crops_were_destroyed",
+      "rel": "caused"
+    },
+    {
+      "id": "s36",
+      "from": "spawn:orc_goblin",
+      "to": "enc:the_orc_king",
+      "rel": "serves"
     }
   ],
   "dismissed": [

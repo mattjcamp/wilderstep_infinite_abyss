@@ -15,7 +15,7 @@ import { mergeModel } from "@/data_model/merge";
 import { inheritedRecords, ownRecordsAfterEdit } from "@/data_model/ownRecords";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
 
-const MODEL_KEY = "quests";
+const MODEL_KEY = "quests" as const;
 type Rec = Record<string, unknown>;
 
 /** The relation whose strings between two quests are game data. */
@@ -48,17 +48,32 @@ export function withRequirement(quests: Rec[], questId: string, before: string, 
   });
 }
 
+/**
+ * Read-modify-write one model's records in the module's draft, the way
+ * the editor pages do: merged view in, own records (plus inherited ones
+ * changed here) out. `modelKey` doubles as the collection key (quests,
+ * lore).
+ */
+export async function editDraftRecords(moduleId: string, modelKey: "quests" | "lore" | "maps" | "dungeons", edit: (records: Rec[]) => Rec[]): Promise<void> {
+  const layers = await getEditorModuleSource().loadModelLayers(moduleId, modelKey);
+  const draft = await loadDraft<Rec>(moduleId, modelKey);
+  const own = draft ?? (layers.ownFile as Rec | null);
+  const merged = mergeModel(modelKey, layers.inherited, own) as Record<string, Rec[]> | null;
+  const records = merged?.[modelKey] ?? [];
+  const baseFile: Rec = own ? { ...own } : { [modelKey]: [] };
+  baseFile[modelKey] = ownRecordsAfterEdit(edit(records), inheritedRecords<Rec>(layers.inherited, modelKey));
+  await saveDraft(moduleId, modelKey, baseFile);
+}
+
 /** Read-modify-write the module's quests draft. */
 export async function setQuestRequirement(moduleId: string, questId: string, before: string, add: boolean): Promise<void> {
-  const layers = await getEditorModuleSource().loadModelLayers(moduleId, MODEL_KEY);
-  const draft = await loadDraft<Rec>(moduleId, MODEL_KEY);
-  const own = draft ?? (layers.ownFile as Rec | null);
-  const merged = mergeModel(MODEL_KEY, layers.inherited, own) as { quests?: Rec[] } | null;
-  const quests = merged?.quests ?? [];
-  if (!quests.some((q) => q.id === questId)) throw new Error(`No quest "${questId}" in this module.`);
-  const baseFile: Rec = own ? { ...own } : { quests: [] };
-  baseFile.quests = ownRecordsAfterEdit(withRequirement(quests, questId, before, add), inheritedRecords<Rec>(layers.inherited, MODEL_KEY));
-  await saveDraft(moduleId, MODEL_KEY, baseFile);
+  await editDraftRecords(moduleId, MODEL_KEY, (quests) => {
+    if (!quests.some((q) => q.id === questId)) throw new Error(`No quest "${questId}" in this module.`);
+    return withRequirement(quests, questId, before, add);
+  });
 }
+
+export const loreHasDraft = (moduleId: string): boolean =>
+  hasDraft(moduleId, "lore") || hasDraft(moduleId, "maps") || hasDraft(moduleId, "dungeons");
 
 export const questsHaveDraft = (moduleId: string): boolean => hasDraft(moduleId, MODEL_KEY);
