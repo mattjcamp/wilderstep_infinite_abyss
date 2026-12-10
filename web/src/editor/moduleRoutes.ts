@@ -100,6 +100,11 @@ export function editorAdventureSimHref(moduleId: string): string {
   return `/editor/sim/adventure?m=${encodeModuleId(moduleId)}`;
 }
 
+/** Rule board — `/editor/sim/rules?m=<id>`. */
+export function editorRulesSimHref(moduleId: string): string {
+  return `/editor/sim/rules?m=${encodeModuleId(moduleId)}`;
+}
+
 /** Story board — `/editor/sim/story?m=<id>`. */
 export function editorStorySimHref(moduleId: string): string {
   return `/editor/sim/story?m=${encodeModuleId(moduleId)}`;

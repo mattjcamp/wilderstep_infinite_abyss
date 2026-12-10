@@ -325,3 +325,21 @@ describe("bare mentions", () => {
     expect(g.nodes.find((n) => n.id === "quest:bats")?.thread).not.toBe(g.nodes.find((n) => n.id === "enc:king")?.thread);
   });
 });
+
+describe("one objective per quest", () => {
+  it("warns about a quest with several steps", () => {
+    const g = deriveStoryGraph({
+      start: { map_id: "town", col: 0, row: 0 },
+      maps: [{ id: "town", name: "Town", grid: [[{ id: "g" }]] }],
+      npcs: [], items: [], spawns: [], dungeons: [], lore: [],
+      encounters: [{ id: "a", name: "A" }, { id: "b", name: "B" }],
+      quests: [
+        { id: "two", name: "Two Fights", start_triggers: [{ kind: "game_start" }], steps: [{ kind: "kill", encounter_id: "a" }, { kind: "kill", encounter_id: "b" }] },
+        { id: "one", name: "One Fight", start_triggers: [{ kind: "game_start" }], steps: [{ kind: "kill", encounter_id: "a" }] },
+      ],
+    });
+    const w = g.checks.filter((c) => c.message.includes("steps —"));
+    expect(w).toHaveLength(1);
+    expect(w[0]).toMatchObject({ level: "warning", nodes: ["quest:two"] });
+  });
+});

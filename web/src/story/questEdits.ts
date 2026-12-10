@@ -54,7 +54,7 @@ export function withRequirement(quests: Rec[], questId: string, before: string, 
  * changed here) out. `modelKey` doubles as the collection key (quests,
  * lore).
  */
-export async function editDraftRecords(moduleId: string, modelKey: "quests" | "lore" | "maps" | "dungeons", edit: (records: Rec[]) => Rec[]): Promise<void> {
+export async function editDraftRecords(moduleId: string, modelKey: "quests" | "lore" | "maps" | "dungeons" | "npcs" | "encounters", edit: (records: Rec[]) => Rec[]): Promise<void> {
   const layers = await getEditorModuleSource().loadModelLayers(moduleId, modelKey);
   const draft = await loadDraft<Rec>(moduleId, modelKey);
   const own = draft ?? (layers.ownFile as Rec | null);
@@ -73,7 +73,26 @@ export async function setQuestRequirement(moduleId: string, questId: string, bef
   });
 }
 
+/** Models the Story Board reads that it (or the editor pages) may have
+ *  changed in a draft. */
+const STORY_MODELS = ["quests", "lore", "maps", "dungeons", "npcs", "encounters"] as const;
+
+/** The module as the board should see it: published files with this
+ *  module's unpublished drafts on top, so text and records saved from
+ *  the board show up before they're published. */
+export async function loadModuleWithDrafts(moduleId: string) {
+  const src = getEditorModuleSource();
+  const m = await src.load(moduleId);
+  for (const key of STORY_MODELS) {
+    const draft = await loadDraft<Rec>(moduleId, key);
+    if (!draft) continue;
+    const layers = await src.loadModelLayers(moduleId, key);
+    m.data[key] = mergeModel(key, layers.inherited, draft);
+  }
+  return m;
+}
+
 export const loreHasDraft = (moduleId: string): boolean =>
-  hasDraft(moduleId, "lore") || hasDraft(moduleId, "maps") || hasDraft(moduleId, "dungeons");
+  hasDraft(moduleId, "lore") || hasDraft(moduleId, "maps") || hasDraft(moduleId, "dungeons") || hasDraft(moduleId, "npcs") || hasDraft(moduleId, "encounters");
 
 export const questsHaveDraft = (moduleId: string): boolean => hasDraft(moduleId, MODEL_KEY);

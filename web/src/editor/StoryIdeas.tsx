@@ -7,7 +7,7 @@
  * the board writes the plan (drafts + story.json).
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { StoryGraph, StoryInput, StoryNode } from "@/story/derive";
 import { fillShape, ideasFor, planIdea, roleTokens, type IdeaPlan, type RoleChoice, type StoryIdea, type StoryPattern } from "@/story/ideas";
 import { fillFragment, bindingsFor } from "@/fragments/fill";
@@ -62,6 +62,7 @@ export function StoryIdeas({
   tokens,
   busy,
   onUse,
+  openIdea,
 }: {
   sel: StoryNode;
   graph: StoryGraph;
@@ -71,10 +72,21 @@ export function StoryIdeas({
   tokens: Record<string, string>;
   busy: boolean;
   onUse: (plan: IdeaPlan, idea: StoryIdea) => void;
+  /** A suggestion to open straight away, with its roles filled in. */
+  openIdea?: StoryIdea;
 }) {
   const ideas = useMemo(() => ideasFor(sel.id, patterns, graph, data), [sel.id, patterns, graph, data]);
   const [form, setForm] = useState<FormState | null>(null);
   const nodeById = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph]);
+  // A suggestion picked on the board opens its form straight away,
+  // with the roles the board filled in.
+  useEffect(() => {
+    if (!openIdea) return;
+    const pick: Record<string, string> = {};
+    for (const r of openIdea.pattern.roles) if (r.name !== openIdea.pattern.starts_from) pick[r.name] = openIdea.prefill[r.name] ?? "new";
+    setForm({ idea: openIdea, pick, names: {}, text: {} });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (!patterns.length) {
     return <p className="text-[12px] text-parchment/55">No story patterns yet — add rows to the Patterns tab and run npm run import-fragments.</p>;

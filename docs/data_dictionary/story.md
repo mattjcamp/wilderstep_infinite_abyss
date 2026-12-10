@@ -53,6 +53,19 @@ draft; **Publish story.json** writes the file through the local publish server
 | `rel` | string | yes | The relation, read as "from *rel* to" — e.g. `worships`, `hired`, `fled`, `captive of`. Any text; the board suggests a starting vocabulary |
 | `note` | string | no | Reserved |
 
+### written
+
+Optional list of writing-prompt ids (`string:<string id>`,
+`string:<string id>:<teller card id>`, `card:<card id>`) marked written on the
+board — text that is in the game where the name matching can't find it. See
+`web/src/story/prompts.ts`.
+
+### dismissed
+
+Optional list of mentions (`<from>><to>`) turned down as false matches, and
+suggestions (`idea:<pattern id>><card id>`) dismissed from the Suggestions
+list.
+
 ### Derived card ids
 
 | Prefix | Comes from |

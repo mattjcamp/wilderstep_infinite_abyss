@@ -117,18 +117,20 @@ function excerpt(text: string, start: number, end: number): string {
   return `${a > 0 ? "…" : ""}${text.slice(a, b).trim()}${b < text.length ? "…" : ""}`;
 }
 
-export function suggestStrings(input: StoryInput, graph: StoryGraph, drawn: StoryAnnotations): StorySuggestion[] {
-  const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
-  const joined = new Set<string>();
-  for (const e of graph.edges) {
-    // A drawn string still saying only "mentions" (accepted before
-    // mentions could be named) is still unnamed: keep offering it.
-    if (e.drawn && e.rel === MENTIONS) continue;
-    joined.add(`${e.from}|${e.to}`);
-    joined.add(`${e.to}|${e.from}`);
-  }
-  const dismissed = new Set(drawn.dismissed ?? []);
+/** A place where one card's writing names another card. */
+export interface Mention {
+  from: string;
+  to: string;
+  where: string;
+  quote: string;
+}
 
+/** Every pair of cards where the first one's writing names the second
+ *  (first occurrence each), whether or not a string joins them yet.
+ *  The Story Board's mentions and the writing prompts' "already
+ *  written" both come from this. */
+export function findMentions(input: StoryInput, graph: StoryGraph, drawn: StoryAnnotations): Mention[] {
+  const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
   // Name → the card it means (one card per name, by kind preference).
   const byName = new Map<string, StoryNode>();
   for (const n of graph.nodes) {
@@ -140,7 +142,7 @@ export function suggestStrings(input: StoryInput, graph: StoryGraph, drawn: Stor
   }
   const names = [...byName.keys()].sort((a, b) => b.length - a.length);
 
-  const out = new Map<string, StorySuggestion>();
+  const out = new Map<string, Mention>();
   for (const t of textsOf(input, drawn)) {
     const src = nodes.get(t.from);
     if (!src) continue; // not on the board (unplaced lore, unused item…)
@@ -161,17 +163,10 @@ export function suggestStrings(input: StoryInput, graph: StoryGraph, drawn: Stor
           taken.push([s, e]);
           const target = byName.get(name) as StoryNode;
           const key = `${src.id}>${target.id}`;
-          if (target.id !== src.id && !joined.has(`${src.id}|${target.id}`) && !dismissed.has(key) && !out.has(key)) {
+          if (target.id !== src.id && !out.has(key)) {
             const start = index[s] ?? 0;
             const end = (index[e - 1] ?? start) + 1;
-            out.set(key, {
-              id: key,
-              from: src.id,
-              to: target.id,
-              rel: target.flags.includes("drawn") ? TELLS_OF : MENTIONS,
-              where: t.where,
-              quote: excerpt(t.text, start, end),
-            });
+            out.set(key, { from: src.id, to: target.id, where: t.where, quote: excerpt(t.text, start, end) });
           }
         }
         at = padded.indexOf(` ${name} `, at + 1);
@@ -179,4 +174,23 @@ export function suggestStrings(input: StoryInput, graph: StoryGraph, drawn: Stor
     }
   }
   return [...out.values()];
+}
+
+export function suggestStrings(input: StoryInput, graph: StoryGraph, drawn: StoryAnnotations): StorySuggestion[] {
+  const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
+  const joined = new Set<string>();
+  for (const e of graph.edges) {
+    // A drawn string still saying only "mentions" (accepted before
+    // mentions could be named) is still unnamed: keep offering it.
+    if (e.drawn && e.rel === MENTIONS) continue;
+    joined.add(`${e.from}|${e.to}`);
+    joined.add(`${e.to}|${e.from}`);
+  }
+  const dismissed = new Set(drawn.dismissed ?? []);
+  return findMentions(input, graph, drawn).flatMap((m): StorySuggestion[] => {
+    const id = `${m.from}>${m.to}`;
+    if (joined.has(`${m.from}|${m.to}`) || dismissed.has(id)) return [];
+    const target = nodes.get(m.to) as StoryNode;
+    return [{ id, ...m, rel: target.flags.includes("drawn") ? TELLS_OF : MENTIONS }];
+  });
 }

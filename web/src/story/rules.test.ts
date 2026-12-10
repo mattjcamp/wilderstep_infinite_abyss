@@ -1,0 +1,122 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { normalizePatterns } from "./ideas";
+import { deriveStoryGraph, normalizeAnnotations } from "./derive";
+import { newRule, removeRole, renameRole, rowToRule, rowToTsv, ruleFits, ruleFromSelection, ruleProblems, ruleToRow, SHEET_COLUMNS } from "./rules";
+
+const raw = JSON.parse(readFileSync(path.resolve(__dirname, "../../public/modules/default/patterns.json"), "utf8"));
+const patterns = normalizePatterns(raw);
+const rowsTsv = readFileSync(path.resolve(__dirname, "../../../resources/fragments/patterns-starter.tsv"), "utf8").trim().split("\n");
+
+describe("rule ↔ sheet row", () => {
+  it("round-trips every pattern through its sheet row unchanged", () => {
+    for (const p of patterns) {
+      const { rule, warnings } = rowToRule(ruleToRow(p));
+      expect(warnings).toEqual([]);
+      expect(rule).toEqual(p);
+    }
+  });
+
+  it("writes the same cells as the sheet for a starter row", () => {
+    const header = rowsTsv[0].split("\t");
+    const cells = rowsTsv[1].split("\t");
+    const row = ruleToRow(patterns.find((p) => p.id === "P001")!);
+    for (const col of ["Roles", "Starts from", "Fits when", "Adds", "Prompts", "Fragments"] as const) {
+      expect(row[col]).toBe(cells[header.indexOf(col)]);
+    }
+  });
+
+  it("reports the parser's warnings without the row prefix", () => {
+    const row = { ...ruleToRow(patterns[0]), Adds: "villain zaps nobody" };
+    expect(rowToRule(row).warnings).toEqual(['can\'t read "villain zaps nobody" — write it as "[role] relation [role]".']);
+  });
+
+  it("makes a pasteable line in column order", () => {
+    const row = ruleToRow({ ...newRule(new Set(["P001"])), name: "Two\tlines\nhere" });
+    const cells = rowToTsv(row).split("\t");
+    expect(cells).toHaveLength(SHEET_COLUMNS.length);
+    expect(cells[0]).toBe("P002");
+    expect(cells[1]).toBe("Two lines here");
+  });
+});
+
+describe("ruleProblems", () => {
+  it("flags roles nothing ties in, and roles the shape skips", () => {
+    const r = newRule(new Set());
+    expect(ruleProblems(r)).toEqual([]);
+    const loose = { ...r, roles: [...r.roles, { name: "witness", kinds: ["person"] }] };
+    expect(ruleProblems(loose)).toEqual([
+      "Nothing the rule adds ties [witness] to [hero].",
+      "The shape doesn't mention [witness].",
+    ]);
+  });
+});
+
+describe("role edits", () => {
+  const theft = patterns.find((p) => p.id === "P001")!;
+  it("renames a role everywhere", () => {
+    const r = renameRole(theft, "villain", "thief");
+    expect(r.shape).toBe("[thief] took [sacred thing] from [holy place], which caused [curse]");
+    expect(r.starts_from).toBe("thief");
+    expect(r.adds[0]).toEqual({ from: "thief", rel: "caused", to: "theft" });
+    expect(rowToRule(ruleToRow(r)).warnings).toEqual([]);
+    expect(renameRole(theft, "villain", "curse")).toBe(theft);
+  });
+  it("removes a role and what uses it", () => {
+    const r = removeRole(theft, "curse");
+    expect(r.roles.map((x) => x.name)).not.toContain("curse");
+    expect(r.adds).toHaveLength(3);
+    expect(r.prompts.curse).toBeUndefined();
+  });
+});
+
+describe("ruleFromSelection", () => {
+  const input = {
+    start: { map_id: "town", col: 0, row: 0 },
+    maps: [{ id: "town", name: "Willowbrook", grid: [[{ id: "g" }, { id: "g", npc: "gareth" }]] }],
+    npcs: [{ id: "gareth", name: "Gareth", sprite: "person/x.png" }],
+    quests: [{ id: "revenge", name: "Revenge", main_quest: true, start_triggers: [{ kind: "game_start" }], steps: [{ kind: "kill", encounter_id: "king" }, { kind: "retrieve", item_id: "skull" }] }],
+    items: [{ id: "skull", name: "Crystal Skull", item_type: "quest_item" }],
+    encounters: [{ id: "king", name: "The Orc King" }, { id: "dead", name: "Restless Dead" }],
+    spawns: [], dungeons: [], lore: [],
+  };
+  const drawn = normalizeAnnotations({
+    cards: [{ id: "card:theft", kind: "event", label: "The Theft" }],
+    strings: [
+      { id: "s1", from: "enc:king", to: "card:theft", rel: "caused" },
+      { id: "s2", from: "card:theft", to: "item:skull", rel: "took" },
+      { id: "s3", from: "card:theft", to: "enc:dead", rel: "caused" },
+      { id: "s4", from: "npc:gareth", to: "enc:king", rel: "mentions" },
+    ],
+  });
+  const g = deriveStoryGraph(input, drawn);
+
+  it("turns picked cards into roles, their strings into adds, and starts from the first", () => {
+    const { rule, skipped } = ruleFromSelection(["enc:king", "card:theft", "item:skull", "enc:dead", "npc:gareth"], g, new Set(["P001"]), "Test");
+    expect(rule.id).toBe("P002");
+    expect(rule.roles).toEqual([
+      { name: "foe", kinds: ["creature"] },
+      { name: "event", kinds: ["event"] },
+      { name: "thing", kinds: ["item"] },
+      { name: "other foe", kinds: ["creature"] },
+    ]);
+    expect(rule.starts_from).toBe("foe");
+    expect(rule.adds).toEqual([
+      { from: "foe", rel: "caused", to: "event" },
+      { from: "event", rel: "took", to: "thing" },
+      { from: "event", rel: "caused", to: "other foe" },
+    ]);
+    expect(rule.fits_when).toEqual([{ check: "main villain" }, { check: "lacks", arg: "caused" }]);
+    expect(rule.prompts.thing).toBe("Who or what plays the part of Crystal Skull?");
+    expect(skipped).toEqual([{ label: "Gareth", why: "no string joins it to the other cards" }]);
+    // It reads back cleanly as a sheet row.
+    expect(rowToRule(ruleToRow(rule)).warnings).toEqual([]);
+    expect(ruleProblems(rule)).toEqual([]);
+  });
+
+  it("fits the board it came from only where the story isn't yet", () => {
+    const { rule } = ruleFromSelection(["enc:king", "card:theft", "item:skull"], g, new Set());
+    expect(ruleFits(rule, g, input).map((f) => f.id)).toEqual([]);
+  });
+});

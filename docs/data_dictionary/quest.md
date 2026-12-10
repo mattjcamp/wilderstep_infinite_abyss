@@ -31,13 +31,14 @@ The "Used?" column reflects the v2 TypeScript implementation under `web/`. The c
 | `name` | string | yes | Display name shown in the quest log | TBD |
 | `description` | string | no | Flavor text / quest-log summary | TBD |
 | `main_quest` | bool | no | Marks the module's main quest. The player's quest log pins it to a MAIN QUEST section at the top (while active or ready to turn in) and shows it expanded; other quests start collapsed. At most one per module — the editor clears the flag elsewhere when it's set. | Yes |
+| `storyline` | string | no | Name of the storyline the quest belongs to (e.g. `"The Orc King's War"`). Quests chained one after another share one; the player's quest log shows it, dim, under the quest's name so a chain reads as one arc. Editor: **Storyline** (suggests the module's existing ones). | Yes |
 | `return_to_giver` | bool | no | Default **false**: the quest is turned in automatically — rewards granted, "quest complete" fires — the moment its last step completes. When **true**, the completed quest waits until the party talks to the giver again (who then shows `end_dialog`). | Yes |
 | `start_triggers` | object[] | no | Events that start the quest automatically, with no giver conversation. See *Automatic start triggers* below. | Yes |
 | `boards` | string[] | no | Notice-board ids the quest is posted on. See *Notice boards* below. | Yes |
 | `tags` | string[] | no | Editor-side organizational labels (e.g. `["main_story"]`, `["side", "temple_arc"]`). Purely for grouping in the browse view — gameplay doesn't read them. | TBD |
 | `quest_giver` | object | no | The NPC the player talks to in order to *offer* the quest (start dialog) and to *complete* it (end dialog). See *quest_giver shape* below. | TBD |
 | `rewards` | object | no | What the party gets on completion. See *rewards shape* below. | TBD |
-| `steps` | object[] | yes | Ordered list of inline [Quest Step](quest_step.md) records; the party completes them in order. | TBD |
+| `steps` | object[] | yes | Ordered list of inline [Quest Step](quest_step.md) records; the party completes them in order. **Convention: one step (one objective) per quest** — see below. | TBD |
 
 ## `quest_giver` shape
 
@@ -131,6 +132,21 @@ A notice board is a map cell with `board: "<board_id>"` (Map Editor → Board). 
 ```
 
 Bumping the board opens a list of every quest posted there that the party hasn't taken yet — name, description, "Posted by" (the `quest_giver.npc_name`, if any), the first step, and XP / gold. **Take** (or Enter) starts the quest with the usual New Quest notification; the board stays open so more can be taken. Taken quests drop off the board. One quest may be posted on several boards, and several cells may share one board id.
+
+## One objective per quest (convention, Dec 2026)
+
+Author each quest with a single step — its objective (kill, retrieve, meet,
+reach, discover, clear). For a sequence, make each beat its own quest and
+chain them: the later quest **Starts after a quest** (and/or is **Only
+available after** it), has no giver and turns in automatically, and all of
+them share a `storyline`. Chains can branch and start on events, which steps
+can't, and the Story Board, Rule Board, Ideas and the world generator see
+each beat as its own card.
+
+Multi-step quests still play; the Quests editor and the Story Board's data
+warnings flag them as candidates to split. Story Board Ideas never add a
+second step to a quest that already has one — the extra objective stays a
+drawn string to chain later.
 
 ## Cross-references to other models
 

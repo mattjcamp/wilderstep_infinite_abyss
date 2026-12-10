@@ -243,6 +243,10 @@ interface QuestRecord {
    *  clear). The Story Board doesn't count it as a hole when it never
    *  ties into the main story. Never set together with main_quest. */
   side_quest?: boolean;
+  /** Storyline this quest belongs to ("The Orc King's War"): quests
+   *  chained one after another share one, and the quest log shows it
+   *  under the name so a chain reads as one arc. */
+  storyline?: string;
   /** When true, the party has to go back to the quest giver to turn
    *  the quest in. Absent / false (the default) → rewards are granted
    *  the moment the last step completes. */
@@ -875,7 +879,7 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
           npcs={state.npcs}
           encounters={state.encounters}
           existingTags={allTags}
-          otherQuests={state.quests.filter((q) => q.id !== current.id).map((q) => ({ id: q.id, name: q.name }))}
+          otherQuests={state.quests.filter((q) => q.id !== current.id).map((q) => ({ id: q.id, name: q.name, storyline: q.storyline }))}
           onUpdate={(patch) => onUpdateQuest(current.id, patch)}
           onAddStep={() => onAddStep(current.id)}
           onUpdateStep={(idx, patch) => onUpdateStep(current.id, idx, patch)}
@@ -1017,7 +1021,7 @@ function QuestEditor({
 }: {
   moduleId: string;
   quest: QuestRecord;
-  otherQuests: Array<{ id: string; name: string }>;
+  otherQuests: Array<{ id: string; name: string; storyline?: string }>;
   items: ItemSummary[];
   maps: MapSummary[];
   dungeons: DungeonSummary[];
@@ -1065,6 +1069,28 @@ function QuestEditor({
                 onChange={(e) => onUpdate({ description: e.target.value })}
                 className="mt-0.5 w-full resize-y rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-sm text-parchment/90"
               />
+            </label>
+            <label className="block">
+              <span className="text-xs uppercase tracking-wide text-parchment/65">
+                Storyline
+              </span>
+              <input
+                type="text"
+                list="quest-storylines"
+                value={quest.storyline ?? ""}
+                placeholder="e.g. The Orc King's War"
+                onChange={(e) => onUpdate({ storyline: e.target.value || undefined })}
+                className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-sm text-parchment/90 placeholder:text-parchment/35"
+              />
+              <datalist id="quest-storylines">
+                {Array.from(new Set(otherQuests.map((q) => q.storyline).filter((x): x is string => !!x))).map((x) => (
+                  <option key={x} value={x} />
+                ))}
+              </datalist>
+              <span className="mt-0.5 block text-xs text-parchment/55">
+                Quests chained one after another (&ldquo;Only available after&rdquo;, &ldquo;Starts after a quest&rdquo;) can share a
+                storyline; the quest log shows it under each name so the chain reads as one arc.
+              </span>
             </label>
             <div>
               <span className="text-xs uppercase tracking-wide text-parchment/65">
@@ -1637,6 +1663,14 @@ function StepsGrid({
         </>
       }
     >
+      {steps.length > 1 && (
+        <p className="mb-2 rounded border border-amber-400/40 bg-amber-900/20 px-3 py-2 text-[13px] text-amber-100/90">
+          This quest has {steps.length} steps. The convention is <b>one objective per quest</b>: for a sequence, make
+          each step its own quest and chain them (&ldquo;Starts after a quest&rdquo;, no giver, turned in automatically)
+          under one storyline. The Story Board can show and rearrange chained quests; steps inside one quest stay
+          hidden from it. Multi-step quests still play fine.
+        </p>
+      )}
       <div className="overflow-x-auto rounded border border-parchment/15">
         <table className="border-separate border-spacing-0 text-[13px]">
           <thead>

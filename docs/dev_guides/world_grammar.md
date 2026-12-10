@@ -411,10 +411,58 @@ the same board.
    ones; draft in the browser → Publish / Download `story.json` (see
    `docs/data_dictionary/story.md`). Threads and checks recompute as you draw;
    drawn cards a story depends on are flagged as unbuilt.
-3. **Writing prompts** from strings and cards.
-4. **Rule board** with the live text view.
-5. **Make rule from a selection.**
-6. **Suggest mode**, ranked.
+3. **Writing prompts** from strings and cards. **Built (Dec 2026):** the
+   selected card's panel lists a prompt for each drawn string on it, each
+   drawn card nothing in the game tells of yet, and each character in no
+   quest — one task sentence, where the text goes (a dialog, lore, a quest
+   or encounter description), a length, and context for every card
+   involved. A string on a drawn card (an event, a secret) is written into
+   whatever tells of that card; untold, it folds into the card's prompt.
+   Prompts the writing already covers (the mention scan) or that are
+   marked written show as done. **Export writing prompts** downloads the
+   open ones as a Markdown brief for writers (`web/src/story/prompts.ts`,
+   `web/src/editor/StoryPrompts.tsx`). Not yet: text coming back into the
+   game automatically.
+4. **Rule board** with the live text view. **Built (Dec 2026):** DM Mode →
+   Simulations → Rule Board. A rule is a story pattern (the Ideas
+   patterns): **Looks for** shows the starting role and its "fits when"
+   checks; **Adds** draws every role as a card and the pattern's strings as
+   arrows. Edit roles (rename, kinds, form question, start, remove), checks
+   and strings on the boards, or edit the text view — the Patterns tab's
+   own cells, read with the importer's parser so warnings match the
+   import. A live "fits on this module" list shows which cards would get
+   the rule as an Idea. The spreadsheet stays the source of truth: edits
+   are a working copy in the browser, and **Copy sheet row** gives the
+   line to paste into the Patterns tab before `npm run import-fragments`
+   (`web/src/story/rules.ts`, `web/src/editor/RuleBoard.tsx`).
+5. **Make rule from a selection.** **Built (Dec 2026):** shift-click cards
+   on the Story Board (numbered in pick order), then **Make rule**. Each
+   card becomes a role named for its kind ("foe", "event", "thing", "other
+   foe"…); the strings between picked cards become what the rule adds,
+   ordered outward from the first card picked, which is where the rule
+   starts; checks are proposed so it fits cards that don't have the story
+   yet (main villain / prisoner, and "lacks" its first relation). Names
+   survive only as examples in the form's questions ("Who or what plays
+   the part of The Crystal Skull?"). Cards no string joins are left out,
+   with a note. The draft opens on the Rule Board as a new working copy
+   (`ruleFromSelection` in `web/src/story/rules.ts`). Picking the Orc
+   King, the Theft, the Skull and the Restless Dead on Test Stage
+   rebuilds P001 "Sacred theft" almost exactly.
+6. **Suggest mode**, ranked. **Built (Dec 2026):** Ideas — story patterns
+   that fit the selected card, used through a short form that creates real
+   records (`web/src/story/ideas.ts`, `web/src/editor/StoryIdeas.tsx`) —
+   plus a **Suggestions** list on the Story Board that runs every pattern
+   on every card and ranks the ideas (`web/src/story/rankIdeas.ts`):
+   first ones that join a separate thread to the main story, then ones
+   joining two threads or bringing a loose card in, then ones closing a
+   hole, then flavor; one per starting card before repeats, three at a
+   time. The "missing link" is filled in: one open role gets a card from
+   the thread the idea would join (the most connected one). Shown as green
+   dashed strings on the board; **Use…** opens the Ideas form with the
+   roles filled; **Dismiss** is remembered in `story.json` (`idea:` keys
+   in `dismissed`). On the original The Crystal Skull module the top
+   suggestions are Sacred theft (Orc King + Skull) and Captive who knows
+   (Bjorn) — the two fixes made by hand on Test Stage.
 7. Only then: running rules to roll worlds.
 
 Steps 1–3 are the narrative-hole patcher for The Crystal Skull and every module

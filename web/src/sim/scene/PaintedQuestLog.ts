@@ -75,6 +75,9 @@ export interface PaintedQuestLogQuest {
    *  expanded. One per module — if several are flagged, the first
    *  one found wins. */
   main_quest?: boolean;
+  /** Authored storyline (quests.json `storyline`): quests chained one
+   *  after another share one. Shown under the name, dim. */
+  storyline?: string;
 }
 
 export interface PaintedQuestLogData {
@@ -726,6 +729,19 @@ export class PaintedQuestLog {
       .setScrollFactor(0);
     const titleHeight = Math.max(name.height, tag.height + 3);
     rowY += titleHeight + 2;
+    if (quest.storyline) {
+      const arc = this.scene.add
+        .text(entryX + 22, rowY - 2, quest.storyline, {
+          fontFamily: FONT,
+          fontSize: "14px",
+          color: COLOR_DIM_TEXT,
+          fontStyle: "italic",
+          wordWrap: { width: innerWidth - 22 },
+        })
+        .setScrollFactor(0);
+      rows.push(arc);
+      rowY += arc.height + 2;
+    }
 
     // "Current" = first step not yet done (out-of-order completion
     // means there's no single linear cursor). Completed quests have

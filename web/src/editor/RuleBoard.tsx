@@ -1,0 +1,447 @@
+"use client";
+
+/**
+ * Rule Board — DM Mode page for story rules (the Story Board's Ideas
+ * patterns), drawn as two small boards: what the rule LOOKS FOR (the
+ * card it starts from and its checks) and what it ADDS (the other
+ * roles and the strings between them). Edit on the boards or in the
+ * text view (the Patterns tab's cells); both stay in step.
+ *
+ * The spreadsheet stays the source of truth: edits are a working copy
+ * kept in this browser, and "Copy sheet row" gives the line to paste
+ * into the Patterns tab before `npm run import-fragments`.
+ * See src/story/rules.ts.
+ */
+
+import { useEffect, useMemo, useState } from "react";
+import { deriveStoryGraph, storyInputFromModule, SUGGESTED_RELATIONS, type StoryNodeKind } from "@/story/derive";
+import { normalizePatterns, type StoryPattern } from "@/story/ideas";
+import { loadModuleWithDrafts } from "@/story/questEdits";
+import { loadStory } from "@/story/storyFile";
+import { loadRuleWork as loadWork, saveRuleWork as saveWork } from "@/story/ruleWork";
+import {
+  newRule,
+  removeRole,
+  renameRole,
+  rowToRule,
+  rowToTsv,
+  RULE_CHECKS,
+  RULE_ROLE_KINDS,
+  RULE_SETS,
+  ruleFits,
+  ruleProblems,
+  ruleToRow,
+  SHEET_COLUMNS,
+  type SheetColumn,
+  type SheetRow,
+} from "@/story/rules";
+import { KIND_STYLE } from "./StoryBoard";
+
+const input = "rounded border border-parchment/20 bg-ink/60 px-2 py-1 text-parchment placeholder:text-parchment/40";
+const btn = "rounded border border-parchment/30 px-2 py-1 text-parchment hover:bg-ink/60 disabled:opacity-40";
+const small = "rounded border border-parchment/25 px-1.5 py-0.5 text-[12px] text-parchment hover:bg-ink/60 disabled:opacity-40";
+const LONG: SheetColumn[] = ["Shape", "Roles", "Fits when", "Adds", "Prompts", "Fragments", "Notes"];
+
+type Rule = StoryPattern;
+const styleOf = (kinds: string[]) => KIND_STYLE[(kinds[0] ?? "event") as StoryNodeKind] ?? KIND_STYLE.event;
+
+/** The ADDS board: every role as a card around a circle, strings as arrows. */
+function AddsBoard({ rule, selected, onSelect }: { rule: Rule; selected: string | null; onSelect: (role: string) => void }) {
+  const W = 560;
+  const H = 320;
+  const CW = 130;
+  const CH = 40;
+  const n = rule.roles.length;
+  const pos = new Map(
+    rule.roles.map((r, i) => {
+      const a = -Math.PI / 2 + (2 * Math.PI * i) / Math.max(n, 1);
+      const rx = n > 1 ? (W - CW) / 2 - 10 : 0;
+      const ry = n > 1 ? (H - CH) / 2 - 12 : 0;
+      return [r.name, { x: W / 2 + rx * Math.cos(a), y: H / 2 + ry * Math.sin(a) }] as const;
+    }),
+  );
+  const strings = rule.adds.filter((a): a is { from: string; rel: string; to: string } => "rel" in a);
+  return (
+    <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ maxWidth: W }} role="img" aria-label="What the rule adds">
+      <defs>
+        <marker id="rb-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#e8c25a" />
+        </marker>
+      </defs>
+      {strings.map((s, i) => {
+        const a = pos.get(s.from);
+        const b = pos.get(s.to);
+        if (!a || !b) return null;
+        // Stop the arrow at the card's edge.
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const cut = Math.min(Math.abs((CW / 2 + 4) / (dx / len || 1e-6)), Math.abs((CH / 2 + 4) / (dy / len || 1e-6)));
+        const ex = b.x - (dx / len) * cut;
+        const ey = b.y - (dy / len) * cut;
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2;
+        return (
+          <g key={i}>
+            <line x1={a.x} y1={a.y} x2={ex} y2={ey} stroke="#e8c25a" strokeWidth={1.6} markerEnd="url(#rb-arrow)" />
+            <rect x={mx - s.rel.length * 3.3 - 4} y={my - 9} width={s.rel.length * 6.6 + 8} height={16} rx={3} fill="#15110d" opacity={0.9} />
+            <text x={mx} y={my + 3} fill="#f3d88a" fontSize={11} textAnchor="middle">{s.rel}</text>
+          </g>
+        );
+      })}
+      {rule.roles.map((r) => {
+        const p = pos.get(r.name)!;
+        const st = styleOf(r.kinds);
+        const start = r.name === rule.starts_from;
+        return (
+          <g key={r.name} style={{ cursor: "pointer" }} onClick={() => onSelect(r.name)}>
+            <rect x={p.x - CW / 2} y={p.y - CH / 2} width={CW} height={CH} rx={5} fill={st.fill}
+              stroke={start ? "#c8553d" : st.stroke} strokeWidth={r.name === selected ? 2.6 : start ? 2 : 1}
+              strokeDasharray={start ? undefined : "4 3"} />
+            <text x={p.x} y={p.y - 3} fill="#f6efd6" fontSize={12.5} fontWeight={600} textAnchor="middle">
+              [{r.name.length > 16 ? `${r.name.slice(0, 15)}…` : r.name}]
+            </text>
+            <text x={p.x} y={p.y + 12} fill="#f6efd6" fillOpacity={0.6} fontSize={10.5} textAnchor="middle">
+              {start ? "found · " : "new or picked · "}
+              {(r.kinds.join("/") || "no kind").slice(0, 22)}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initialRule?: string | null }) {
+  const [imported, setImported] = useState<StoryPattern[]>([]);
+  const [work, setWork] = useState<Record<string, SheetRow>>({});
+  const [current, setCurrent] = useState<string | null>(null);
+  const [graphData, setGraphData] = useState<{ graph: ReturnType<typeof deriveStoryGraph>; input: ReturnType<typeof storyInputFromModule> } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [role, setRole] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  // Add forms
+  const [newRole, setNewRole] = useState({ name: "", kind: "person" });
+  const [newCheck, setNewCheck] = useState({ check: "in no quest", arg: "" });
+  const [newAdd, setNewAdd] = useState({ from: "", rel: "", to: "" });
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([loadModuleWithDrafts(moduleId), loadStory(moduleId)])
+      .then(([m, s]) => {
+        if (cancelled) return;
+        const ps = normalizePatterns(m.data.patterns);
+        setImported(ps);
+        const w = loadWork(moduleId);
+        setWork(w);
+        setCurrent((c) => c ?? (initialRule && (w[initialRule] || ps.some((p) => p.id === initialRule)) ? initialRule : null) ?? ps[0]?.id ?? Object.keys(w)[0] ?? null);
+        const inp = storyInputFromModule(m.data);
+        setGraphData({ input: inp, graph: deriveStoryGraph(inp, s.story) });
+      })
+      .catch((e) => !cancelled && setError(String(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [moduleId]);
+
+  const importedById = useMemo(() => new Map(imported.map((p) => [p.id, p])), [imported]);
+  const ids = useMemo(() => Array.from(new Set([...imported.map((p) => p.id), ...Object.keys(work)])), [imported, work]);
+  const row: SheetRow | null = current ? (work[current] ?? (importedById.get(current) ? ruleToRow(importedById.get(current)!) : null)) : null;
+  const parsed = useMemo(() => (row ? rowToRule(row) : null), [row]);
+  const rule = parsed?.rule ?? null;
+  const fits = useMemo(() => (rule && graphData ? ruleFits(rule, graphData.graph, graphData.input) : []), [rule, graphData]);
+
+  useEffect(() => {
+    setRole(null);
+    setCopied(false);
+  }, [current]);
+
+  if (error) return <p className="p-4 text-ember">Failed to load the module: {error}</p>;
+
+  const setRow = (next: SheetRow) => {
+    if (!current) return;
+    const w = { ...work, [current]: next };
+    setWork(w);
+    saveWork(moduleId, w);
+    setCopied(false);
+  };
+  /** A visual edit: change the rule, rewrite the row from it. */
+  const edit = (fn: (r: Rule) => Rule) => rule && setRow(ruleToRow(fn(rule)));
+  const discard = () => {
+    if (!current) return;
+    if (!window.confirm(importedById.has(current) ? "Go back to the rule as imported from the sheet?" : "Delete this new rule from this browser?")) return;
+    const w = { ...work };
+    delete w[current];
+    setWork(w);
+    saveWork(moduleId, w);
+    if (!importedById.has(current)) setCurrent(ids.find((x) => x !== current) ?? null);
+  };
+  const addRule = (from?: Rule) => {
+    const taken = new Set(ids);
+    const fresh = newRule(taken);
+    const r = from ? { ...from, id: fresh.id, name: `${from.name} (copy)`, status: "Draft" } : fresh;
+    const w = { ...work, [r.id]: ruleToRow(r) };
+    setWork(w);
+    saveWork(moduleId, w);
+    setCurrent(r.id);
+  };
+  const copyRow = async () => {
+    if (!row) return;
+    const line = rowToTsv(row);
+    try {
+      await navigator.clipboard.writeText(line);
+      setCopied(true);
+    } catch {
+      window.prompt("Copy the row:", line);
+    }
+  };
+
+  const sel = rule && role ? rule.roles.find((r) => r.name === role) : undefined;
+  const roleNames = rule?.roles.map((r) => r.name) ?? [];
+  const startRole = rule?.roles.find((r) => r.name === rule.starts_from);
+  const edited = current ? !!work[current] : false;
+  const problems = rule ? ruleProblems(rule) : [];
+
+  return (
+    <div className="p-4">
+      <datalist id="rule-relations">{SUGGESTED_RELATIONS.map((r) => <option key={r} value={r} />)}</datalist>
+      <header className="max-w-4xl">
+        <h1 className="font-display text-3xl text-parchment">Rule Board</h1>
+        <p className="mt-1 text-sm text-parchment/80">
+          Story rules — the patterns the Story Board offers as Ideas — as two small boards: what a rule <b>looks for</b> on a
+          module&apos;s board, and what it <b>adds</b> there. Edit on the boards or in the sheet row below; both stay in
+          step. The Fragment Library&apos;s Patterns tab is the source: copy the row into the sheet (replacing the row with
+          the same ID), then run <code>npm run import-fragments</code>. Edits here are kept in this browser until then.
+        </p>
+      </header>
+
+      <div className="mt-4 flex items-start gap-4">
+        <nav className="w-56 shrink-0 space-y-1 text-sm">
+          <div className="mb-2 flex gap-1.5">
+            <button className={small} onClick={() => addRule()}>New rule</button>
+            <button className={small} disabled={!rule} onClick={() => rule && addRule(rule)}>Duplicate</button>
+          </div>
+          {ids.map((id) => {
+            const r = work[id] ? rowToRule(work[id]).rule : importedById.get(id);
+            return (
+              <button key={id} onClick={() => setCurrent(id)}
+                className={`block w-full rounded px-2 py-1 text-left ${id === current ? "bg-parchment/15 text-parchment" : "text-parchment/75 hover:bg-ink/60"}`}>
+                <span className="font-mono text-[11px] text-parchment/50">{id}</span> {r?.name ?? work[id]?.Name ?? id}
+                {work[id] && <span className="ml-1 text-[11px] text-amber-200">{importedById.has(id) ? "edited" : "new"}</span>}
+              </button>
+            );
+          })}
+          {!ids.length && <p className="text-parchment/60">No rules yet. Make one, or add rows to the sheet&apos;s Patterns tab.</p>}
+        </nav>
+
+        {!row ? (
+          <p className="text-parchment/70">Pick a rule.</p>
+        ) : (
+          <div className="min-w-0 flex-1 space-y-4">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <h2 className="font-display text-2xl text-parchment">{row.Name || current}</h2>
+              <span className="font-mono text-parchment/50">{row.ID}</span>
+              {row.Status && <span className="rounded bg-parchment/10 px-1.5 text-[12px] text-parchment/70">{row.Status}</span>}
+              <span className="flex-1" />
+              {edited && <span className="text-amber-200">Not in the sheet yet.</span>}
+              <button className={btn} onClick={() => void copyRow()} disabled={!rule}>{copied ? "Copied — paste it in the Patterns tab" : "Copy sheet row"}</button>
+              {edited && <button className={btn} onClick={discard}>{importedById.has(current!) ? "Undo my edits" : "Delete"}</button>}
+            </div>
+            {rule && <p className="text-parchment/85">{rule.shape.replace(/\[([^\]]+)\]/g, "[$1]") || <i>No shape yet.</i>}</p>}
+
+            {!rule ? (
+              <p className="rounded border border-ember/40 p-3 text-ember">This row doesn&apos;t read as a rule yet — fix it in the sheet row below.</p>
+            ) : (
+              <div className="flex flex-wrap items-start gap-4">
+                <section className="w-64 rounded border border-parchment/15 bg-ink/30 p-3 text-sm">
+                  <p className="text-[12px] uppercase tracking-wide text-parchment/55">Looks for</p>
+                  {startRole ? (
+                    <div className="mt-2 rounded border-2 px-2 py-1.5" style={{ borderColor: "#c8553d", background: styleOf(startRole.kinds).fill }}>
+                      <p className="font-semibold text-parchment">[{startRole.name}]</p>
+                      <p className="text-[12px] text-parchment/65">a card that is a {startRole.kinds.join(" or ") || "—"}</p>
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-ember">Pick a starting role (click a card, then “Start from here”).</p>
+                  )}
+                  <p className="mt-3 text-[12px] text-parchment/60">and that…</p>
+                  <ul className="mt-1 space-y-1">
+                    {rule.fits_when.map((c, i) => (
+                      <li key={i} className="flex items-center gap-1 rounded bg-parchment/10 px-2 py-0.5 text-parchment/90">
+                        <span className="flex-1">{c.arg ? `${c.check} “${c.arg}”` : c.check}</span>
+                        <button className="text-parchment/50 hover:text-ember" title="Remove this check"
+                          onClick={() => edit((r) => ({ ...r, fits_when: r.fits_when.filter((_, j) => j !== i) }))}>×</button>
+                      </li>
+                    ))}
+                    {!rule.fits_when.length && <li className="text-parchment/50">(no checks — any card of that kind)</li>}
+                  </ul>
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    <select className={`${input} py-0.5 text-[12px]`} value={newCheck.check} onChange={(e) => setNewCheck({ check: e.target.value, arg: "" })}>
+                      {Object.keys(RULE_CHECKS).map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                    {RULE_CHECKS[newCheck.check] && (
+                      <input className={`${input} w-24 py-0.5 text-[12px]`} list="rule-relations" placeholder="relation" value={newCheck.arg}
+                        onChange={(e) => setNewCheck({ ...newCheck, arg: e.target.value })} />
+                    )}
+                    <button className={small} disabled={RULE_CHECKS[newCheck.check] && !newCheck.arg.trim()}
+                      onClick={() => edit((r) => ({ ...r, fits_when: [...r.fits_when, RULE_CHECKS[newCheck.check] ? { check: newCheck.check, arg: newCheck.arg.trim().toLowerCase() } : { check: newCheck.check }] }))}>
+                      Add check
+                    </button>
+                  </div>
+                </section>
+
+                <section className="min-w-[340px] flex-1 basis-[440px] rounded border border-parchment/15 bg-ink/30 p-3 text-sm">
+                  <p className="text-[12px] uppercase tracking-wide text-parchment/55">Adds</p>
+                  <p className="text-[12px] text-parchment/50">Red: the card it found. Dashed: new cards, or ones the writer picks. Click a card to edit it.</p>
+                  <AddsBoard rule={rule} selected={role} onSelect={setRole} />
+                  {rule.adds.some((a) => "set" in a) && (
+                    <p className="text-[12px] text-parchment/70">Also sets: {rule.adds.flatMap((a) => ("set" in a ? [a.set] : [])).join(", ")}</p>
+                  )}
+                </section>
+
+                <aside className="w-72 space-y-3 rounded border border-parchment/15 bg-ink/40 p-3 text-sm">
+                  {sel ? (
+                    <div className="space-y-2">
+                      <p className="font-semibold text-parchment">Role [{sel.name}]</p>
+                      <input key={sel.name} className={`${input} w-full`} defaultValue={sel.name}
+                        onBlur={(e) => { const to = e.target.value; edit((r) => renameRole(r, sel.name, to)); setRole(to.trim().toLowerCase() || sel.name); }}
+                        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
+                      <div className="flex flex-wrap gap-1">
+                        {RULE_ROLE_KINDS.map((k) => {
+                          const on = sel.kinds.includes(k);
+                          return (
+                            <button key={k} className={`${small} ${on ? "bg-parchment/20" : "opacity-60"}`}
+                              onClick={() => edit((r) => ({ ...r, roles: r.roles.map((x) => (x.name === sel.name ? { ...x, kinds: on ? x.kinds.filter((y) => y !== k) : [...x.kinds, k] } : x)) }))}>
+                              {k}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <input className={`${input} w-full`} placeholder="Question for the form, e.g. What did they take?" value={rule.prompts[sel.name] ?? ""}
+                        onChange={(e) => edit((r) => {
+                          const prompts = { ...r.prompts };
+                          if (e.target.value.trim()) prompts[sel.name] = e.target.value; else delete prompts[sel.name];
+                          return { ...r, prompts };
+                        })} />
+                      <div className="flex gap-1.5">
+                        <button className={small} disabled={rule.starts_from === sel.name} onClick={() => edit((r) => ({ ...r, starts_from: sel.name }))}>Start from here</button>
+                        <button className={`${small} hover:text-ember`} onClick={() => { edit((r) => removeRole(r, sel.name)); setRole(null); }}>Remove role</button>
+                      </div>
+                      <p className="pt-1 text-[12px] text-parchment/60">Strings on it:</p>
+                      <ul className="space-y-0.5">
+                        {rule.adds.map((a, i) => ("rel" in a && (a.from === sel.name || a.to === sel.name) ? (
+                          <li key={i} className="flex gap-1 text-parchment/85">
+                            <span className="flex-1">[{a.from}] {a.rel} [{a.to}]</span>
+                            <button className="text-parchment/50 hover:text-ember" onClick={() => edit((r) => ({ ...r, adds: r.adds.filter((_, j) => j !== i) }))}>×</button>
+                          </li>
+                        ) : null))}
+                      </ul>
+                    </div>
+                  ) : (
+                    <p className="text-parchment/60">Click a card on the Adds board to edit its role.</p>
+                  )}
+
+                  <div className="space-y-1.5 border-t border-parchment/10 pt-3">
+                    <p className="font-semibold text-parchment">Add a string</p>
+                    <div className="flex gap-1">
+                      <select className={`${input} min-w-0 flex-1 py-0.5 text-[12px]`} value={newAdd.from} onChange={(e) => setNewAdd({ ...newAdd, from: e.target.value })}>
+                        <option value="">from…</option>
+                        {roleNames.map((n) => <option key={n} value={n}>[{n}]</option>)}
+                      </select>
+                      <select className={`${input} min-w-0 flex-1 py-0.5 text-[12px]`} value={newAdd.to} onChange={(e) => setNewAdd({ ...newAdd, to: e.target.value })}>
+                        <option value="">to…</option>
+                        {roleNames.map((n) => <option key={n} value={n}>[{n}]</option>)}
+                      </select>
+                    </div>
+                    <div className="flex gap-1">
+                      <input className={`${input} min-w-0 flex-1 py-0.5 text-[12px]`} list="rule-relations" placeholder="relation, e.g. stole" value={newAdd.rel}
+                        onChange={(e) => setNewAdd({ ...newAdd, rel: e.target.value })} />
+                      <button className={small} disabled={!newAdd.from || !newAdd.to || newAdd.from === newAdd.to || !newAdd.rel.trim()}
+                        onClick={() => { edit((r) => ({ ...r, adds: [...r.adds, { from: newAdd.from, rel: newAdd.rel.trim().toLowerCase(), to: newAdd.to }] })); setNewAdd({ from: "", rel: "", to: "" }); }}>
+                        Add
+                      </button>
+                    </div>
+                    {RULE_SETS.map((s) => {
+                      const on = rule.adds.some((a) => "set" in a && a.set === s);
+                      return (
+                        <label key={s} className="flex items-center gap-1.5 text-[12px] text-parchment/75">
+                          <input type="checkbox" checked={on}
+                            onChange={() => edit((r) => ({ ...r, adds: on ? r.adds.filter((a) => !("set" in a && a.set === s)) : [...r.adds, { set: s }] }))} />
+                          Also set the quest giver&apos;s {s}
+                        </label>
+                      );
+                    })}
+                  </div>
+
+                  <div className="space-y-1.5 border-t border-parchment/10 pt-3">
+                    <p className="font-semibold text-parchment">Add a role</p>
+                    <div className="flex gap-1">
+                      <input className={`${input} min-w-0 flex-1 py-0.5 text-[12px]`} placeholder="name, e.g. witness" value={newRole.name}
+                        onChange={(e) => setNewRole({ ...newRole, name: e.target.value })} />
+                      <select className={`${input} py-0.5 text-[12px]`} value={newRole.kind} onChange={(e) => setNewRole({ ...newRole, kind: e.target.value })}>
+                        {RULE_ROLE_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
+                      </select>
+                      <button className={small}
+                        disabled={!newRole.name.trim() || roleNames.includes(newRole.name.trim().toLowerCase()) || newRole.name.includes(":") || newRole.name.includes(";")}
+                        onClick={() => {
+                          const name = newRole.name.trim().toLowerCase().replace(/\s+/g, " ");
+                          edit((r) => ({ ...r, roles: [...r.roles, { name, kinds: [newRole.kind] }], starts_from: r.starts_from || name }));
+                          setRole(name);
+                          setNewRole({ name: "", kind: newRole.kind });
+                        }}>Add</button>
+                    </div>
+                  </div>
+                </aside>
+              </div>
+            )}
+
+            {(parsed?.warnings.length || problems.length) ? (
+              <div className="rounded border border-amber-500/40 bg-amber-900/20 p-3 text-sm">
+                <ul className="list-disc pl-5 text-parchment/85">
+                  {parsed?.warnings.map((w, i) => <li key={`w${i}`}>{w}</li>)}
+                  {problems.map((w, i) => <li key={`p${i}`}>{w}</li>)}
+                </ul>
+              </div>
+            ) : null}
+
+            {rule && graphData && (
+              <div className="rounded border border-emerald-400/25 bg-emerald-950/20 p-3 text-sm">
+                <p className="font-semibold text-emerald-200">Fits on {moduleId}&apos;s board: {fits.length} card(s)</p>
+                {fits.length ? (
+                  <p className="mt-1 text-parchment/80">
+                    {fits.map((f, i) => (
+                      <span key={f.id}>{i ? ", " : ""}{f.label}{f.closesHole ? " ★" : ""}</span>
+                    ))}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-parchment/60">Nothing here fits it yet. The Story Board offers it as an Idea on any card that does.</p>
+                )}
+                {fits.some((f) => f.closesHole) && <p className="mt-1 text-[12px] text-parchment/55">★ would close a story hole.</p>}
+              </div>
+            )}
+
+            <details open className="rounded border border-parchment/15 bg-ink/30 p-3 text-sm">
+              <summary className="cursor-pointer font-semibold text-parchment">Sheet row (text view)</summary>
+              <p className="mt-1 text-[12px] text-parchment/55">
+                The Patterns tab&apos;s cells, read exactly as the import reads them. Lists are separated by semicolons. Edit here or
+                on the boards.
+              </p>
+              <div className="mt-2 grid grid-cols-[8rem_1fr] items-start gap-x-3 gap-y-1.5">
+                {SHEET_COLUMNS.map((c) => (
+                  <label key={c} className="contents">
+                    <span className="pt-1 text-parchment/65">{c}</span>
+                    {LONG.includes(c) ? (
+                      <textarea rows={c === "Adds" || c === "Roles" ? 3 : 2} className={`${input} w-full font-mono text-[12px]`} value={row[c] ?? ""}
+                        onChange={(e) => setRow({ ...row, [c]: e.target.value })} />
+                    ) : (
+                      <input className={`${input} w-full font-mono text-[12px]`} value={row[c] ?? ""} onChange={(e) => setRow({ ...row, [c]: e.target.value })} />
+                    )}
+                  </label>
+                ))}
+              </div>
+            </details>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

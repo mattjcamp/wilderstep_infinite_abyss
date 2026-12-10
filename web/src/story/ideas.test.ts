@@ -81,6 +81,14 @@ describe("planIdea", () => {
     expect(plan.cards.map((c) => c.label)).toEqual(["[secret]"]);
   });
 
+  it("one objective per quest: an existing quest with an objective doesn't get a second step", () => {
+    const idea = ideasFor("npc:bjorn", patterns, g, input)[0];
+    const plan = planIdea(idea, { roles: { villain: { card: "enc:king" }, rescue: { card: "quest:revenge" }, "next quest": { card: "quest:skull" } }, text: {} }, g, input);
+    expect(plan.quests).toEqual([]);
+    expect(plan.questEdits.map((e) => e.questId)).not.toContain("revenge");
+    expect(plan.strings).toContainEqual({ from: "quest:revenge", to: "npc:bjorn", rel: "meet" });
+  });
+
   it("lore tells the past: a real lore record, its tells-of string, and a place to read it", () => {
     const withInn: StoryInput = {
       ...input,

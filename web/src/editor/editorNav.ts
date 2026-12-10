@@ -18,10 +18,11 @@ import {
   editorModelHref,
   editorSoundtrackHref,
   editorSpritesHref,
+  editorRulesSimHref,
   editorStorySimHref,
 } from "./moduleRoutes";
 
-export type NavPage = "sprites" | "soundtrack" | "battle" | "dungeon" | "fragments" | "adventure" | "story";
+export type NavPage = "sprites" | "soundtrack" | "battle" | "dungeon" | "fragments" | "adventure" | "story" | "rules";
 
 export type NavEntry =
   | { kind: "model"; key: ModelKey }
@@ -79,7 +80,7 @@ export const EDITOR_NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "Simulations",
-    entries: [p("battle"), p("dungeon"), p("fragments"), p("adventure"), p("story")],
+    entries: [p("battle"), p("dungeon"), p("fragments"), p("adventure"), p("story"), p("rules")],
   },
 ];
 
@@ -135,6 +136,13 @@ const PAGES: Record<
       "This module's story as a corkboard, read from its data: quests, the people, places and things they involve, separate story threads, and the holes.",
     pathname: "/editor/sim/story",
     href: editorStorySimHref,
+  },
+  rules: {
+    label: "Rule Board",
+    blurb:
+      "The story rules the Story Board offers as Ideas, as two small boards — what a rule looks for and what it adds — with the sheet row to paste into the Patterns tab.",
+    pathname: "/editor/sim/rules",
+    href: editorRulesSimHref,
   },
 };
 

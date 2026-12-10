@@ -319,6 +319,16 @@ export function planIdea(idea: StoryIdea, form: IdeaForm, g: StoryGraph, input: 
       });
       continue;
     }
+    // One objective per quest: a quest that already has one keeps it,
+    // and the idea's meet/defeat stays a drawn string to chain later.
+    const hasObjective = (qid: string) => {
+      const q = plan.quests.find((x) => `quest:${str(x.id)}` === qid) ?? input.quests.find((x) => `quest:${str(x.id)}` === qid);
+      return Array.isArray(q?.steps) && (q?.steps as unknown[]).length > 0;
+    };
+    if ((rel === "meet" || rel === "defeat") && from.startsWith("quest:") && hasObjective(from)) {
+      plan.strings.push({ from, to, rel: a.rel });
+      continue;
+    }
     if (rel === "meet" && from.startsWith("quest:") && realId(to, "npc:")) {
       const npcId = realId(to, "npc:") as string;
       editQuest(from, (q) => ({

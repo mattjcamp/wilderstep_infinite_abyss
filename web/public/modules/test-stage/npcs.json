@@ -1,23 +1,6 @@
 {
   "npcs": [
     {
-      "id": "traveler",
-      "name": "Traveler",
-      "sprite": "person/person_female_villager_poor.png",
-      "counter": null,
-      "personal_history": null,
-      "dialogs": [
-        {
-          "id": "dialog_1",
-          "title": "Grotto in the North",
-          "text": "I keep hearing about those old caves to the north of us. They sound like a real problem, I will try to avoid them when I move on."
-        }
-      ],
-      "behavior": "still",
-      "exploration_xp": 100,
-      "chatter_lines": 2
-    },
-    {
       "id": "bjorn",
       "name": "Bjorn",
       "sprite": "person/person_male_musician_lute.png",
@@ -32,6 +15,28 @@
       ],
       "behavior": "dance",
       "exploration_xp": 10
+    },
+    {
+      "id": "traveler",
+      "name": "Traveler",
+      "sprite": "person/person_female_villager_poor.png",
+      "counter": null,
+      "personal_history": null,
+      "dialogs": [
+        {
+          "id": "dialog_1",
+          "title": "Grotto in the North",
+          "text": "I keep hearing about those old caves to the north of us. They sound like a real problem, I will try to avoid them when I move on."
+        },
+        {
+          "id": "dialog_2",
+          "title": "The Grotto in the North",
+          "text": "I was traveling south when I came across that old cave system. When I stepped in to get a close look, a nasty looking group of enormous spiders peered back and me and gave me a such a fright that I turned around and ran until I reached town."
+        }
+      ],
+      "behavior": "still",
+      "exploration_xp": 100,
+      "chatter_lines": 2
     }
   ]
 }

@@ -194,10 +194,20 @@
       "from": "spawn:orc_goblin",
       "to": "enc:the_orc_king",
       "rel": "serves"
+    },
+    {
+      "id": "s33",
+      "from": "lore:the_blight_year",
+      "to": "card:willowbrook_s_crops_were_destroyed",
+      "rel": "tells of"
     }
   ],
   "dismissed": [
     "quest:the_north_grotto>map:town_1",
     "quest:the_crystal_skull>enc:the_orc_king"
+  ],
+  "written": [
+    "string:s11",
+    "string:s36"
   ]
 }

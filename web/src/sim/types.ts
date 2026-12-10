@@ -290,6 +290,8 @@ export interface SimQuestRef {
   /** Authored flag: a stand-alone side quest. Story Board only (it
    *  isn't expected to tie into the main story); play ignores it. */
   side_quest?: boolean;
+  /** Storyline shared by chained quests; the quest log shows it. */
+  storyline?: string;
   /** When true the party must go back to the giver to turn the quest
    *  in; absent / false → auto turn-in when the last step completes. */
   return_to_giver?: boolean;

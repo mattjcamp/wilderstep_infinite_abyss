@@ -31,14 +31,21 @@ import {
 } from "@/story/derive";
 import { CARD_H, CARD_W, COL_GAP, COLUMNS, layoutBoard, MARGIN, stringPath, visibleNodes } from "@/story/layout";
 import { MENTIONS, suggestStrings, type StorySuggestion } from "@/story/suggest";
-import { editDraftRecords, loreHasDraft, questIdOf, questsHaveDraft, setQuestRequirement, UNLOCKS } from "@/story/questEdits";
-import { ideasFor, normalizePatterns, type IdeaPlan, type StoryIdea, type StoryPattern } from "@/story/ideas";
+import { editDraftRecords, loadModuleWithDrafts, loreHasDraft, questIdOf, questsHaveDraft, setQuestRequirement, UNLOCKS } from "@/story/questEdits";
+import { findLoreSpot, ideasFor, normalizePatterns, type IdeaPlan, type StoryIdea, type StoryPattern } from "@/story/ideas";
 import { normalizeFragments, type Fragment } from "@/fragments/types";
 import { StoryIdeas } from "./StoryIdeas";
+import { rankIdeas, type RankedIdea } from "@/story/rankIdeas";
+import { fillShape } from "@/story/ideas";
+import { StoryPrompts } from "./StoryPrompts";
+import { isDone, planTextWrite, promptsFor, promptsToMarkdown, writingPrompts, type GiverWhich, type WritingPrompt } from "@/story/prompts";
 import { discardStoryDraft, downloadStory, loadStory, publishStory, saveStoryDraft } from "@/story/storyFile";
 import { usePublishServer } from "./usePublishServer";
+import { ruleFromSelection, ruleToRow } from "@/story/rules";
+import { loadRuleWork, saveRuleWork } from "@/story/ruleWork";
+import { editorRulesSimHref } from "./moduleRoutes";
 
-const KIND_STYLE: Record<StoryNodeKind, { fill: string; stroke: string; label: string }> = {
+export const KIND_STYLE: Record<StoryNodeKind, { fill: string; stroke: string; label: string }> = {
   quest: { fill: "#3a2a1e", stroke: "#c8553d", label: "Quest" },
   person: { fill: "#1f2d3a", stroke: "#6fa8d6", label: "Person" },
   faction: { fill: "#1f2a38", stroke: "#4f86c6", label: "Faction" },
@@ -54,6 +61,9 @@ const KIND_STYLE: Record<StoryNodeKind, { fill: string; stroke: string; label: s
 };
 const DRAWN_STROKE = "#e8c25a";
 const MENTION_STROKE = "#8cc4e8";
+const SUGGEST_STROKE = "#7ee0b8";
+/** Dismissed keys: mentions are `from>to`, suggestions `idea:…`. */
+const isIdeaKey = (k: string) => k.startsWith("idea:");
 /** One-click relations for naming a mention (any text via "other…"). */
 const QUICK_RELATIONS = ["knows", "fears", "serves", "wants", "hates", TELLS_OF];
 
@@ -102,11 +112,18 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
   // named with a free-text relation.
   const [showMentions, setShowMentions] = useState(true);
   const [naming, setNaming] = useState<{ id: string; rel: string } | null>(null);
+  // Cards picked (shift-click) to make a rule from, in pick order.
+  const [picked, setPicked] = useState<string[]>([]);
+  // Suggest mode: how many ranked suggestions to show, whether to ghost
+  // them on the board, and the one the writer chose to use.
+  const [suggestShown, setSuggestShown] = useState(3);
+  const [showGhosts, setShowGhosts] = useState(true);
+  const [openIdea, setOpenIdea] = useState<RankedIdea | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     const src = getEditorModuleSource();
-    Promise.all([src.load(moduleId), loadStory(moduleId), src.resolveModuleFragmentSettings(moduleId).catch(() => null)])
+    Promise.all([loadModuleWithDrafts(moduleId), loadStory(moduleId), src.resolveModuleFragmentSettings(moduleId).catch(() => null)])
       .then(([m, s, fs]) => {
         if (cancelled) return;
         setData(storyInputFromModule(m.data));
@@ -135,12 +152,18 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
     setReverse(false);
     setPicking(false);
     setEditing(null);
+    setOpenIdea((o) => (o && o.idea.anchor === selected ? o : null));
   }, [selected]);
 
   const graph = useMemo(() => (data ? deriveStoryGraph(data, story) : null), [data, story]);
   const shown = useMemo(() => (graph ? visibleNodes(graph, { everything, background }) : []), [graph, everything, background]);
   const layout = useMemo(() => (graph ? layoutBoard(graph, shown) : null), [graph, shown]);
   const suggestions = useMemo(() => (data && graph ? suggestStrings(data, graph, story) : []), [data, graph, story]);
+  const prompts = useMemo(() => (data && graph ? writingPrompts(data, graph, story) : []), [data, graph, story]);
+  const ranked = useMemo(
+    () => (data && graph ? rankIdeas(patterns, graph, data, new Set((story.dismissed ?? []).filter(isIdeaKey))) : []),
+    [data, graph, patterns, story.dismissed],
+  );
 
   if (error) return <p className="p-4 text-ember">Failed to load the module: {error}</p>;
   if (!graph || !layout) return <p className="p-4 text-parchment/80">Reading the module…</p>;
@@ -170,7 +193,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
 
   /** Re-read the module after writing one of its drafts. */
   const reloadData = async () => {
-    const m = await getEditorModuleSource().load(moduleId);
+    const m = await loadModuleWithDrafts(moduleId);
     setData(storyInputFromModule(m.data));
     setQuestsDraft(questsHaveDraft(moduleId) || loreHasDraft(moduleId));
   };
@@ -222,6 +245,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
         update({ ...story, cards: [...story.cards, ...plan.cards], strings: [...story.strings, ...strings] });
       }
       await reloadData();
+      setOpenIdea(null);
       setSelected(idea.anchor);
       if (notes.length) window.alert(notes.join("\n"));
     } catch (e) {
@@ -280,7 +304,75 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
       strings: story.strings.filter((x) => !(x.from === sg.from && x.to === sg.to && x.rel === MENTIONS)),
       dismissed: [...(story.dismissed ?? []), sg.id],
     });
-  const restoreDismissed = () => update({ ...story, dismissed: [] });
+  const restoreDismissed = () => update({ ...story, dismissed: (story.dismissed ?? []).filter(isIdeaKey) });
+  const dismissIdea = (r: RankedIdea) => update({ ...story, dismissed: [...(story.dismissed ?? []), r.key] });
+  const restoreIdeas = () => update({ ...story, dismissed: (story.dismissed ?? []).filter((k) => !isIdeaKey(k)) });
+  const useSuggestion = (r: RankedIdea) => {
+    setOpenIdea(r);
+    setSelected(r.idea.anchor);
+  };
+
+  /** Mark a writing prompt written (or not) — kept in story.json. */
+  const toggleWritten = (id: string) => {
+    const had = story.written ?? [];
+    update({ ...story, written: had.includes(id) ? had.filter((x) => x !== id) : [...had, id] });
+  };
+  const openPrompts = prompts.filter((p) => !isDone(p));
+
+  /** Save text entered for a prompt into its record's draft; new lore
+   *  gets its "tells of" strings and, where it can, a map object. */
+  const savePromptText = async (p: WritingPrompt, text: string, giver: GiverWhich): Promise<boolean> => {
+    if (!p.target || !data) return false;
+    setBusy(true);
+    try {
+      const w = planTextWrite(p.target, text, { giver, loreIds: data.lore.map((l) => String(l.id ?? "")) });
+      await editDraftRecords(moduleId, w.model, w.edit);
+      let note = "";
+      if (w.newLore) {
+        const map = w.newLore.placeOn ? data.maps.find((m) => m.id === w.newLore!.placeOn) : undefined;
+        const spot = map ? findLoreSpot(map) : null;
+        if (map && spot) {
+          const loreId = w.newLore.id;
+          await editDraftRecords(moduleId, "maps", (ms) =>
+            ms.map((m) => {
+              if (m.id !== map.id) return m;
+              const grid = (m.grid as Record<string, unknown>[][]).map((r, ri) =>
+                ri === spot.row ? r.map((c, ci) => (ci === spot.col ? { ...c, lore: loreId } : c)) : r,
+              );
+              return { ...m, grid };
+            }),
+          );
+          note = `New lore "${loreId}" placed on the ${spot.tile} at (${spot.col}, ${spot.row}) of ${map.id} (Maps draft).`;
+        } else {
+          note = `New lore "${w.newLore.id}" is in the Lore draft. Place it in the Map Editor (a cell's Lore field) or on a book item so the party can read it.`;
+        }
+      }
+      const taken = new Set(story.strings.map((x) => x.id));
+      let n = story.strings.length + 1;
+      const strings = w.strings.map((x) => {
+        while (taken.has(`s${n}`)) n++;
+        taken.add(`s${n}`);
+        return { id: `s${n}`, ...x };
+      });
+      update({ ...story, strings: [...story.strings, ...strings], written: [...(story.written ?? []).filter((x) => x !== p.id), p.id] });
+      await reloadData();
+      if (note) window.alert(note);
+      return true;
+    } catch (e) {
+      window.alert(`Couldn't save the text: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const exportPrompts = () => {
+    const blob = new Blob([promptsToMarkdown(prompts, moduleId)], { type: "text/markdown" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `writing-prompts-${moduleId}.md`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
 
   const removeString = (id: string) => update({ ...story, strings: story.strings.filter((s) => s.id !== id) });
   const saveRel = () => {
@@ -327,7 +419,25 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
     setSelected(null);
   };
 
-  const onCardClick = (id: string) => {
+  /** Make a draft rule from the picked cards and open it on the Rule Board. */
+  const makeRule = () => {
+    const work = loadRuleWork(moduleId);
+    const taken = new Set([...patterns.map((p) => p.id), ...Object.keys(work)]);
+    const { rule, skipped } = ruleFromSelection(picked, graph, taken, moduleId);
+    if (!rule.adds.length) {
+      window.alert("No strings join the cards you picked, so there's nothing for a rule to add. Pick cards that are strung together.");
+      return;
+    }
+    if (skipped.length && !window.confirm(`Left out:\n${skipped.map((x) => `• ${x.label} — ${x.why}`).join("\n")}\n\nMake the rule from the rest?`)) return;
+    saveRuleWork(moduleId, { ...work, [rule.id]: ruleToRow(rule) });
+    window.location.href = `${editorRulesSimHref(moduleId)}&r=${encodeURIComponent(rule.id)}`;
+  };
+
+  const onCardClick = (id: string, shift = false) => {
+    if (shift && !picking) {
+      setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+      return;
+    }
     if (picking && selected && id !== selected) {
       setTarget(id);
       setPicking(false);
@@ -353,6 +463,11 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
   const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
   const label = (id: string) => nodeById.get(id)?.label ?? id;
   const holes = graph.checks.filter((c) => c.level === "hole");
+  const dismissedIdeas = (story.dismissed ?? []).filter(isIdeaKey).length;
+  const dismissedMentions = (story.dismissed ?? []).length - dismissedIdeas;
+  const ghosts = showGhosts
+    ? ranked.slice(0, suggestShown).flatMap((r) => r.ghosts.map((g) => ({ ...g, key: r.key, anchor: r.idea.anchor, name: r.idea.pattern.name })))
+    : [];
   const warnings = graph.checks.filter((c) => c.level === "warning");
   const shownSuggestions = selected ? suggestions.filter((s) => s.from === selected || s.to === selected) : suggestions;
   const targets = [...graph.nodes]
@@ -389,9 +504,13 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
             {story.cards.length} drawn card(s), {story.strings.length} drawn string(s).
           </span>
         )}
+        <button className={btn} disabled={!openPrompts.length} onClick={exportPrompts}
+          title="Download every open writing prompt as a Markdown brief to hand to a writer">
+          Export writing prompts ({openPrompts.length})
+        </button>
         {questsDraft && (
           <span className="text-amber-200">
-            Quests, lore, maps or dungeons changed here are in their drafts — publish them from those pages.
+            Quests, lore, NPCs, encounters, maps or dungeons changed here are in their drafts — publish them from those pages.
           </span>
         )}
       </div>
@@ -424,7 +543,51 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
         </div>
       )}
 
-      {(suggestions.length > 0 || (story.dismissed?.length ?? 0) > 0) && (
+      {(ranked.length > 0 || dismissedIdeas > 0) && (
+        <details open className="mt-3 max-w-4xl rounded border border-emerald-400/30 bg-emerald-950/20 p-3 text-sm">
+          <summary className="cursor-pointer font-semibold text-emerald-200">Suggestions ({ranked.length})</summary>
+          <p className="mt-1 text-[12px] text-parchment/60">
+            Story patterns that fit somewhere on this board, best first: ones that join a separate story to the main
+            one, then ones that bring a loose card in or close a hole. Roles are filled in where the board has a
+            likely card; you can change any of them. They show on the board as green dashed strings.
+          </p>
+          {ranked.length > 0 ? (
+            <ul className="mt-2 space-y-2">
+              {ranked.slice(0, suggestShown).map((r) => {
+                const names: Record<string, string> = { [r.idea.pattern.starts_from]: label(r.idea.anchor) };
+                for (const [role, id] of Object.entries(r.idea.prefill)) names[role] = label(id);
+                return (
+                  <li key={r.key} className="rounded border border-parchment/10 bg-ink/30 px-2 py-1.5">
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="font-semibold text-emerald-100">{r.idea.pattern.name}</span>
+                      <span className="text-[12px] text-parchment/55">on {label(r.idea.anchor)}</span>
+                      <span className="flex-1" />
+                      <button className="text-[12px] text-emerald-200 underline" onClick={() => useSuggestion(r)}>Use…</button>
+                      <button className="text-[12px] text-parchment/50 hover:text-ember" onClick={() => dismissIdea(r)}>Dismiss</button>
+                    </div>
+                    <p className="text-parchment/85">{fillShape(r.idea.pattern.shape, names)}</p>
+                    <p className="text-[12px] text-emerald-200/80">{r.reasons.join(" · ")}</p>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="mt-2 text-parchment/60">No pattern fits anywhere right now. More rows in the Patterns tab (or the Rule Board) give it more to offer.</p>
+          )}
+          <p className="mt-2 flex flex-wrap gap-3 text-[12px] text-parchment/55">
+            {ranked.length > suggestShown && (
+              <button className="underline" onClick={() => setSuggestShown(suggestShown + 3)}>Show {Math.min(3, ranked.length - suggestShown)} more</button>
+            )}
+            {dismissedIdeas > 0 && (
+              <span>
+                {dismissedIdeas} dismissed. <button className="underline" onClick={restoreIdeas}>Bring them back</button>
+              </span>
+            )}
+          </p>
+        </details>
+      )}
+
+      {(suggestions.length > 0 || dismissedMentions > 0) && (
         <details open className="mt-3 max-w-4xl rounded border border-sky-400/30 bg-sky-950/20 p-3 text-sm">
           <summary className="cursor-pointer font-semibold text-sky-200">
             Mentions in your writing ({suggestions.length})
@@ -480,9 +643,9 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
           ) : (
             <p className="mt-2 text-parchment/60">Nothing unnamed{selected ? " for this card" : ""}.</p>
           )}
-          {(story.dismissed?.length ?? 0) > 0 && (
+          {dismissedMentions > 0 && (
             <p className="mt-2 text-[12px] text-parchment/55">
-              {story.dismissed!.length} dismissed.{" "}
+              {dismissedMentions} dismissed.{" "}
               <button className="underline" onClick={restoreDismissed}>Bring them back</button>
             </p>
           )}
@@ -490,6 +653,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
+        <Toggle on={showGhosts} set={setShowGhosts}>Show suggestions</Toggle>
         <Toggle on={showMentions} set={setShowMentions}>Show mentions in your writing</Toggle>
         <Toggle on={space} set={setSpace}>Show where things are</Toggle>
         <Toggle on={background} set={setBackground}>Show shopkeepers, animals, musicians</Toggle>
@@ -506,6 +670,21 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
         <span>· red: from the data · gold: drawn (dashed until something "tells of" it) · blue dots: mentioned in your writing · grey dotted: where it is</span>
       </div>
 
+      <p className="mt-2 text-[12px] text-parchment/55">
+        Shift-click cards to pick them for a rule; the first one picked is where the rule starts.
+      </p>
+      {picked.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 rounded border border-emerald-400/40 bg-emerald-950/30 px-3 py-1.5 text-sm">
+          <span className="text-emerald-100">
+            {picked.length} picked: {picked.map((id) => label(id)).join(", ")}
+          </span>
+          <span className="flex-1" />
+          <button className={btn} disabled={picked.length < 2} onClick={makeRule} title="Turn these cards and the strings between them into a draft rule on the Rule Board">
+            Make rule
+          </button>
+          <button className={btn} onClick={() => setPicked([])}>Clear</button>
+        </div>
+      )}
       {picking && (
         <p className="mt-2 rounded border border-amber-400/50 bg-amber-900/30 px-3 py-1.5 text-sm text-amber-100">
           Click the card to connect {sel?.label} to. Esc to cancel.
@@ -553,16 +732,34 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
                   </path>
                 );
               })}
+            {ghosts
+              .filter((m) => layout.cards.has(m.from) && layout.cards.has(m.to))
+              .map((m, i) => {
+                const lit = !selected || m.anchor === selected;
+                return (
+                  <path key={`g:${m.key}:${i}`} d={stringPath(layout.cards.get(m.from)!, layout.cards.get(m.to)!)} fill="none"
+                    stroke={SUGGEST_STROKE} strokeWidth={1.6} strokeDasharray="6 5" opacity={lit ? 0.85 : 0.08}>
+                    <title>{`Suggestion (${m.name}): ${label(m.from)} ${m.rel} ${label(m.to)}`}</title>
+                  </path>
+                );
+              })}
             {Array.from(layout.cards.values()).map(({ node: n, x, y }) => {
               const s = KIND_STYLE[n.kind];
               const dim = selected && !picking && !neighbours.has(n.id);
               const drawn = n.flags.includes("drawn");
               return (
                 <g key={n.id} opacity={dim ? 0.25 : 1} style={{ cursor: picking ? "crosshair" : "pointer" }}
-                  onClick={(ev) => { ev.stopPropagation(); onCardClick(n.id); }}>
+                  onClick={(ev) => { ev.stopPropagation(); onCardClick(n.id, ev.shiftKey); }}>
                   <rect x={x} y={y} width={CARD_W} height={CARD_H} rx={5} fill={s.fill}
                     stroke={drawn ? DRAWN_STROKE : s.stroke} strokeWidth={n.id === selected ? 2.5 : 1}
                     strokeDasharray={(drawn && !n.flags.includes("told")) || n.thread === -1 ? "4 3" : undefined} />
+                  {picked.includes(n.id) && (
+                    <>
+                      <rect x={x - 3} y={y - 3} width={CARD_W + 6} height={CARD_H + 6} rx={7} fill="none" stroke="#7ee0b8" strokeWidth={2} />
+                      <circle cx={x + CARD_W - 2} cy={y + 2} r={9} fill="#7ee0b8" />
+                      <text x={x + CARD_W - 2} y={y + 6} fill="#10261d" fontSize={11} fontWeight={700} textAnchor="middle">{picked.indexOf(n.id) + 1}</text>
+                    </>
+                  )}
                   <text x={x + 10} y={y + 17} fill="#f6efd6" fontSize={13} fontWeight={600}>
                     {n.label.length > 24 ? `${n.label.slice(0, 23)}…` : n.label}
                     {n.flags.includes("main") ? " ★" : ""}
@@ -650,8 +847,17 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
               <div className="border-t border-parchment/10 pt-3">
                 <p className="font-semibold text-parchment">Ideas</p>
                 <div className="mt-2">
-                  <StoryIdeas key={sel.id} sel={sel} graph={graph} data={data!} patterns={patterns} fragments={fragments}
+                  <StoryIdeas key={`${sel.id}:${openIdea?.idea.anchor === sel.id ? openIdea.key : ""}`} sel={sel}
+                    openIdea={openIdea?.idea.anchor === sel.id ? openIdea.idea : undefined} graph={graph} data={data!} patterns={patterns} fragments={fragments}
                     tokens={tokens} busy={busy} onUse={(plan, idea) => void applyIdea(plan, idea)} />
+                </div>
+              </div>
+
+              <div className="border-t border-parchment/10 pt-3">
+                <p className="font-semibold text-parchment">Writing prompts</p>
+                <div className="mt-2">
+                  <StoryPrompts key={sel.id} prompts={promptsFor(sel.id, prompts)} busy={busy} onToggleWritten={toggleWritten}
+                    onSave={savePromptText} />
                 </div>
               </div>
 

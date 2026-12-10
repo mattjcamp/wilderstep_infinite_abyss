@@ -99,6 +99,9 @@ export interface StoryAnnotations {
   /** Suggested strings the writer turned down (`${from}>${to}`), so the
    *  Suggestions list doesn't offer them again. */
   dismissed?: string[];
+  /** Writing prompts (prompts.ts ids) the writer marked as written,
+   *  where the name matching can't tell. */
+  written?: string[];
 }
 
 export const EMPTY_ANNOTATIONS: StoryAnnotations = { cards: [], strings: [] };
@@ -122,7 +125,8 @@ export function normalizeAnnotations(raw: unknown): StoryAnnotations {
     return [{ id, from, to, rel, ...(str(e.note) ? { note: str(e.note) } : {}) }];
   });
   const dismissed = Array.isArray(r.dismissed) ? (r.dismissed as unknown[]).map(str).filter(Boolean) : [];
-  return { cards, strings, ...(dismissed.length ? { dismissed } : {}) };
+  const written = Array.isArray(r.written) ? (r.written as unknown[]).map(str).filter(Boolean) : [];
+  return { cards, strings, ...(dismissed.length ? { dismissed } : {}), ...(written.length ? { written } : {}) };
 }
 
 /** File shape written by the board. */
@@ -133,6 +137,7 @@ export function annotationsToFile(a: StoryAnnotations): Record<string, unknown> 
     cards: a.cards,
     strings: a.strings,
     ...(a.dismissed?.length ? { dismissed: a.dismissed } : {}),
+    ...(a.written?.length ? { written: a.written } : {}),
   };
 }
 
@@ -453,6 +458,14 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
       if (kind === "quest_done" && str(t.quest_id)) after.set(qid, [...(after.get(qid) ?? []), str(t.quest_id)]);
     }
     if (startable) selfStart.add(qid);
+    const nSteps = arr(q.steps).length;
+    if (nSteps > 1) {
+      checks.push({
+        level: "warning",
+        message: `${qn.label} has ${nSteps} steps — the board shows them as one quest. One objective per quest, chained, lets the board see and rearrange each one.`,
+        nodes: [qn.id],
+      });
+    }
     const req = (Array.isArray(q.requires) ? (q.requires as unknown[]) : []).map(str).filter(Boolean);
     if (req.length) {
       requires.set(qid, req);

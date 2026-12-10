@@ -1,0 +1,265 @@
+/**
+ * Rule Board core (world_grammar.md, build step 4). A rule is a story
+ * pattern (patterns.json) seen as two small boards:
+ *
+ *   Looks for — the role the rule starts from and its "fits when" checks
+ *   Adds      — the other roles and the strings the rule draws
+ *
+ * The Fragment Library spreadsheet's Patterns tab stays the source of
+ * truth: the board edits a working copy and hands back the sheet row to
+ * paste in; `npm run import-fragments` brings it into patterns.json.
+ * The text view IS the row's cells, read with the importer's own parser
+ * (scripts/lib/patternSheet.mjs), so what the board shows is what the
+ * import will produce.
+ *
+ * Pure.
+ */
+
+import { CHECKS, FRAGMENT_KINDS, patternsFromSheets, PATTERNS_TAB, ROLE_KINDS, SETS } from "../../scripts/lib/patternSheet.mjs";
+import type { StoryGraph, StoryInput } from "./derive";
+import { ideasFor, normalizePatterns, type StoryPattern } from "./ideas";
+
+export const RULE_ROLE_KINDS = ROLE_KINDS as string[];
+/** Checks a rule can look for; `true` = takes an argument ("has fears"). */
+export const RULE_CHECKS = CHECKS as Record<string, boolean>;
+export const RULE_SETS = SETS as string[];
+export const RULE_FRAGMENT_KINDS = FRAGMENT_KINDS as string[];
+
+/** The Patterns tab's columns, in the sheet's order. */
+export const SHEET_COLUMNS = [
+  "ID", "Name", "Shape", "Roles", "Starts from", "Fits when", "Adds", "Prompts", "Fragments", "Theme", "Tone", "Writer", "Status", "Notes",
+] as const;
+export type SheetColumn = (typeof SHEET_COLUMNS)[number];
+export type SheetRow = Record<SheetColumn, string>;
+
+/** A pattern as it was imported may carry tone and notes too. */
+type Rule = StoryPattern & { tone?: string; writer?: string; notes?: string };
+
+/** The sheet row a pattern came from (or would come from). */
+export function ruleToRow(p: Rule): SheetRow {
+  return {
+    ID: p.id,
+    Name: p.name,
+    Shape: p.shape,
+    Roles: p.roles.map((r) => `${r.name}: ${r.kinds.join(", ")}`).join("; "),
+    "Starts from": p.starts_from,
+    "Fits when": p.fits_when.map((c) => (c.arg ? `${c.check} ${c.arg}` : c.check)).join("; "),
+    Adds: p.adds.map((a) => ("set" in a ? `set: ${a.set}` : `${a.from} ${a.rel} ${a.to}`)).join("; "),
+    Prompts: Object.entries(p.prompts).map(([k, v]) => `${k}: ${v}`).join("; "),
+    Fragments: p.fragments.map((f) => `${f.role}: ${f.kind}${f.type ? ` ${f.type}` : ""}`).join("; "),
+    Theme: p.theme ?? "",
+    Tone: p.tone ?? "",
+    Writer: p.writer ?? "",
+    Status: p.status ?? "",
+    Notes: p.notes ?? "",
+  };
+}
+
+/** Read a row with the importer's parser: the rule and its warnings. */
+export function rowToRule(row: SheetRow): { rule: Rule | null; warnings: string[] } {
+  const r = patternsFromSheets(new Map([[PATTERNS_TAB, [[...SHEET_COLUMNS], SHEET_COLUMNS.map((c) => row[c] ?? "")]]]));
+  const raw = r.patterns[0] as Record<string, unknown> | undefined;
+  const warnings = (r.warnings as string[]).map((w) => w.replace(/^Patterns row 2 \([^)]*\): |^Patterns row 2: /, ""));
+  if (!raw) return { rule: null, warnings: warnings.length ? warnings : ["Give the rule a name or a shape."] };
+  const [rule] = normalizePatterns([{ ...raw, status: raw.status === "Cut" ? "" : raw.status }]) as Rule[];
+  for (const k of ["tone", "writer", "notes"] as const) if (typeof raw[k] === "string") rule[k] = raw[k] as string;
+  if (raw.status === "Cut" || String(raw.status ?? "").toLowerCase() === "cut") rule.status = "Cut";
+  return { rule, warnings };
+}
+
+/** The row as one tab-separated line, to paste into the sheet. Cells
+ *  can't hold tabs or line breaks there, so those become spaces. */
+export function rowToTsv(row: SheetRow): string {
+  return SHEET_COLUMNS.map((c) => (row[c] ?? "").replace(/[\t\r\n]+/g, " ").trim()).join("\t");
+}
+
+/** Problems the parser doesn't flag but the board will run into. */
+export function ruleProblems(p: Rule): string[] {
+  const out: string[] = [];
+  const names = new Set(p.roles.map((r) => r.name));
+  for (const r of p.roles) if (!r.kinds.length) out.push(`Role "${r.name}" can't be any kind of card yet.`);
+  const joined = new Set([p.starts_from]);
+  // Roles the adds never reach from the starting role are left floating.
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const a of p.adds) {
+      if ("set" in a) continue;
+      if (joined.has(a.from) !== joined.has(a.to)) {
+        joined.add(a.from).add(a.to);
+        grew = true;
+      }
+    }
+  }
+  const loose = [...names].filter((n) => !joined.has(n));
+  if (p.starts_from && loose.length) out.push(`Nothing the rule adds ties ${loose.map((n) => `[${n}]`).join(", ")} to [${p.starts_from}].`);
+  const unused = [...names].filter((n) => n !== p.starts_from && !new RegExp(`\\[${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\]`, "i").test(p.shape));
+  if (p.shape && unused.length) out.push(`The shape doesn't mention ${unused.map((n) => `[${n}]`).join(", ")}.`);
+  return out;
+}
+
+/** Cards on this module's board the rule fits (would show as an Idea). */
+export function ruleFits(p: StoryPattern, graph: StoryGraph, input: StoryInput): Array<{ id: string; label: string; closesHole: boolean }> {
+  return graph.nodes.flatMap((n) => {
+    const idea = ideasFor(n.id, [p], graph, input)[0];
+    return idea ? [{ id: n.id, label: n.label, closesHole: idea.closes.length > 0 }] : [];
+  });
+}
+
+/** A blank rule to start from. */
+export function newRule(taken: ReadonlySet<string>): Rule {
+  let n = 1;
+  while (taken.has(`P${String(n).padStart(3, "0")}`)) n++;
+  return {
+    id: `P${String(n).padStart(3, "0")}`,
+    name: "New rule",
+    shape: "[hero] fears [threat]",
+    roles: [
+      { name: "hero", kinds: ["person"] },
+      { name: "threat", kinds: ["creature", "person"] },
+    ],
+    starts_from: "hero",
+    fits_when: [],
+    adds: [{ from: "hero", rel: "fears", to: "threat" }],
+    prompts: {},
+    fragments: [],
+    status: "Draft",
+  };
+}
+
+const roleRe = (name: string) => new RegExp(`\\[${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\]`, "gi");
+
+/** Rename a role everywhere it's used: roles, start, adds, prompts,
+ *  fragments and the shape's [brackets]. */
+export function renameRole(p: Rule, from: string, to: string): Rule {
+  const name = to.trim().toLowerCase().replace(/\s+/g, " ");
+  if (!name || name === from || p.roles.some((r) => r.name === name)) return p;
+  const r = (n: string) => (n === from ? name : n);
+  return {
+    ...p,
+    shape: p.shape.replace(roleRe(from), `[${name}]`),
+    roles: p.roles.map((x) => ({ ...x, name: r(x.name) })),
+    starts_from: r(p.starts_from),
+    adds: p.adds.map((a) => ("set" in a ? a : { ...a, from: r(a.from), to: r(a.to) })),
+    prompts: Object.fromEntries(Object.entries(p.prompts).map(([k, v]) => [r(k), v])),
+    fragments: p.fragments.map((f) => ({ ...f, role: r(f.role) })),
+  };
+}
+
+/** Remove a role and everything that uses it (its strings, prompt and
+ *  fragments; the shape keeps its text for you to reword). */
+export function removeRole(p: Rule, name: string): Rule {
+  return {
+    ...p,
+    roles: p.roles.filter((x) => x.name !== name),
+    starts_from: p.starts_from === name ? "" : p.starts_from,
+    adds: p.adds.filter((a) => "set" in a || (a.from !== name && a.to !== name)),
+    prompts: Object.fromEntries(Object.entries(p.prompts).filter(([k]) => k !== name)),
+    fragments: p.fragments.filter((f) => f.role !== name),
+  };
+}
+
+// ── Make rule from a selection (build step 5) ───────────────────────
+
+/** Role names by card kind; a second card of a kind is "other …". */
+const ROLE_WORD: Record<string, string> = {
+  person: "person", creature: "foe", item: "thing", place: "place", dungeon: "dungeon", lore: "lore",
+  quest: "quest", event: "event", secret: "secret", faction: "faction", power: "power",
+};
+const ORDINAL = ["", "other ", "third ", "fourth ", "fifth "];
+
+export interface SelectionRule {
+  rule: Rule;
+  /** Selected cards left out, with why. */
+  skipped: Array<{ label: string; why: string }>;
+}
+
+/**
+ * Lift a rule out of cards picked on a real module's board ("authoring
+ * by example"): each card becomes a role of its kind, the strings
+ * between them become what the rule adds, and the first card picked is
+ * where it starts. Checks are proposed so the rule fits cards that
+ * don't have this story yet. Names become examples in the form's
+ * questions; nothing module-specific stays in the rule.
+ */
+export function ruleFromSelection(ids: string[], graph: StoryGraph, taken: ReadonlySet<string>, moduleName = ""): SelectionRule {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const skipped: SelectionRule["skipped"] = [];
+  const picked = ids.flatMap((id) => {
+    const n = byId.get(id);
+    if (!n) return [];
+    if (!ROLE_WORD[n.kind]) {
+      skipped.push({ label: n.label, why: `a ${n.kind} can't be a role` });
+      return [];
+    }
+    return [n];
+  });
+  const count: Record<string, number> = {};
+  const roleOf = new Map<string, string>();
+  for (const n of picked) {
+    const i = (count[n.kind] = (count[n.kind] ?? 0) + 1) - 1;
+    roleOf.set(n.id, `${ORDINAL[i] ?? `${i + 1}th `}${ROLE_WORD[n.kind]}`);
+  }
+  // Strings between picked cards: story strings, and where lore is found.
+  const seen = new Set<string>();
+  const adds = graph.edges.flatMap((e) => {
+    const from = roleOf.get(e.from);
+    const to = roleOf.get(e.to);
+    const rel = e.rel.trim().toLowerCase();
+    if (!from || !to || rel === "mentions") return [];
+    if (e.kind === "space" && rel !== "found in") return [];
+    const key = `${from}|${rel}|${to}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ from, rel, to }];
+  });
+  const touched = new Set(adds.flatMap((a) => [a.from, a.to]));
+  const anchor = picked[0];
+  const anchorRole = anchor ? (roleOf.get(anchor.id) as string) : "";
+  // Read outward from the starting card: strings on it first, then the
+  // next ring, so the shape tells the story in order.
+  const dist = new Map([[anchorRole, 0]]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const a of adds) {
+      const [x, y] = [dist.get(a.from), dist.get(a.to)];
+      if (x !== undefined && y === undefined) dist.set(a.to, x + 1), (grew = true);
+      if (y !== undefined && x === undefined) dist.set(a.from, y + 1), (grew = true);
+    }
+  }
+  const ring = (a: { from: string; to: string }) => Math.min(dist.get(a.from) ?? 99, dist.get(a.to) ?? 99);
+  adds.sort((a, b) => ring(a) - ring(b));
+  const roles = picked.filter((n) => n === anchor || touched.has(roleOf.get(n.id) as string));
+  for (const n of picked) if (!roles.includes(n)) skipped.push({ label: n.label, why: "no string joins it to the other cards" });
+
+  // Checks: what's true of the starting card that says "this story
+  // hasn't happened here yet", plus the kind of card it is.
+  const fits: Rule["fits_when"] = [];
+  if (anchor) {
+    const touching = graph.edges.filter((e) => e.from === anchor.id || e.to === anchor.id);
+    const firstRel = adds.find((a) => a.from === anchorRole || a.to === anchorRole)?.rel;
+    const mainQuests = new Set(graph.nodes.filter((x) => x.kind === "quest" && x.flags.includes("main")).map((x) => x.id));
+    if (graph.edges.some((e) => mainQuests.has(e.from) && e.to === anchor.id && e.rel === "defeat")) fits.push({ check: "main villain" });
+    if (touching.some((e) => e.from === anchor.id && (e.rel === "held prisoner in" || e.rel === "captive of"))) fits.push({ check: "prisoner" });
+    if (firstRel && firstRel !== "found in") fits.push({ check: "lacks", arg: firstRel });
+  }
+
+  const label = (role: string) => picked.find((n) => roleOf.get(n.id) === role)?.label ?? role;
+  const base = newRule(taken);
+  const rule: Rule = {
+    id: base.id,
+    name: anchor ? `Like ${anchor.label}` : "New rule",
+    shape: adds.map((a) => `[${a.from}] ${a.rel} [${a.to}]`).join(", and ") || (anchorRole ? `[${anchorRole}]` : ""),
+    roles: roles.map((n) => ({ name: roleOf.get(n.id) as string, kinds: [n.kind] })),
+    starts_from: anchorRole,
+    fits_when: fits,
+    adds,
+    prompts: Object.fromEntries(
+      roles.filter((n) => n !== anchor).map((n) => [roleOf.get(n.id) as string, `Who or what plays the part of ${label(roleOf.get(n.id) as string)}?`]),
+    ),
+    fragments: [],
+    status: "Draft",
+    notes: `Made from ${roles.map((n) => n.label).join(", ")}${moduleName ? ` on ${moduleName}` : ""}`,
+  };
+  return { rule, skipped };
+}
