@@ -36,6 +36,7 @@ import { findLoreSpot, ideasFor, normalizePatterns, type IdeaPlan, type StoryIde
 import { normalizeFragments, type Fragment } from "@/fragments/types";
 import { StoryIdeas } from "./StoryIdeas";
 import { rankIdeas, type RankedIdea } from "@/story/rankIdeas";
+import { planMakeReal, REAL_KINDS } from "@/story/makeReal";
 import { fillShape } from "@/story/ideas";
 import { StoryPrompts } from "./StoryPrompts";
 import { isDone, planTextWrite, promptsFor, promptsToMarkdown, writingPrompts, type GiverWhich, type WritingPrompt } from "@/story/prompts";
@@ -108,6 +109,8 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
   const [patterns, setPatterns] = useState<StoryPattern[]>([]);
   const [fragments, setFragments] = useState<Fragment[]>([]);
   const [tokens, setTokens] = useState<Record<string, string>>({});
+  // The module's first map tile, to fill a map made from a drawn place.
+  const [firstTile, setFirstTile] = useState<Record<string, unknown> | undefined>(undefined);
   // Mentions in the writing, drawn as faint strings; and the one being
   // named with a free-text relation.
   const [showMentions, setShowMentions] = useState(true);
@@ -130,6 +133,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
         setPatterns(normalizePatterns(m.data.patterns));
         setFragments(normalizeFragments(records(m.data, "fragments")));
         setTokens(fs?.tokens ?? {});
+        setFirstTile(records(m.data, "map_tiles")[0]);
         setStory(s.story);
         setIsDraft(s.isDraft);
         setQuestsDraft(questsHaveDraft(moduleId) || loreHasDraft(moduleId));
@@ -387,6 +391,23 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
   const drawnCard = selected ? story.cards.find((c) => c.id === selected) : undefined;
   const editCard = (patch: Partial<{ label: string; kind: StoryNodeKind; note: string }>) =>
     drawnCard && update({ ...story, cards: story.cards.map((c) => (c.id === drawnCard.id ? { ...c, ...patch } : c)) });
+  /** Turn the selected drawn card into a game record (module draft). */
+  const makeReal = async () => {
+    if (!drawnCard || !data) return;
+    setBusy(true);
+    try {
+      const plan = planMakeReal(drawnCard, story, data, firstTile);
+      await editDraftRecords(moduleId, plan.model, (rs) => [...rs, plan.record]);
+      update(plan.story);
+      await reloadData();
+      setSelected(plan.cardId);
+      window.alert(`${drawnCard.label} is now ${REAL_KINDS[drawnCard.kind]?.what} (${plan.model} draft — publish it from that page).\n\nNext: ${plan.next}`);
+    } catch (e) {
+      window.alert(`Couldn't make it real: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
   const deleteCard = () => {
     if (!drawnCard) return;
     const n = story.strings.filter((s) => s.from === drawnCard.id || s.to === drawnCard.id).length;
@@ -896,6 +917,19 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
                     </select>
                     <input className={`${input} w-full`} value={drawnCard.label} onChange={(e) => e.target.value.trim() && editCard({ label: e.target.value })} />
                     <input className={`${input} w-full`} placeholder="Short note" value={drawnCard.note ?? ""} onChange={(e) => editCard({ note: e.target.value })} />
+                    {REAL_KINDS[drawnCard.kind] ? (
+                      <div>
+                        <button className={btn} disabled={busy} onClick={() => void makeReal()}
+                          title="Create the game record for this card; its strings move to the real card">
+                          Make it real: {REAL_KINDS[drawnCard.kind]!.what}
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="text-[12px] text-parchment/55">
+                        A {drawnCard.kind} has no game record of its own. It&apos;s built when a lore piece, a person or a
+                        place <i>tells of</i> it — see its writing prompt above.
+                      </p>
+                    )}
                     <button className={`${btn} hover:text-ember`} onClick={deleteCard}>Delete card</button>
                   </div>
                 </div>

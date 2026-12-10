@@ -1,3 +1,24 @@
 {
-  "quests": []
+  "quests": [
+    {
+      "id": "meet_the_creep",
+      "name": "Meet the Creep",
+      "description": "Meet that creep",
+      "tags": [],
+      "steps": [
+        {
+          "id": "meet_the_creep_step_1",
+          "name": "Step 1",
+          "kind": "meet",
+          "npc_id": "creep"
+        }
+      ],
+      "start_triggers": [
+        {
+          "kind": "game_start",
+          "message": "You gotta meet the creep"
+        }
+      ]
+    }
+  ]
 }

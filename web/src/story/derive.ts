@@ -102,6 +102,9 @@ export interface StoryAnnotations {
   /** Writing prompts (prompts.ts ids) the writer marked as written,
    *  where the name matching can't tell. */
   written?: string[];
+  /** Real records kept on the board even with no strings yet (made
+   *  from a drawn card with "Make it real"): card ids like npc:… */
+  pins?: string[];
 }
 
 export const EMPTY_ANNOTATIONS: StoryAnnotations = { cards: [], strings: [] };
@@ -126,7 +129,8 @@ export function normalizeAnnotations(raw: unknown): StoryAnnotations {
   });
   const dismissed = Array.isArray(r.dismissed) ? (r.dismissed as unknown[]).map(str).filter(Boolean) : [];
   const written = Array.isArray(r.written) ? (r.written as unknown[]).map(str).filter(Boolean) : [];
-  return { cards, strings, ...(dismissed.length ? { dismissed } : {}), ...(written.length ? { written } : {}) };
+  const pins = Array.isArray(r.pins) ? (r.pins as unknown[]).map(str).filter(Boolean) : [];
+  return { cards, strings, ...(dismissed.length ? { dismissed } : {}), ...(written.length ? { written } : {}), ...(pins.length ? { pins } : {}) };
 }
 
 /** File shape written by the board. */
@@ -138,6 +142,7 @@ export function annotationsToFile(a: StoryAnnotations): Record<string, unknown> 
     strings: a.strings,
     ...(a.dismissed?.length ? { dismissed: a.dismissed } : {}),
     ...(a.written?.length ? { written: a.written } : {}),
+    ...(a.pins?.length ? { pins: a.pins } : {}),
   };
 }
 
@@ -594,17 +599,16 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
   // A drawn string may point at a record no map shows yet (lore not
   // placed, a person not on a map): give it its card rather than calling
   // the string broken. The record's own checks then say what's left.
-  for (const e of drawn.strings) {
-    for (const id of [e.from, e.to]) {
-      if (nodes.has(id)) continue;
-      const [prefix, rid] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];
-      if (prefix === "lore" && lore.has(rid)) loreNode(rid);
-      else if (prefix === "npc" && npcs.has(rid)) npcNode(rid);
-      else if (prefix === "item" && items.has(rid)) itemNode(rid);
-      else if (prefix === "enc" && encounters.has(rid)) encNode(rid);
-      else if (prefix === "dungeon" && dungeons.has(rid)) dungeonNode(rid);
-      else if (prefix === "map" && maps.has(rid)) placeNode(rid);
-    }
+  // Pinned records (made from a drawn card) show even with no strings.
+  for (const id of [...drawn.strings.flatMap((e) => [e.from, e.to]), ...(drawn.pins ?? [])]) {
+    if (nodes.has(id)) continue;
+    const [prefix, rid] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];
+    if (prefix === "lore" && lore.has(rid)) loreNode(rid);
+    else if (prefix === "npc" && npcs.has(rid)) npcNode(rid);
+    else if (prefix === "item" && items.has(rid)) itemNode(rid);
+    else if (prefix === "enc" && encounters.has(rid)) encNode(rid);
+    else if (prefix === "dungeon" && dungeons.has(rid)) dungeonNode(rid);
+    else if (prefix === "map" && maps.has(rid)) placeNode(rid);
   }
   for (const e of drawn.strings) {
     const missingEnd = [e.from, e.to].filter((id) => !nodes.has(id));
@@ -631,12 +635,30 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
     if (!told.flags.includes("told")) told.flags.push("told");
   }
 
+  // ── Real but not built out yet (often just made from a drawn card) ──
+  for (const n of nodes.values()) {
+    if (n.flags.includes("missing") || !n.ref) continue;
+    if (n.ref.model === "npcs" && !n.at.length && !edges.some((e) => e.from === n.id && /prisoner|sanctuary|trades/.test(e.rel))) {
+      checks.push({ level: "warning", message: `${n.label} isn't placed on any map yet.`, nodes: [n.id] });
+    }
+    if (n.ref.model === "encounters" && Array.isArray(encounters.get(n.ref.id)?.monsters) && !(encounters.get(n.ref.id)?.monsters as unknown[]).length) {
+      checks.push({ level: "warning", message: `${n.label} has no monsters yet.`, nodes: [n.id] });
+    }
+  }
+
   // ── Missing records ─────────────────────────────────────────────────
   for (const n of nodes.values()) {
     if (n.flags.includes("missing")) checks.push({ level: "warning", message: `${n.kind} "${n.ref?.id ?? n.id}" is referenced but doesn't exist.`, nodes: [n.id] });
     if (n.kind === "place" && n.ref && !reached.has(n.ref.id) && maps.has(n.ref.id)) {
       n.flags.push("unreachable");
-      checks.push({ level: "hole", message: `${n.label} is used by a quest but can't be reached from the start.`, nodes: [n.id] });
+      const byQuest = edges.some((e) => e.to === n.id && e.from.startsWith("quest:"));
+      checks.push({
+        level: "hole",
+        message: byQuest
+          ? `${n.label} is used by a quest but can't be reached from the start.`
+          : `${n.label} can't be reached from the start yet — link it from a map the party can get to.`,
+        nodes: [n.id],
+      });
     }
   }
 

@@ -1,3 +1,18 @@
 {
-  "encounters": []
+  "encounters": [
+    {
+      "id": "orc",
+      "name": "Orc",
+      "description": "An Orc has been causing trouble",
+      "area": "",
+      "theme": "",
+      "tags": [],
+      "level": 1,
+      "weight": 1,
+      "monster_party_tile": "",
+      "monsters": [],
+      "custom_map": "",
+      "darkness": false
+    }
+  ]
 }

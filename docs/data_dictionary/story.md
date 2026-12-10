@@ -60,6 +60,17 @@ Optional list of writing-prompt ids (`string:<string id>`,
 board — text that is in the game where the name matching can't find it. See
 `web/src/story/prompts.ts`.
 
+### pins
+
+Optional list of real card ids (`npc:…`, `map:…`, `item:…`, `lore:…`,
+`enc:…`, `dungeon:…`) the board shows even with no strings yet. **Make it
+real** on a drawn card (person, item, lore, creature, dungeon, place) creates
+the game record in the module's draft, moves the card's strings to the real
+card and pins it, so it stays on the board until it's built into the game.
+The board then flags what's left: an NPC not placed on any map, an encounter
+with no monsters, a map the party can't reach. See
+`web/src/story/makeReal.ts`.
+
 ### dismissed
 
 Optional list of mentions (`<from>><to>`) turned down as false matches, and

@@ -1,3 +1,11 @@
 {
-  "npcs": []
+  "npcs": [
+    {
+      "id": "creep",
+      "name": "Creep",
+      "sprite": "person/elf_male.png",
+      "personal_history": "A creepy guy wandering around",
+      "dialogs": []
+    }
+  ]
 }

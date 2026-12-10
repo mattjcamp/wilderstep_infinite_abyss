@@ -1,5 +1,17 @@
 {
   "_comment": "Story Board annotations: cards and strings drawn by hand on DM Mode → Simulations → Story Board. Card ids are drawn cards (card:…); string endpoints may also be derived cards (npc:…, quest:…, map:…, enc:…, item:…, dungeon:…, lore:…, giver:…, board:…).",
   "cards": [],
-  "strings": []
+  "strings": [
+    {
+      "id": "s1",
+      "from": "npc:creep",
+      "to": "enc:orc",
+      "rel": "wants destroyed"
+    }
+  ],
+  "pins": [
+    "npc:creep",
+    "enc:orc",
+    "map:tiny_overview_2"
+  ]
 }

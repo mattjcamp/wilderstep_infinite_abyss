@@ -411,6 +411,11 @@ the same board.
    ones; draft in the browser → Publish / Download `story.json` (see
    `docs/data_dictionary/story.md`). Threads and checks recompute as you draw;
    drawn cards a story depends on are flagged as unbuilt.
+   **Make it real (Dec 2026):** a drawn person, item, lore piece, creature,
+   dungeon or place becomes its game record (NPC, quest item, lore,
+   encounter, dungeon, blank map) in the module's draft; its strings move
+   to the real card and `story.json` pins it on the board. Events,
+   secrets, factions and powers are built by whatever *tells of* them.
 3. **Writing prompts** from strings and cards. **Built (Dec 2026):** the
    selected card's panel lists a prompt for each drawn string on it, each
    drawn card nothing in the game tells of yet, and each character in no
