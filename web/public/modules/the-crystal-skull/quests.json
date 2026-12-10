@@ -3,7 +3,7 @@
     {
       "id": "the_crystal_skull",
       "name": "The Crystal Skull",
-      "description": "Undead haunt the land, because the Deep Ones's crystal skull has been stone and hidden deep in the mountains to the East.",
+      "description": "Undead haunt the land because the Orc King stole the Deep Ones' Crystal Skull and hid it deep in the mountains to the east.",
       "tags": [],
       "steps": [
         {
@@ -15,16 +15,20 @@
           "map_id": "dungeon_2",
           "col": 14,
           "row": 8,
-          "description": "Find the Crystal Skull hidden in the wizards maze"
+          "description": "Find the Crystal Skull hidden in the dungeon to the East"
         }
       ],
       "quest_giver": {
         "npc_name": "Gareth",
         "npc_sprite": "person/person_male_villager_wealthy.png",
-        "start_dialog": "Please fine adventures, the undead haunt our lands because the stupid Guild of Sorcerers has stolen the Crystal Skull and hid it deep in the mountains to the East. Please retrieve the Skull and give it back to the Deep Ones. Once the Skull is back in the hands of our masters, our dead can rest again.",
-        "end_dialog": "Glad to see you have return and now our deceased friends and family can rest with The Deep One"
+        "start_dialog": "Please help! The undead haunt our lands because the Orc King has stolen the Crystal Skull and hidden it deep in the mountains to the east. Please return the Skull to the Deep Ones' shrine. Once it's back, our dead can rest again.",
+        "end_dialog": "I'm glad to see you've returned. Now our departed friends and family can rest with the Deep Ones.",
+        "locked_dialog": "The dead won't rest, and I'd wager the Orc King is behind it. If anyone knows his secrets, it's Bjorn the bard, who played in the Orc King's hall for years. But Bjorn has gone missing. Find him, and come back to me."
       },
-      "return_to_giver": true
+      "return_to_giver": true,
+      "requires": [
+        "the_missing_bard"
+      ]
     },
     {
       "id": "the_wandering_corpse",
@@ -61,8 +65,8 @@
       "quest_giver": {
         "npc_name": "Earnest",
         "npc_sprite": "person/person_male_cleric.png",
-        "start_dialog": "The town's dead will not stay in their resting places, can you please channel their spirits and put them to rest?",
-        "end_dialog": "Thank you for your service to The Deep One"
+        "start_dialog": "The Orc King is harassing Willowbrook again. He caused our dead to rise, and they won't stay in their graves. Can you put their spirits to rest?",
+        "end_dialog": "Thank you for your service to The Deep Ones"
       },
       "rewards": {
         "xp": 200,
@@ -74,6 +78,7 @@
       "id": "the_giant_bats",
       "name": "Bats in the Inn",
       "description": "The inn has become infested with Giant Bats",
+      "side_quest": true,
       "tags": [],
       "steps": [
         {
@@ -149,6 +154,7 @@
       "id": "clear_the_dungeon",
       "name": "Clear out the dungeons",
       "description": "We have caves and abandoned ruins scattered throughout our lands and they are a danger. Destroy any monsters lurking in these dark spaces.",
+      "side_quest": true,
       "tags": [],
       "steps": [
         {
@@ -171,6 +177,45 @@
         "start_dialog": "Greetings, what a gang of youthful strong people. I could use a little bit of help. Now that I am getting up in years, I spend most of my time minding the children. Lately, too many children have been wandering into the grottos and ruins scattered all over the place here. Can you go into some of these spaces and clear out any dangerous monsters hiding in these pits? Make our lands safe for our children. Please! If you could just find any two dungeons to clear that would help me so much!",
         "end_dialog": ""
       }
+    },
+    {
+      "id": "the_north_grotto",
+      "name": "The Grotto in the North",
+      "description": "Caves in the mountains to the north are giving refuge to all sorts of unsavory characters and making the roads less safe. There is an outstanding bounty on anyone able to clear out these dens and help us make Willowbrook safer",
+      "side_quest": true,
+      "tags": [],
+      "steps": [
+        {
+          "id": "the_north_grotto_step_1",
+          "name": "Step 1 Clear Out the Grotto up North",
+          "kind": "clear_dungeon"
+        }
+      ],
+      "boards": [
+        "willowbrook_notice_board"
+      ]
+    },
+    {
+      "id": "the_missing_bard",
+      "name": "The Missing Bard",
+      "description": "Bjorn has gone missing, and we suspect the Orc King has imprisoned him, but we do not know where. Most likely it is in one of the abandoned Stone Halls. We believe that Bjorn has information about an artifact that was stolen from The Deep Ones. Returning this skull may help with our unfortunate Undead Problem. A reward to anyone who finds this bard, learn what he knows and brings him home. ",
+      "tags": [],
+      "steps": [
+        {
+          "id": "the_missing_bard_step_1",
+          "name": "Step 1 Find Bjorn",
+          "kind": "meet",
+          "npc_id": "bjorn",
+          "description": "Find where Bjorn is being held and free him"
+        }
+      ],
+      "rewards": {
+        "xp": 100,
+        "gold": 50
+      },
+      "boards": [
+        "willowbrook_notice_board"
+      ]
     }
   ]
 }

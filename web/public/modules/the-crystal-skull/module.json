@@ -9,6 +9,20 @@
     "exploration_xp": {
       "map": 25,
       "npc": 25
+    },
+    "fragments": {
+      "tokens": {
+        "town": "Willowbrook",
+        "place": "The Orc King's Tower",
+        "god": "The Deep Ones",
+        "faction": "The Brothers of the Water",
+        "villain": "The Orc King",
+        "monster": "Cultist",
+        "item": "The Sun Sword",
+        "monsters": "Cultists",
+        "disaster": "The burning of the fields",
+        "years": "5 years"
+      }
     }
   },
   "soundtrack": [

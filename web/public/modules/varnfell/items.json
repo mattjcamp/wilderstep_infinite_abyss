@@ -1,0 +1,23 @@
+{
+  "items": [
+    {
+      "id": "book_eight_keys",
+      "category": "books",
+      "name": "On the Eight Keys of Shadow",
+      "fx_id": null,
+      "description": "A scholar's treatise on the Keys of Shadow, heavy with annotations.",
+      "icon": "book_purple",
+      "item_type": "book",
+      "lore": "eight_keys_of_shadow",
+      "power": null,
+      "ranged": false,
+      "throwable": false,
+      "slots": null,
+      "durability": null,
+      "party_can_equip": false,
+      "character_can_equip": false,
+      "buy": null,
+      "sell": null
+    }
+  ]
+}

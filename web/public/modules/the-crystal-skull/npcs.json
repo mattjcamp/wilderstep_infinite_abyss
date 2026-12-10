@@ -1,0 +1,203 @@
+{
+  "npcs": [
+    {
+      "id": "olga_shopkeeper",
+      "name": "Olga",
+      "sprite": "person/person_female_villager_poor.png",
+      "counter": "general",
+      "personal_history": "Olga bought her shop after her adventuring brother left her everything.",
+      "dialogs": [
+        {
+          "id": "dialog_1",
+          "title": "Greeting",
+          "text": "Hello fellow traveler, may I interest you in my wares?"
+        }
+      ],
+      "exploration_xp": 5
+    },
+    {
+      "id": "garath",
+      "name": "Garath",
+      "sprite": "person/person_male_villager_wealthy.png",
+      "counter": null,
+      "personal_history": "Garath comes from a noble family, but he is a bit of a scoundrel.",
+      "dialogs": [],
+      "exploration_xp": 10
+    },
+    {
+      "id": "sheep",
+      "name": "Sheep",
+      "sprite": "person/animal_sheep.png",
+      "counter": null,
+      "personal_history": "Yesterday, the sheep ate some grass",
+      "dialogs": [],
+      "exploration_xp": 0
+    },
+    {
+      "id": "agnetha",
+      "name": "Agnetha",
+      "sprite": "person/person_female_musician_recorder.png",
+      "counter": null,
+      "personal_history": "Agnetha is a musician from up North",
+      "dialogs": [
+        {
+          "id": "dialog_1",
+          "title": "Love",
+          "text": "In the North, we talk about Love. In these parts it is all ghosts and goblins. We sing to remind the spirits to move on."
+        }
+      ],
+      "behavior": "dance",
+      "exploration_xp": 10
+    },
+    {
+      "id": "frida",
+      "name": "Frida",
+      "sprite": "person/person_female_musician_fiddle.png",
+      "counter": null,
+      "personal_history": "Frida had a difficult childhold living under the yoke of the Orc King. But, she escaped and brings her music to the Inn.",
+      "dialogs": [
+        {
+          "id": "dialog_1",
+          "title": "Flirting",
+          "text": "Oh look what a handsome bunch we have. Do you like my guitar?"
+        }
+      ],
+      "behavior": "dance",
+      "exploration_xp": 10
+    },
+    {
+      "id": "bjorn",
+      "name": "Bjorn",
+      "sprite": "person/person_male_musician_lute.png",
+      "counter": null,
+      "personal_history": "Bjorn is a half-elf who has survived by playing his music for The Orc King.",
+      "dialogs": [
+        {
+          "id": "dialog_1",
+          "title": "Freed",
+          "text": "Thank you, friends! I thought I'd rot in that cell. While I played for the Orc King, I heard his captains laughing about the Deep Ones' Skull. He hid it in the dungeon in the mountains to the east. Tell Gareth in Willowbrook; he'll know what to do."
+        }
+      ],
+      "behavior": "dance",
+      "exploration_xp": 10
+    },
+    {
+      "id": "benoit",
+      "name": "Benoit",
+      "sprite": "person/person_male_musician_harp.png",
+      "counter": null,
+      "personal_history": "Benoit comes from the privileged class in town, playing music is his way to stick his independence in his stuffy family's face.",
+      "dialogs": [
+        {
+          "id": "dialog_1",
+          "title": "What Do You Think?",
+          "text": "Have you read the ancient books? They say that music is the only real philosphy."
+        }
+      ],
+      "behavior": "dance",
+      "exploration_xp": 10
+    },
+    {
+      "id": "ola",
+      "name": "Ola",
+      "sprite": "person/person_male_musician_drum.png",
+      "counter": null,
+      "personal_history": "No one knows where Ola comes from. Less people care.",
+      "dialogs": [
+        {
+          "id": "dialog_1",
+          "title": "Hey",
+          "text": "Hey You"
+        }
+      ],
+      "behavior": "dance",
+      "exploration_xp": 0
+    },
+    {
+      "id": "traveler",
+      "name": "Traveler",
+      "sprite": "person/person_female_villager_poor.png",
+      "counter": null,
+      "personal_history": null,
+      "dialogs": [
+        {
+          "id": "dialog_1",
+          "title": "Grotto in the North",
+          "text": "I keep hearing about those old caves to the north of us. They sound like a real problem, I will try to avoid them when I move on."
+        },
+        {
+          "id": "dialog_2",
+          "title": "The Grotto in the North",
+          "text": "I was traveling south when I came across that old cave system. When I stepped in to get a close look, a nasty looking group of enormous spiders peered back and me and gave me a such a fright that I turned around and ran until I reached town."
+        }
+      ],
+      "behavior": "still",
+      "exploration_xp": 100,
+      "chatter_lines": 2
+    },
+    {
+      "id": "cybil",
+      "name": "Cybil",
+      "sprite": "person/person_female_villager_wealthy.png",
+      "counter": "healing",
+      "personal_history": "Cybil gained control of the Shrine of the Deep Ones by making a pack with the Voice of the Deep Ones. To seal her unholy pact, she was required to murder her entire family. The town folk shun Cybil now, but the Deep Ones require all to accept Cybil on there terms and force the town to live with their humiliation so she has continued to be allowed to stay in town. ",
+      "dialogs": [
+        {
+          "id": "dialog_1",
+          "title": "What do you want, worms?",
+          "text": "Why do you tread on our holy ground without my permission! If you require healing, be aware, the price is steep and goes far beyond any gold you have to offer."
+        }
+      ],
+      "behavior": "still",
+      "exploration_xp": 182
+    },
+    {
+      "id": "the_orc_kings_voice",
+      "name": "The Voice of the Orc King",
+      "sprite": "monster/orc.png",
+      "counter": null,
+      "personal_history": "The Voice is nothing but a voice",
+      "dialogs": [
+        {
+          "id": "dialog_1",
+          "title": "Detente?",
+          "text": "Our dear King will not meet with the likes of you, not here, not anywhere. You have one chance to leave this place, or we will extinguish you and your party ending your tribe."
+        }
+      ],
+      "behavior": "still",
+      "exploration_xp": 200
+    },
+    {
+      "id": "reds",
+      "name": "Reds",
+      "sprite": "person/animal_dog.png",
+      "counter": null,
+      "personal_history": "Wolf",
+      "dialogs": [
+        {
+          "id": "dialog_1",
+          "title": "Bark",
+          "text": "Wolf"
+        }
+      ],
+      "behavior": "wander",
+      "exploration_xp": 25
+    },
+    {
+      "id": "cercie",
+      "name": "Cercie",
+      "sprite": "person/person_female_villager_normal.png",
+      "counter": null,
+      "personal_history": "Cercie is a dreamer",
+      "dialogs": [
+        {
+          "id": "dialog_1",
+          "title": "Hey",
+          "text": "Hi there... Are you an adventure? I want to go on adventures... Skills? I have skills, I can write poetry and dance!"
+        }
+      ],
+      "behavior": "wander",
+      "exploration_xp": 25
+    }
+  ]
+}
