@@ -1,29 +1,9 @@
 {
   "quests": [
     {
-      "id": "meet_the_creep",
-      "name": "Meet the Creep",
-      "description": "Meet that creep",
-      "tags": [],
-      "steps": [
-        {
-          "id": "meet_the_creep_step_1",
-          "name": "Step 1",
-          "kind": "meet",
-          "npc_id": "creep"
-        }
-      ],
-      "start_triggers": [
-        {
-          "kind": "game_start",
-          "message": "You gotta meet the creep"
-        }
-      ]
-    },
-    {
-      "id": "defeat_brine_crawler",
-      "name": "Defeat Brine Crawler",
-      "description": "Brine Crawler strikes from Embervein Hold in The Raids, and Ash live in fear",
+      "id": "defeat_halven",
+      "name": "Defeat Halven",
+      "description": "Halven strikes from Willowglass in The Raids, and Wenna live in fear",
       "tags": [
         "rolled"
       ],
@@ -35,31 +15,31 @@
       ],
       "steps": [
         {
-          "id": "defeat_brine_crawler_step_1",
-          "name": "Defeat Brine Crawler",
+          "id": "defeat_halven_step_1",
+          "name": "Defeat Halven",
           "kind": "kill",
-          "encounter_id": "brine_crawler",
+          "encounter_id": "halven",
           "count": 1,
           "location_kind": "dungeon",
-          "dungeon_id": "embervein_hold",
+          "dungeon_id": "willowglass",
           "dungeon_level": 3,
-          "description": "Brine Crawler waits on the lowest floor of Embervein Hold."
+          "description": "Halven waits on the lowest floor of Willowglass."
         }
       ]
     },
     {
-      "id": "face_brine_crawler",
-      "name": "Face Brine Crawler",
+      "id": "face_halven",
+      "name": "Face Halven",
       "description": "",
       "tags": [
         "rolled"
       ],
       "steps": [
         {
-          "id": "face_brine_crawler_step_1",
-          "name": "Reach the bottom of The Sunk Steps",
+          "id": "face_halven_step_1",
+          "name": "Reach the bottom of Saltmere",
           "kind": "reach",
-          "dungeon_id": "sunk_steps",
+          "dungeon_id": "saltmere",
           "dungeon_level": 2
         }
       ],
@@ -68,27 +48,21 @@
       ]
     },
     {
-      "id": "a_favor_for_ash",
-      "name": "A Favor for Ash",
+      "id": "a_favor_for_wenna",
+      "name": "A Favor for Wenna",
       "description": "",
       "tags": [
         "rolled"
       ],
       "steps": [
         {
-          "id": "a_favor_for_ash_step_1",
-          "name": "Reach the bottom of Saltmere",
+          "id": "a_favor_for_wenna_step_1",
+          "name": "Reach the bottom of Deepforge Hold",
           "kind": "reach",
-          "dungeon_id": "saltmere",
+          "dungeon_id": "deepforge_hold",
           "dungeon_level": 2
         }
-      ],
-      "quest_giver": {
-        "npc_name": "Ash",
-        "npc_sprite": "person/halfling_male.png",
-        "start_dialog": "",
-        "end_dialog": ""
-      }
+      ]
     }
   ]
 }

@@ -1,13 +1,13 @@
 {
   "dungeons": [
     {
-      "id": "embervein_hold",
-      "name": "Embervein Hold",
-      "description": "The lair of Brine Crawler.",
+      "id": "willowglass",
+      "name": "Willowglass",
+      "description": "The lair of Halven.",
       "tags": [
         "rolled"
       ],
-      "style": "cavern",
+      "style": "manor",
       "difficulty": "hard",
       "size": {
         "width": 24,
@@ -30,68 +30,27 @@
       "bottom_exit": "opening",
       "levels": [
         {
-          "id": "embervein_hold_l1",
-          "name": "Embervein Hold — Level 1",
+          "id": "willowglass_l1",
+          "name": "Willowglass — Level 1",
           "depth": 1
         },
         {
-          "id": "embervein_hold_l2",
-          "name": "Embervein Hold — Level 2",
+          "id": "willowglass_l2",
+          "name": "Willowglass — Level 2",
           "depth": 2
         },
         {
-          "id": "embervein_hold_l3",
-          "name": "Embervein Hold — Level 3",
+          "id": "willowglass_l3",
+          "name": "Willowglass — Level 3",
           "depth": 3,
           "difficulty": "boss"
         }
       ]
     },
     {
-      "id": "sunk_steps",
-      "name": "The Sunk Steps",
-      "description": "A cold cave mouth breathes damp air.",
-      "tags": [
-        "rolled"
-      ],
-      "style": "cavern",
-      "difficulty": "easy",
-      "size": {
-        "width": 24,
-        "height": 18
-      },
-      "torch_density": 0.15,
-      "locked_doors": 0.1,
-      "doors": 0.6,
-      "pits": 0.1,
-      "pit_falls": true,
-      "traps": 0.3,
-      "objects": 0.25,
-      "floor_variety": 0.3,
-      "wall_decor": 0.3,
-      "room_roles": 0.4,
-      "loot": {
-        "chest_item": "treasure_chest",
-        "chest_frequency": 0.25
-      },
-      "bottom_exit": "opening",
-      "levels": [
-        {
-          "id": "sunk_steps_l1",
-          "name": "The Sunk Steps — Level 1",
-          "depth": 1
-        },
-        {
-          "id": "sunk_steps_l2",
-          "name": "The Sunk Steps — Level 2",
-          "depth": 2
-        }
-      ]
-    },
-    {
       "id": "saltmere",
       "name": "Saltmere",
-      "description": "A cold cave mouth breathes damp air.",
+      "description": "Tunnels wind down into the rock.",
       "tags": [
         "rolled"
       ],
@@ -125,6 +84,47 @@
         {
           "id": "saltmere_l2",
           "name": "Saltmere — Level 2",
+          "depth": 2
+        }
+      ]
+    },
+    {
+      "id": "deepforge_hold",
+      "name": "Deepforge Hold",
+      "description": "A shuttered house, long abandoned.",
+      "tags": [
+        "rolled"
+      ],
+      "style": "manor",
+      "difficulty": "easy",
+      "size": {
+        "width": 24,
+        "height": 18
+      },
+      "torch_density": 0.15,
+      "locked_doors": 0.1,
+      "doors": 0.6,
+      "pits": 0.1,
+      "pit_falls": true,
+      "traps": 0.3,
+      "objects": 0.25,
+      "floor_variety": 0.3,
+      "wall_decor": 0.3,
+      "room_roles": 0.4,
+      "loot": {
+        "chest_item": "treasure_chest",
+        "chest_frequency": 0.25
+      },
+      "bottom_exit": "opening",
+      "levels": [
+        {
+          "id": "deepforge_hold_l1",
+          "name": "Deepforge Hold — Level 1",
+          "depth": 1
+        },
+        {
+          "id": "deepforge_hold_l2",
+          "name": "Deepforge Hold — Level 2",
           "depth": 2
         }
       ]

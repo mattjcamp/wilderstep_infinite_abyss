@@ -137,7 +137,7 @@ export function normalizeAnnotations(raw: unknown): StoryAnnotations {
 export function annotationsToFile(a: StoryAnnotations): Record<string, unknown> {
   return {
     _comment:
-      "Story Board annotations: cards and strings drawn by hand on DM Mode → Simulations → Story Board. Card ids are drawn cards (card:…); string endpoints may also be derived cards (npc:…, quest:…, map:…, enc:…, item:…, dungeon:…, lore:…, giver:…, board:…).",
+      "Story Board annotations: cards and strings drawn by hand on DM Mode → Simulations → Story Board. Card ids are drawn cards (card:…); string endpoints may also be derived cards (npc:…, quest:…, map:…, enc:…, item:…, dungeon:…, lore:…, board:…).",
     cards: a.cards,
     strings: a.strings,
     ...(a.dismissed?.length ? { dismissed: a.dismissed } : {}),
@@ -349,6 +349,8 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
 
   // ── What stands where ───────────────────────────────────────────────
   const questCells = new Map<string, CellRef[]>();
+  /** Quest id → the NPCs standing on its cells: the people who give it. */
+  const questGivers = new Map<string, string[]>();
   for (const mapId of reached) {
     const place = placeNode(mapId);
     for (const { col, row, cell } of cellsOf(maps.get(mapId) as Rec)) {
@@ -366,6 +368,7 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
       }
       const quest = str(cell.quest);
       if (quest) questCells.set(quest, [...(questCells.get(quest) ?? []), at]);
+      if (quest && npc) questGivers.set(quest, [...(questGivers.get(quest) ?? []), npc]);
       const dungeon = str(cell.dungeon);
       if (dungeon) {
         const d = dungeonNode(dungeon);
@@ -431,16 +434,21 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
     const qn = node(`quest:${qid}`, "quest", str(q.name) || qid, { ref: { model: "quests", id: qid } });
     if (q.main_quest === true) qn.flags.push("main");
     else if (q.side_quest === true) qn.flags.push("side");
-    const giver = (q.quest_giver ?? null) as Rec | null;
+    // The giver is the NPC standing on a cell tagged with the quest.
     const cells = questCells.get(qid) ?? [];
     let startable = false;
-    if (giver && str(giver.npc_name)) {
-      const g = node(`giver:${qid}`, "person", str(giver.npc_name), { sub: "quest giver", ref: { model: "quests", id: qid } });
-      g.at.push(...cells);
-      for (const c of cells) edge(g.id, placeNode(c.map).id, "in", "space");
-      edge(g.id, qn.id, "gives", "story");
-      if (cells.length) startable = true;
-      else checks.push({ level: "hole", message: `${qn.label}: its giver ${g.label} isn't placed on any map.`, nodes: [qn.id, g.id] });
+    const givers = questGivers.get(qid) ?? [];
+    for (const npcId of givers) {
+      edge(npcNode(npcId).id, qn.id, "gives", "story");
+      startable = true;
+    }
+    if (cells.length > givers.length) {
+      checks.push({
+        level: "warning",
+        message: `${qn.label} is on a map cell with no NPC standing there: put the giver on that cell.`,
+        nodes: [qn.id],
+      });
+      startable = true;
     }
     for (const b of Array.isArray(q.boards) ? (q.boards as unknown[]) : []) {
       if (!str(b)) continue;
@@ -616,7 +624,11 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
       checks.push({ level: "warning", message: `A drawn string (${e.rel}) points at a card that no longer exists: ${missingEnd.join(", ")}.`, nodes: [] });
       continue;
     }
-    edges.push({ from: e.from, to: e.to, rel: e.rel, kind: "story", drawn: e.id });
+    // The game already says the same thing (e.g. an NPC on a quest's
+    // cell gives it): one edge, which the drawn string can still remove.
+    const same = edges.find((x) => !x.drawn && x.from === e.from && x.to === e.to && x.rel === e.rel);
+    if (same) same.drawn = e.id;
+    else edges.push({ from: e.from, to: e.to, rel: e.rel, kind: "story", drawn: e.id });
   }
   // A drawn card the game tells of is built: the player can learn it.
   // The teller must be real (not drawn, not missing), and a lore piece

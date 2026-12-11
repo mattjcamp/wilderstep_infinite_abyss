@@ -12,14 +12,15 @@ const grid = (w: number, h: number, put: Record<string, Record<string, unknown>>
 
 const input: StoryInput = {
   start: { map_id: "town", col: 0, row: 0 },
-  maps: [{ id: "town", name: "Willowbrook", grid: grid(4, 4, { "0,0": { quest: "skull" }, "1,0": { npc: "cercie" }, "2,0": { dungeon: "halls" } }) }],
+  maps: [{ id: "town", name: "Willowbrook", grid: grid(4, 4, { "0,0": { npc: "gareth", quest: "skull" }, "1,0": { npc: "cercie" }, "2,0": { dungeon: "halls" } }) }],
   npcs: [
     { id: "cercie", name: "Cercie", sprite: "person/person_female_villager_normal.png" },
     { id: "bjorn", name: "Bjorn", sprite: "person/person_male_musician_lute.png" },
+    { id: "gareth", name: "Gareth", sprite: "person/person_male_villager_wealthy.png" },
   ],
   quests: [
     { id: "revenge", name: "Revenge", main_quest: true, start_triggers: [{ kind: "game_start" }], steps: [{ kind: "kill", encounter_id: "king" }] },
-    { id: "skull", name: "The Skull", requires: ["revenge"], quest_giver: { npc_name: "Gareth" }, steps: [{ kind: "retrieve", item_id: "skull" }] },
+    { id: "skull", name: "The Skull", requires: ["revenge"], steps: [{ kind: "retrieve", item_id: "skull" }] },
   ],
   items: [{ id: "skull", name: "Crystal Skull", item_type: "quest_item" }],
   encounters: [{ id: "king", name: "The Orc King" }],
@@ -64,7 +65,9 @@ describe("planIdea", () => {
     expect(plan.cards).toEqual([{ id: "card:the_tunnel_under_the_shrine", kind: "secret", label: "The tunnel under the shrine", note: "What did they see?" }]);
     expect(plan.quests).toHaveLength(1);
     expect(plan.quests[0]).toMatchObject({ id: "into_the_tunnel", name: "Into the Tunnel", description: "Find where the raiders came in." });
-    expect(plan.quests[0].quest_giver).toMatchObject({ npc_name: "Cercie", npc_sprite: "person/person_female_villager_normal.png" });
+    // Cercie gives it by standing on a cell tagged with it; her line opens with the description.
+    expect(plan.quests[0].start_dialog).toBe("Find where the raiders came in.");
+    expect(plan.placements).toContainEqual({ questId: "into_the_tunnel", npcId: "cercie", at: { mapId: "town", col: 1, row: 0 } });
     expect(plan.strings).toEqual([
       { from: "npc:cercie", to: "card:the_tunnel_under_the_shrine", rel: "knows" },
       // The giver stays tied to the quest on the board (the giver card is its own card).
@@ -138,7 +141,7 @@ describe("planIdea", () => {
     const idea = ideasFor("quest:skull", patterns, g, input)[0];
     const plan = planIdea(idea, { roles: { giver: { name: "Gareth" }, "earlier quest": { card: "quest:revenge" } }, text: { "locked line": "Not yet, friend." } }, g, input);
     const edit = plan.questEdits.find((e) => e.questId === "skull")!;
-    expect(edit.edit({ id: "skull", quest_giver: { npc_name: "Gareth" } }).quest_giver).toEqual({ npc_name: "Gareth", locked_dialog: "Not yet, friend." });
+    expect(edit.edit({ id: "skull" }).locked_dialog).toBe("Not yet, friend.");
   });
 
   it("binds role tokens for fragment seeds", () => {

@@ -152,6 +152,7 @@ import {
   ensureQuestStates,
   expandSpelunkingQuests,
   parseQuestsFile,
+  withQuestGivers,
   questsOnBoard,
   questsStartedBy,
   questUnlocked,
@@ -1174,6 +1175,8 @@ export function PlayHost() {
   const [questOffer, setQuestOffer] = useState<{
     questId: string;
     quest: SimQuestRef;
+    giverName?: string;
+    giverSprite?: string;
     alreadyAccepted: boolean;
     complete: boolean;
     stepIdx: number;
@@ -1359,8 +1362,8 @@ export function PlayHost() {
   /** Post-quest giver chatter — set when the party bumps a quest
    *  giver whose quest is already turned in. From that point the
    *  giver behaves like a normal NPC: the standard NPC dialog opens
-   *  with their name + sprite and a single line (the quest_giver's
-   *  authored `post_dialog`, else a generic thank-you). Cleared on
+   *  with their name + sprite and a single line (the quest's
+   *  authored `post_dialog` / `locked_dialog`). Cleared on
    *  close; gates movement through overlaysOpenRef like every other
    *  dialog. */
   const [giverChatter, setGiverChatter] = useState<{
@@ -2050,7 +2053,7 @@ export function PlayHost() {
         message: travel.message,
         questId,
         questName: def?.name ?? questId,
-        giverName: def?.questGiver?.npcName ?? "",
+        giverName: def?.giverName ?? "",
       };
       const save = saveRef.current;
       if (save) {
@@ -2327,7 +2330,7 @@ export function PlayHost() {
               fireQuestCelebration({
                 kind: "step-final",
                 title: def.name,
-                subtitle: stepFinalSubtitle(def.questGiver?.npcName, applied.summary),
+                subtitle: stepFinalSubtitle(def.giverName, applied.summary),
               });
             }
           } else {
@@ -2438,7 +2441,7 @@ export function PlayHost() {
               fireQuestCelebration({
                 kind: "step-final",
                 title: def.name,
-                subtitle: stepFinalSubtitle(def.questGiver?.npcName, applied.summary),
+                subtitle: stepFinalSubtitle(def.giverName, applied.summary),
               });
             }
           } else {
@@ -3564,23 +3567,6 @@ export function PlayHost() {
         }
       }
       for (const key of itemIconKeys) spriteKeys.add(key);
-      // Quest-giver overlay sprites. Cells tagged with a `quest` id
-      // draw the quest_giver's npc_sprite on top of the floor so the
-      // player can see *who* is offering the quest before stepping
-      // on the cell. We resolve the quest catalog now + queue the
-      // sprite key for preload; create() walks the grid + spawns
-      // one Image per quest cell.
-      const questsById = new Map<string, SimQuestRef>();
-      for (const q of catalog.quests) questsById.set(q.id, q);
-      for (const row of catalog.map.grid) {
-        for (const cell of row) {
-          const questId = cell.quest;
-          if (typeof questId !== "string" || !questId) continue;
-          const quest = questsById.get(questId);
-          const giverSprite = quest?.quest_giver?.npc_sprite;
-          if (giverSprite) spriteKeys.add(giverSprite);
-        }
-      }
       // NPC catalog + sprite preload. Cells whose `npc` field resolves
       // to a record with a `sprite` get an overlay Image painted on
       // top of their floor sprite. Identity (id, name) carries
@@ -3691,7 +3677,7 @@ export function PlayHost() {
         itemOverlays: Map<string, Phaser.GameObjects.Image> = new Map();
         /** Cell-bound quest-giver overlays keyed "col,row". One per
          *  cell whose `quest` field resolves in the quest catalog to
-         *  a record with a `quest_giver.npc_sprite`. Rendered at
+         *  a giver sprite (unused now: givers are NPCs with their own overlay). Rendered at
          *  depth 80 — above item overlays (70), below particles
          *  (160) and party / roamers (250+). Tinted via the
          *  WorldRenderer onRelight hook so the giver dims into
@@ -4197,9 +4183,11 @@ export function PlayHost() {
           {
             const acceptedSet = new Set(save.acceptedQuests ?? []);
             const turnedInSet = new Set(save.turnedInQuests ?? []);
-            const questDefsForPlacement = parseQuestsFile({
-              quests: catalog.quests,
-            });
+            const questDefsForPlacement = withQuestGivers(
+              parseQuestsFile({ quests: catalog.quests }),
+              catalog.allMaps,
+              catalog.npcs,
+            );
             questDefsRef.current = questDefsForPlacement;
             for (const def of questDefsForPlacement) {
               if (!acceptedSet.has(def.id)) continue;
@@ -4301,36 +4289,6 @@ export function PlayHost() {
                 }
               },
             };
-          }
-
-          // Quest-giver overlays — one Image per cell whose `quest`
-          // field resolves in the quest catalog and whose quest_giver
-          // declares an `npc_sprite`. Drawn at depth 80, full tile
-          // size (the giver IS the figure on the cell, not a small
-          // dropped overlay). Accepted quests still render the
-          // overlay so the player can find the quest giver again for
-          // a future end-dialog handoff.
-          for (let r = 0; r < catalog.map.height; r++) {
-            for (let c = 0; c < catalog.map.width; c++) {
-              const cell = catalog.map.grid[r][c];
-              const questId = cell.quest;
-              if (typeof questId !== "string" || !questId) continue;
-              const quest = questsById.get(questId);
-              const giverSprite = quest?.quest_giver?.npc_sprite;
-              if (!giverSprite || !this.textures.exists(giverSprite)) {
-                continue;
-              }
-              const img = this.add
-                .image(
-                  c * TILE_SIZE + TILE_SIZE / 2,
-                  r * TILE_SIZE + TILE_SIZE / 2,
-                  giverSprite,
-                )
-                .setOrigin(0.5)
-                .setDisplaySize(TILE_SIZE, TILE_SIZE)
-                .setDepth(80);
-              this.questOverlays.set(`${c},${r}`, img);
-            }
           }
 
           // NPC overlays — one Image per cell whose `npc` field
@@ -5210,7 +5168,11 @@ export function PlayHost() {
           // step" index — partial progress within a multi-kill
           // step rounds DOWN on reload. Acceptable trade-off given
           // how many credits a single step typically takes.
-          const questDefs = parseQuestsFile({ quests: catalog.quests });
+          const questDefs = withQuestGivers(
+            parseQuestsFile({ quests: catalog.quests }),
+            catalog.allMaps,
+            catalog.npcs,
+          );
           ensureQuestStates(questDefs, questStatesRef.current);
           const accepted = new Set(save.acceptedQuests ?? []);
           const turnedIn = new Set(save.turnedInQuests ?? []);
@@ -5740,7 +5702,7 @@ export function PlayHost() {
                             kind: "step-final",
                             title: creditDef?.name ?? qId,
                             subtitle: stepFinalSubtitle(
-                              creditDef?.questGiver?.npcName,
+                              creditDef?.giverName,
                               applied.summary,
                             ),
                           });
@@ -6430,7 +6392,7 @@ export function PlayHost() {
                         kind: "step-final",
                         title: def?.name ?? matchedQuestId,
                         subtitle: stepFinalSubtitle(
-                          def?.questGiver?.npcName,
+                          def?.giverName,
                           stepRewardsSummary,
                         ),
                       });
@@ -6524,22 +6486,27 @@ export function PlayHost() {
             }
             if (ev.kind === "quest_encountered") {
               // The kernel re-fires every time the party bumps the
-              // giver tile, so the dialog mode is computed here from
-              // the current QuestState.
+              // giver, so the dialog mode is computed here from the
+              // current QuestState. The giver is the NPC standing on
+              // the cell (ev.npcId); the quest record names no one.
               const qstate = questStatesRef.current.get(ev.questId);
-              // First conversation with this quest giver pays the
-              // one-time "met someone" XP (once per giver, any mode).
-              grantMeetXp(
-                questGiverMeetKey(ev.questId),
-                ev.quest.quest_giver?.npc_name ?? "the quest giver",
-                undefined,
-              );
-              // "turned_in" → quest is done and rewards have been
-              // handed off. The giver becomes a normal NPC: bumping
-              // them opens the standard NPC dialog with their
-              // authored `post_dialog` (or a generic thank-you)
-              // instead of the quest overlay — and never silence,
-              // which read as the giver ignoring the player.
+              const giverNpc = ev.npcId
+                ? catalog.npcs.find((n) => n.id === ev.npcId)
+                : undefined;
+              const giverName = giverNpc?.name ?? "Quest Giver";
+              const giverSprite = giverNpc?.sprite;
+              // No quest business to show: a giver NPC falls back to
+              // their own dialog; a bare quest tile (older data) to a
+              // generic line.
+              const fallBack = (authored: string | undefined, generic: string) => {
+                if (authored) {
+                  setGiverChatter({ questId: ev.questId, name: giverName, sprite: giverSprite, text: authored });
+                } else if (giverNpc && ev.npcId) {
+                  sim?.talkToNpc(ev.npcId, ev.pos);
+                } else {
+                  setGiverChatter({ questId: ev.questId, name: giverName, sprite: giverSprite, text: generic });
+                }
+              };
               // A turn-in trip this quest granted and the player put
               // off ("Later") — talking to the giver offers it again.
               // (Mid-quest trips leave the giver's dialog alone; the
@@ -6555,37 +6522,36 @@ export function PlayHost() {
                   return;
                 }
               }
+              // "turned_in" → quest is done and rewards have been
+              // handed off. The giver is just a person again.
               if (qstate?.status === "turned_in") {
-                const giver = ev.quest.quest_giver;
-                setGiverChatter({
-                  questId: ev.questId,
-                  name: giver?.npc_name ?? "Quest Giver",
-                  sprite: giver?.npc_sprite,
-                  text:
-                    giver?.post_dialog ??
-                    "Good to see you again, friend. I won't forget what you did for me.",
-                });
+                fallBack(
+                  ev.quest.post_dialog,
+                  "Good to see you again, friend. I won't forget what you did for me.",
+                );
                 return;
               }
               const def = questDefsRef.current.find((d) => d.id === ev.questId);
               // Not offered yet: a quest it `requires` isn't turned in.
-              // The giver is just a person for now — their locked line
-              // (or a generic "not now"), no quest overlay.
+              // The giver is just a person for now.
               if (
                 def &&
                 qstate?.status === "available" &&
                 !questUnlocked(def, questStatesRef.current)
               ) {
-                const giver = ev.quest.quest_giver;
-                setGiverChatter({
-                  questId: ev.questId,
-                  name: giver?.npc_name ?? "Quest Giver",
-                  sprite: giver?.npc_sprite,
-                  text:
-                    giver?.locked_dialog ??
-                    "Times are hard, friend. Perhaps I'll have work for you another day.",
-                });
+                fallBack(
+                  ev.quest.locked_dialog,
+                  "Times are hard, friend. Perhaps I'll have work for you another day.",
+                );
                 return;
+              }
+              // First conversation pays the one-time "met someone" XP
+              // — keyed to the NPC, so a giver is only met once however
+              // they're talked to.
+              if (giverNpc) {
+                grantMeetXp(npcMeetKey(giverNpc.id), giverName, giverNpc.exploration_xp);
+              } else {
+                grantMeetXp(questGiverMeetKey(ev.questId), giverName, undefined);
               }
               const stepCount = def?.steps.length ?? 0;
               const progress = qstate?.stepProgress ?? [];
@@ -6596,6 +6562,8 @@ export function PlayHost() {
               setQuestOffer({
                 questId: ev.questId,
                 quest: ev.quest,
+                giverName,
+                giverSprite,
                 alreadyAccepted:
                   qstate?.status === "active" ||
                   qstate?.status === "completed",
@@ -6758,7 +6726,7 @@ export function PlayHost() {
                     kind: "step-final",
                     title: def?.name ?? ev.questId,
                     subtitle: stepFinalSubtitle(
-                      def?.questGiver?.npcName,
+                      def?.giverName,
                       stepRewardsSummary,
                     ),
                   });
@@ -7126,7 +7094,7 @@ export function PlayHost() {
           fireQuestCelebration({
             kind: "step-final",
             title: def?.name ?? c.questId,
-            subtitle: returnToGiverSubtitle(def?.questGiver?.npcName),
+            subtitle: returnToGiverSubtitle(def?.giverName),
           });
         } else {
           fireQuestCelebration({
@@ -7901,7 +7869,7 @@ export function PlayHost() {
               fireQuestCelebration({
                 kind: "step-final",
                 title: def?.name ?? c.questName,
-                subtitle: returnToGiverSubtitle(def?.questGiver?.npcName),
+                subtitle: returnToGiverSubtitle(def?.giverName),
               });
             } else {
               fireQuestCelebration({
@@ -8594,6 +8562,8 @@ export function PlayHost() {
         ? (
             <QuestDialogOverlay
               quest={questOffer.quest}
+              giverName={questOffer.giverName}
+              giverSprite={questOffer.giverSprite}
               alreadyAccepted={questOffer.alreadyAccepted}
               stepIdx={questOffer.stepIdx}
               stepCount={questOffer.stepCount}
@@ -9065,7 +9035,7 @@ export function PlayHost() {
             questId: d.id,
             name: d.name,
             description: d.description,
-            postedBy: d.questGiver.npcName,
+            postedBy: d.giverName,
             firstStep: d.steps[0]?.name || d.steps[0]?.description || "",
             xp: d.rewards.xp,
             gold: d.rewards.gold,

@@ -245,6 +245,47 @@ describe("MapSimulation.stepInDirection — NPC + counter dispatch", () => {
     expect(sim.snapshot().pos).toEqual({ col: 0, row: 0 });
   });
 
+  it("offers the quest first when the NPC on the cell gives one", () => {
+    const grid = makeGrid();
+    grid[0][1] = cell({ npc: "wenna", quest: "favor" } as Partial<SimCell>);
+    const sim = new MapSimulation({
+      grid,
+      party: makeParty({ start_position: { col: 0, row: 0 } }),
+      catalog: {
+        characters: [],
+        races: [],
+        effects: [],
+        quests: [{ id: "favor", name: "A Favor for Wenna", start_dialog: "Help me?" }],
+      },
+      classNameById: new Map(),
+      bridge: fakeBridge(),
+    });
+    const events = captureEvents(sim);
+    sim.stepInDirection("right");
+    expect(events.find((e) => e.kind === "npc_encountered")).toBeUndefined();
+    const q = events.find((e) => e.kind === "quest_encountered");
+    if (q?.kind !== "quest_encountered") throw new Error("expected quest_encountered");
+    expect(q.questId).toBe("favor");
+    expect(q.npcId).toBe("wenna");
+    expect(q.pos).toEqual({ col: 1, row: 0 });
+    expect(sim.snapshot().pos).toEqual({ col: 0, row: 0 });
+    // No quest business left: the host falls back to her own dialog.
+    sim.talkToNpc("wenna", q.pos);
+    const npc = events.find((e) => e.kind === "npc_encountered");
+    if (npc?.kind !== "npc_encountered") throw new Error("expected npc_encountered");
+    expect(npc.npcId).toBe("wenna");
+  });
+
+  it("bumps the NPC as usual when their cell's quest isn't in the catalog", () => {
+    const grid = makeGrid();
+    grid[0][1] = cell({ npc: "wenna", quest: "gone" } as Partial<SimCell>);
+    const sim = makeSim({ grid });
+    const events = captureEvents(sim);
+    sim.stepInDirection("right");
+    expect(events.find((e) => e.kind === "quest_encountered")).toBeUndefined();
+    expect(events.find((e) => e.kind === "npc_encountered")).toBeDefined();
+  });
+
   it("emits `counter_encountered` and does not move when bumping a counter", () => {
     const grid = makeGrid();
     grid[0][1] = cell({ counter: "general" });

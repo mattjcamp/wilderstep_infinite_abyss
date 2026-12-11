@@ -2,7 +2,7 @@
   "npcs": [
     {
       "id": "1",
-      "name": "Brokk",
+      "name": "Tobin",
       "sprite": "person/person_female_cleric.png",
       "counter": null,
       "personal_history": null,
@@ -11,21 +11,14 @@
       "rolled_name": true
     },
     {
-      "id": "2",
-      "name": "Ash",
-      "sprite": "person/halfling_male.png",
+      "id": "6",
+      "name": "Wenna",
+      "sprite": "person/elf_female_villager_wealthy.png",
       "counter": null,
       "personal_history": null,
       "dialogs": [],
       "behavior": "wander",
       "rolled_name": true
-    },
-    {
-      "id": "creep",
-      "name": "Creep",
-      "sprite": "person/elf_male.png",
-      "personal_history": "A creepy guy wandering around",
-      "dialogs": []
     }
   ]
 }

@@ -166,15 +166,6 @@ export interface QuestStep {
   rewards: QuestStepRewards;
 }
 
-/** The v2 `quest_giver` envelope. The giver's *placement* lives on a
- *  map cell (via `cell.quest`) — not in the quest record. */
-export interface QuestGiver {
-  npcName: string;
-  npcSprite: string;
-  startDialog: string;
-  endDialog: string;
-}
-
 /** A `tileAdds` reward — fully specifies a cell on a map and the
  *  palette tile that should occupy it after the quest is turned in.
  *
@@ -287,7 +278,15 @@ export interface QuestDef {
   /** Editor-side organizational labels. */
   tags: string[];
   steps: QuestStep[];
-  questGiver: QuestGiver;
+  /** What the giver says when offering the quest. JSON: start_dialog. */
+  startDialog: string;
+  /** What the giver says at the turn-in. JSON: end_dialog. */
+  endDialog: string;
+  /** Name of the NPC who gives the quest — the person standing on a
+   *  map cell tagged with it. Not stored on the quest: filled in by
+   *  {@link withQuestGivers} from the maps; "" when no NPC gives it
+   *  (notice board, trigger). */
+  giverName: string;
   rewards: QuestRewards;
   /** When true, a quest whose steps are all done waits for the party
    *  to return to the giver before rewards are granted. When false
@@ -515,13 +514,6 @@ interface RawQuestStep {
   row?: number | string;
 }
 
-interface RawQuestGiver {
-  npc_name?: string;
-  npc_sprite?: string;
-  start_dialog?: string;
-  end_dialog?: string;
-}
-
 interface RawRewardTileAddOp {
   map?: string;
   col?: number | string;
@@ -565,7 +557,8 @@ interface RawQuest {
   description?: string;
   tags?: unknown;
   steps?: RawQuestStep[];
-  quest_giver?: RawQuestGiver | null;
+  start_dialog?: string;
+  end_dialog?: string;
   rewards?: RawRewards | null;
   return_to_giver?: boolean;
   /** Automatic-start triggers — see {@link QuestStartTrigger}. */
@@ -755,14 +748,6 @@ function fromRaw(raw: RawQuest): QuestDef | null {
     .map(stepFromRaw)
     .filter((s): s is QuestStep => s !== null);
 
-  const giverRaw = raw.quest_giver ?? null;
-  const questGiver: QuestGiver = {
-    npcName: giverRaw?.npc_name ?? "",
-    npcSprite: giverRaw?.npc_sprite ?? "",
-    startDialog: giverRaw?.start_dialog ?? "",
-    endDialog: giverRaw?.end_dialog ?? "",
-  };
-
   const rewardsRaw = raw.rewards ?? null;
   const tileAdds = parseTileAdds(rewardsRaw?.tile_add);
   const rewards: QuestRewards = {
@@ -781,7 +766,9 @@ function fromRaw(raw: RawQuest): QuestDef | null {
     description: raw.description ?? "",
     tags: coerceStringArray(raw.tags),
     steps,
-    questGiver,
+    startDialog: typeof raw.start_dialog === "string" ? raw.start_dialog : "",
+    endDialog: typeof raw.end_dialog === "string" ? raw.end_dialog : "",
+    giverName: "",
     rewards,
     returnToGiver: raw.return_to_giver === true,
     startTriggers: parseStartTriggers(raw.start_triggers),
@@ -813,6 +800,28 @@ export function parseQuestsFile(raw: unknown): QuestDef[] {
   return list
     .map(fromRaw)
     .filter((q): q is QuestDef => q !== null);
+}
+
+/** Fill in each quest's {@link QuestDef.giverName} from the maps: the
+ *  NPC standing on a cell tagged with the quest gives it. */
+export function withQuestGivers(
+  defs: QuestDef[],
+  maps: ReadonlyArray<{ grid?: ReadonlyArray<ReadonlyArray<{ quest?: string; npc?: string } | null | undefined>> }>,
+  npcs: ReadonlyArray<{ id: string; name?: string }>,
+): QuestDef[] {
+  const giverOf = new Map<string, string>();
+  for (const m of maps) {
+    for (const row of m.grid ?? []) {
+      for (const cell of row ?? []) {
+        if (cell?.quest && cell.npc && !giverOf.has(cell.quest)) giverOf.set(cell.quest, cell.npc);
+      }
+    }
+  }
+  const names = new Map(npcs.map((n) => [n.id, n.name ?? n.id]));
+  return defs.map((d) => {
+    const npcId = giverOf.get(d.id);
+    return npcId ? { ...d, giverName: names.get(npcId) ?? "" } : d;
+  });
 }
 
 /** Test-only: clear the cache. */

@@ -22,7 +22,8 @@
       "counter": null,
       "personal_history": "Garath comes from a noble family, but he is a bit of a scoundrel.",
       "dialogs": [],
-      "exploration_xp": 10
+      "exploration_xp": 10,
+      "behavior": "still"
     },
     {
       "id": "sheep",
@@ -198,6 +199,24 @@
       ],
       "behavior": "wander",
       "exploration_xp": 25
+    },
+    {
+      "id": "earnest",
+      "name": "Earnest",
+      "sprite": "person/person_male_cleric.png",
+      "counter": null,
+      "personal_history": null,
+      "dialogs": [],
+      "behavior": "still"
+    },
+    {
+      "id": "the_old_lady",
+      "name": "The Old Lady",
+      "sprite": "person/dwarf_female_villager_normal.png",
+      "counter": null,
+      "personal_history": null,
+      "dialogs": [],
+      "behavior": "still"
     }
   ]
 }

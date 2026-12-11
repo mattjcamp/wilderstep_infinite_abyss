@@ -495,17 +495,18 @@ export type SimEvent =
    *  outcome. Movement is gated through `overlaysOpenRef` until the
    *  resolution lands. */
   | { kind: "spawn_encountered"; options: SpawnEncounterOptions }
-  /** Fired when the party steps onto a cell carrying a `quest` id
-   *  the quest catalog recognises AND the quest hasn't been
-   *  accepted yet. The host opens an offer dialog (name +
-   *  description + quest_giver's sprite/name + start_dialog) with
-   *  Accept / Decline buttons. Accept calls `markQuestAccepted` so
-   *  the trigger stops re-firing. */
+  /** Fired when the party bumps a cell carrying a `quest` id the
+   *  quest catalog recognises. When an NPC stands on the same cell
+   *  (a person who gives the quest), `npcId` names them: the host
+   *  shows the quest business first (offer, reminder, turn-in) and
+   *  otherwise falls back to that NPC's own dialog via
+   *  {@link MapSimulation.talkToNpc}. */
   | {
       kind: "quest_encountered";
       questId: string;
       quest: SimQuestRef;
       pos: Position;
+      npcId?: string;
     }
   /** Fired after a successful boss fight — the lair has been
    *  destroyed and the cell reverted to plain ground. Host listens
@@ -1299,8 +1300,25 @@ export class MapSimulation {
     const targetRow = this.pos.row + dr;
     const target = cellAt(this.grid, targetCol, targetRow);
 
-    // 1. NPC bump — takes priority over everything else. The party
-    //    stays put; the host opens a dialog overlay.
+    // 0. A person who gives a quest — `npc` and `quest` on one cell.
+    //    The quest comes first: the host decides between the quest
+    //    overlay and the NPC's own dialog (see quest_encountered).
+    {
+      const giverQuestId = (target as { quest?: string } | null)?.quest;
+      const giverQuest = giverQuestId ? this.questCatalog.get(giverQuestId) : undefined;
+      if (target?.npc && giverQuestId && giverQuest) {
+        this.emit({
+          kind: "quest_encountered",
+          questId: giverQuestId,
+          quest: giverQuest,
+          pos: { col: targetCol, row: targetRow },
+          npcId: target.npc,
+        });
+        return;
+      }
+    }
+
+    // 1. NPC bump. The party stays put; the host opens a dialog overlay.
     if (target?.npc) {
       this.emit({
         kind: "npc_encountered",
@@ -1310,8 +1328,8 @@ export class MapSimulation {
       return;
     }
 
-    // 1.1. Quest-tile bump — the quest_giver acts like a static NPC
-    //    standing on the tile: the party can't walk through them,
+    // 1.1. Quest-tile bump with no NPC on it (older data) — acts like
+    //    a static giver standing on the tile: the party can't walk through them,
     //    bumping always opens the dialog. The kernel doesn't filter
     //    on acceptedQuests here; the host decides whether to show
     //    the offer (Accept / Decline) or an in-progress reminder.
@@ -1980,6 +1998,14 @@ export class MapSimulation {
    * a normal NPC, Ask-to-Move included). Any co-located `npc` tag
    * moves along with the quest tag, mirroring the npc-first variant.
    */
+  /** Open an NPC's own dialog as if the party had bumped them: the
+   *  host calls this when a quest giver has no quest business left
+   *  to show (turned in, or not offered yet). */
+  talkToNpc(npcId: string, pos: Position): void {
+    if (this.disposed) return;
+    this.emit({ kind: "npc_encountered", npcId, pos });
+  }
+
   requestQuestGiverMove(questId: string): boolean {
     return this.requestCellActorMove(
       (cell) => (cell as SimCell & { quest?: string }).quest === questId,

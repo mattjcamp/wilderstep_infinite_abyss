@@ -157,8 +157,8 @@ export interface SimCell {
   dungeon?: string;
   /** Catalog id from quests.json — when set, stepping onto this
    *  cell offers the quest. The sim emits `quest_encountered`
-   *  with the quest's id / name / description / quest_giver
-   *  block; the host opens a dialog where the player can Accept
+   *  with the quest's id / name / description / dialog
+   *  lines (and the NPC standing here, if any); the host opens a dialog where the player can Accept
    *  or Decline. Empty / undefined = no quest offer here. Once
    *  the quest is accepted (the host calls `markQuestAccepted`),
    *  subsequent steps onto the cell don't re-fire. */
@@ -295,22 +295,20 @@ export interface SimQuestRef {
   /** When true the party must go back to the giver to turn the quest
    *  in; absent / false → auto turn-in when the last step completes. */
   return_to_giver?: boolean;
-  /** NPC that offers (and later accepts) the quest. The overlay
-   *  renders the sprite + name + start_dialog. */
-  quest_giver?: {
-    npc_name?: string;
-    npc_sprite?: string;
-    start_dialog?: string;
-    end_dialog?: string;
-    /** Optional chatter for AFTER the quest is turned in — the giver
-     *  becomes a normal NPC and this is their line. Falls back to a
-     *  generic "thanks again" when absent. */
-    post_dialog?: string;
-    /** Optional line for BEFORE the quest is offered — while a quest
-     *  it `requires` isn't turned in yet. Falls back to a generic
-     *  "not now" when absent. */
-    locked_dialog?: string;
-  };
+  /** What the giver says when offering the quest (and as a reminder
+   *  while it's under way). The giver is whoever offers it — an NPC
+   *  standing on a cell tagged with this quest, a notice board or a
+   *  trigger — so the quest itself names no one. */
+  start_dialog?: string;
+  /** What the giver says at the turn-in. */
+  end_dialog?: string;
+  /** Optional chatter for AFTER the quest is turned in. When absent
+   *  the giver NPC's own dialog shows instead. */
+  post_dialog?: string;
+  /** Optional line for BEFORE the quest is offered — while a quest
+   *  it `requires` isn't turned in yet. When absent the giver NPC's
+   *  own dialog shows instead. */
+  locked_dialog?: string;
   /** Quest ids to turn in before this quest is offered at all. */
   requires?: string[];
 }

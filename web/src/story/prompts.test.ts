@@ -21,7 +21,7 @@ const input: StoryInput = {
   ],
   quests: [
     { id: "revenge", name: "Revenge", main_quest: true, start_triggers: [{ kind: "game_start" }], steps: [{ kind: "kill", encounter_id: "king" }] },
-    { id: "skull", name: "The Skull", quest_giver: { npc_name: "Gareth", start_dialog: "Find the Crystal Skull." }, steps: [{ kind: "retrieve", item_id: "skull" }, { kind: "kill", encounter_id: "dead" }] },
+    { id: "skull", name: "The Skull", start_dialog: "Find the Crystal Skull.", steps: [{ kind: "retrieve", item_id: "skull" }, { kind: "kill", encounter_id: "dead" }] },
   ],
   items: [{ id: "skull", name: "Crystal Skull", item_type: "quest_item" }],
   encounters: [
@@ -120,10 +120,10 @@ describe("entering text", () => {
   });
 
   it("appends to a giver's start or end dialog and to descriptions", () => {
-    const q = { id: "skull", description: "Find it.", quest_giver: { npc_name: "Gareth", start_dialog: "Help!", end_dialog: "Thanks." } };
+    const q = { id: "skull", description: "Find it.", start_dialog: "Help!", end_dialog: "Thanks." };
     const end = planTextWrite({ kind: "giver_dialog", questId: "skull" }, "The King took it.", { giver: "end" }).edit([q])[0];
-    expect((end.quest_giver as Record<string, string>).end_dialog).toBe("Thanks. The King took it.");
-    expect((end.quest_giver as Record<string, string>).start_dialog).toBe("Help!");
+    expect(end.end_dialog).toBe("Thanks. The King took it.");
+    expect(end.start_dialog).toBe("Help!");
     expect(planTextWrite({ kind: "quest_description", questId: "skull" }, "Hurry.").edit([q])[0].description).toBe("Find it. Hurry.");
   });
 

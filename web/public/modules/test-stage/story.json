@@ -7,102 +7,102 @@
       "label": "The Raids"
     },
     {
-      "id": "card:deepforge_hold",
+      "id": "card:greywater_hollow",
       "kind": "secret",
-      "label": "Deepforge Hold",
+      "label": "Greywater Hollow",
       "note": "What did they see?"
     }
   ],
   "strings": [
     {
       "id": "s1",
-      "from": "enc:brine_crawler",
-      "to": "dungeon:embervein_hold",
+      "from": "enc:halven",
+      "to": "dungeon:willowglass",
       "rel": "lives in"
     },
     {
       "id": "s2",
-      "from": "enc:brine_crawler",
+      "from": "enc:halven",
       "to": "card:raids",
       "rel": "caused"
     },
     {
       "id": "s3",
-      "from": "npc:2",
-      "to": "enc:brine_crawler",
+      "from": "npc:6",
+      "to": "enc:halven",
       "rel": "fears"
     },
     {
       "id": "s4",
       "from": "card:raids",
-      "to": "npc:2",
+      "to": "npc:6",
       "rel": "took from"
     },
     {
       "id": "s5",
-      "from": "quest:defeat_brine_crawler",
-      "to": "enc:brine_crawler",
+      "from": "quest:defeat_halven",
+      "to": "enc:halven",
       "rel": "defeat"
     },
     {
       "id": "s6",
       "from": "npc:1",
-      "to": "enc:brine_crawler",
+      "to": "enc:halven",
       "rel": "serves"
     },
     {
       "id": "s7",
-      "from": "quest:face_brine_crawler",
+      "from": "quest:face_halven",
       "to": "npc:1",
       "rel": "defeat"
     },
     {
       "id": "s8",
+      "from": "npc:6",
+      "to": "card:greywater_hollow",
+      "rel": "knows"
+    },
+    {
+      "id": "s9",
+      "from": "npc:6",
+      "to": "quest:a_favor_for_wenna",
+      "rel": "gives"
+    },
+    {
+      "id": "s10",
       "from": "lore:notes_on_the_raids",
       "to": "card:raids",
       "rel": "tells of"
     },
     {
-      "id": "s9",
-      "from": "npc:2",
-      "to": "card:deepforge_hold",
-      "rel": "knows"
-    },
-    {
-      "id": "s10",
-      "from": "npc:2",
-      "to": "quest:a_favor_for_ash",
-      "rel": "gives"
-    },
-    {
       "id": "s11",
-      "from": "lore:an_account_of_deepforge_hold",
-      "to": "card:deepforge_hold",
+      "from": "lore:an_account_of_greywater_hollow",
+      "to": "card:greywater_hollow",
       "rel": "tells of"
     },
     {
-      "id": "s_face_brine_crawler_reach",
-      "from": "quest:face_brine_crawler",
-      "to": "dungeon:sunk_steps",
+      "id": "s_face_halven_reach",
+      "from": "quest:face_halven",
+      "to": "dungeon:saltmere",
       "rel": "delve into"
     },
     {
-      "id": "s_a_favor_for_ash_reach",
-      "from": "quest:a_favor_for_ash",
-      "to": "dungeon:saltmere",
+      "id": "s_a_favor_for_wenna_reach",
+      "from": "quest:a_favor_for_wenna",
+      "to": "dungeon:deepforge_hold",
       "rel": "delve into"
     }
   ],
   "dismissed": [
-    "idea:P004>card:brine_crawler",
+    "idea:P004>card:halven",
+    "idea:P006>npc:6",
     "idea:P003>card:raids",
-    "idea:P006>npc:2",
-    "idea:P003>card:deepforge_hold"
+    "idea:P003>card:greywater_hollow"
   ],
   "pins": [
-    "dungeon:embervein_hold",
-    "dungeon:sunk_steps",
+    "dungeon:willowglass",
     "dungeon:saltmere",
-    "enc:brine_crawler"
+    "dungeon:deepforge_hold",
+    "enc:halven"
   ]
 }

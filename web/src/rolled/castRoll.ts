@@ -12,7 +12,7 @@
  *     them, else the nearest free one.
  *   - A captive the antagonist holds → the lair's prisoner.
  *   - Quest givers → the quest goes on their townsperson's own cell
- *     (one cell can hold both: the same person hands out the quest).
+ *     (one cell holds both: bumping the person offers the quest).
  *   - Rolled lore → a dungeon's lore list when it's "found in" one, else
  *     a free lore spot (a drawn book or signpost).
  *

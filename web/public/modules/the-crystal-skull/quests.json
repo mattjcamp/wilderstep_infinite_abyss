@@ -4,6 +4,9 @@
       "id": "the_crystal_skull",
       "name": "The Crystal Skull",
       "description": "Undead haunt the land because the Orc King stole the Deep Ones' Crystal Skull and hid it deep in the mountains to the east.",
+      "start_dialog": "Please help! The undead haunt our lands because the Orc King has stolen the Crystal Skull and hidden it deep in the mountains to the east. Please return the Skull to the Deep Ones' shrine. Once it's back, our dead can rest again.",
+      "end_dialog": "I'm glad to see you've returned. Now our departed friends and family can rest with the Deep Ones.",
+      "locked_dialog": "The dead won't rest, and I'd wager the Orc King is behind it. If anyone knows his secrets, it's Bjorn the bard, who played in the Orc King's hall for years. But Bjorn has gone missing. Find him, and come back to me.",
       "tags": [],
       "steps": [
         {
@@ -18,13 +21,6 @@
           "description": "Find the Crystal Skull hidden in the dungeon to the East"
         }
       ],
-      "quest_giver": {
-        "npc_name": "Gareth",
-        "npc_sprite": "person/person_male_villager_wealthy.png",
-        "start_dialog": "Please help! The undead haunt our lands because the Orc King has stolen the Crystal Skull and hidden it deep in the mountains to the east. Please return the Skull to the Deep Ones' shrine. Once it's back, our dead can rest again.",
-        "end_dialog": "I'm glad to see you've returned. Now our departed friends and family can rest with the Deep Ones.",
-        "locked_dialog": "The dead won't rest, and I'd wager the Orc King is behind it. If anyone knows his secrets, it's Bjorn the bard, who played in the Orc King's hall for years. But Bjorn has gone missing. Find him, and come back to me."
-      },
       "return_to_giver": true,
       "requires": [
         "the_missing_bard"
@@ -34,6 +30,8 @@
       "id": "the_wandering_corpse",
       "name": "The Wandering Corpse",
       "description": "The town's dead will not stay in their resting places, and it is up to you to put them to rest",
+      "start_dialog": "The Orc King is harassing Willowbrook again. He caused our dead to rise, and they won't stay in their graves. Can you put their spirits to rest?",
+      "end_dialog": "Thank you for your service to The Deep Ones",
       "tags": [],
       "steps": [
         {
@@ -62,12 +60,6 @@
           "description": "Send the last ghost back to the spirit world"
         }
       ],
-      "quest_giver": {
-        "npc_name": "Earnest",
-        "npc_sprite": "person/person_male_cleric.png",
-        "start_dialog": "The Orc King is harassing Willowbrook again. He caused our dead to rise, and they won't stay in their graves. Can you put their spirits to rest?",
-        "end_dialog": "Thank you for your service to The Deep Ones"
-      },
       "rewards": {
         "xp": 200,
         "gold": 200
@@ -154,6 +146,7 @@
       "id": "clear_the_dungeon",
       "name": "Clear out the dungeons",
       "description": "We have caves and abandoned ruins scattered throughout our lands and they are a danger. Destroy any monsters lurking in these dark spaces.",
+      "start_dialog": "Greetings, what a gang of youthful strong people. I could use a little bit of help. Now that I am getting up in years, I spend most of my time minding the children. Lately, too many children have been wandering into the grottos and ruins scattered all over the place here. Can you go into some of these spaces and clear out any dangerous monsters hiding in these pits? Make our lands safe for our children. Please! If you could just find any two dungeons to clear that would help me so much!",
       "side_quest": true,
       "tags": [],
       "steps": [
@@ -170,13 +163,7 @@
             ]
           }
         }
-      ],
-      "quest_giver": {
-        "npc_name": "The Old Lady",
-        "npc_sprite": "person/dwarf_female_villager_normal.png",
-        "start_dialog": "Greetings, what a gang of youthful strong people. I could use a little bit of help. Now that I am getting up in years, I spend most of my time minding the children. Lately, too many children have been wandering into the grottos and ruins scattered all over the place here. Can you go into some of these spaces and clear out any dangerous monsters hiding in these pits? Make our lands safe for our children. Please! If you could just find any two dungeons to clear that would help me so much!",
-        "end_dialog": ""
-      }
+      ]
     },
     {
       "id": "the_north_grotto",

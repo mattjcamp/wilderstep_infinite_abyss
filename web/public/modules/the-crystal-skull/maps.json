@@ -17026,6 +17026,7 @@
             "spawn": null,
             "sprite": "map/grass.png",
             "tag": "map",
+            "npc": "the_old_lady",
             "quest": "clear_the_dungeon"
           },
           {
@@ -33185,6 +33186,7 @@
             "spawn": null,
             "sprite": "map/grass.png",
             "tag": "map",
+            "npc": "garath",
             "quest": "the_crystal_skull"
           },
           {
@@ -38487,6 +38489,7 @@
             "spawn": null,
             "sprite": "map/grass.png",
             "tag": "map",
+            "npc": "earnest",
             "quest": "the_wandering_corpse"
           },
           {

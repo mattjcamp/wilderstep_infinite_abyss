@@ -87,13 +87,21 @@ const kindOk = (role: PatternRole, kind: StoryNodeKind) => role.kinds.includes(k
 /** Context the checks need beyond the graph. */
 function questFacts(input: StoryInput) {
   const byId = new Map(input.quests.map((q) => [str(q.id), q]));
+  // Quests an NPC gives: an NPC stands on a cell tagged with them.
+  const givenByNpc = new Set<string>();
+  for (const m of input.maps) {
+    for (const row of Array.isArray(m.grid) ? (m.grid as unknown[]) : []) {
+      for (const cell of Array.isArray(row) ? (row as Rec[]) : []) {
+        if (cell && str(cell.quest) && str(cell.npc)) givenByNpc.add(str(cell.quest));
+      }
+    }
+  }
   return {
     gatedWithoutLine: (questId: string) => {
       const q = byId.get(questId);
       if (!q) return false;
       const req = Array.isArray(q.requires) ? q.requires.length : 0;
-      const giver = (q.quest_giver ?? null) as Rec | null;
-      return req > 0 && !!giver && !str(giver.locked_dialog);
+      return req > 0 && givenByNpc.has(questId) && !str(q.locked_dialog);
     },
   };
 }
@@ -185,12 +193,15 @@ export interface IdeaPlan {
   questEdits: Array<{ questId: string; edit: (q: Rec) => Rec }>;
   /** Drawn strings to add. */
   strings: Array<{ from: string; to: string; rel: string }>;
-  /** Lore to make readable where the pattern says it is found: on a map
-   *  object (spot null = no free object found, place it by hand) or in
-   *  a dungeon's lore list. */
+  /** Lore to make readable where the pattern says it is found (on a map
+   *  object — spot null = no free object found, place it by hand — or in
+   *  a dungeon's lore list), and quests to put on their giver's cell. */
   placements: Array<
     | { loreId: string; mapId: string; spot: { col: number; row: number; tile: string } | null }
     | { loreId: string; dungeonId: string }
+    /** A quest given by an NPC: tag the cell they stand on (null = not
+     *  placed on any map yet). */
+    | { questId: string; npcId: string; at: { mapId: string; col: number; row: number } | null }
   >;
 }
 
@@ -297,10 +308,7 @@ export function planIdea(idea: StoryIdea, form: IdeaForm, g: StoryGraph, input: 
           ? idea.anchor
           : cardFor[p.roles.find((r) => r.kinds.includes("quest") && cardFor[r.name]?.startsWith("quest:"))?.name ?? ""];
         if (line && quest) {
-          editQuest(quest, (q) => {
-            const giver = (q.quest_giver ?? null) as Rec | null;
-            return giver ? { ...q, quest_giver: { ...giver, locked_dialog: line } } : q;
-          });
+          editQuest(quest, (q) => ({ ...q, locked_dialog: line }));
         }
       }
       continue;
@@ -360,11 +368,22 @@ export function planIdea(idea: StoryIdea, form: IdeaForm, g: StoryGraph, input: 
       }
     }
     if (rel === "gives" && to.startsWith("quest:") && npcRecord(from)) {
-      const npc = npcRecord(from) as Rec;
-      editQuest(to, (q) => ({
-        ...q,
-        quest_giver: { npc_name: str(npc.name), npc_sprite: str(npc.sprite), start_dialog: str(q.description), end_dialog: "" },
-      }));
+      // The NPC gives the quest by standing on a cell tagged with it:
+      // tag the cell they stand on (their first placement).
+      const npcId = str((npcRecord(from) as Rec).id);
+      const questId = to.slice("quest:".length);
+      let at: { mapId: string; col: number; row: number } | null = null;
+      for (const m of input.maps) {
+        const grid = Array.isArray(m.grid) ? (m.grid as unknown[]) : [];
+        grid.forEach((row, r) => {
+          if (at || !Array.isArray(row)) return;
+          const c = (row as Rec[]).findIndex((cell) => cell && str(cell.npc) === npcId);
+          if (c >= 0) at = { mapId: str(m.id), col: c, row: r };
+        });
+        if (at) break;
+      }
+      plan.placements.push({ questId, npcId, at });
+      editQuest(to, (q) => (str(q.start_dialog) ? q : { ...q, start_dialog: str(q.description) }));
       // Keep the string too: the board draws the giver as its own card,
       // and this is what ties the quest to the NPC in the story.
       plan.strings.push({ from, to, rel: a.rel });

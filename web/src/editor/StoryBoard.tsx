@@ -228,7 +228,24 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
       // Make the lore readable where the idea says it's found.
       const notes: string[] = [];
       for (const pl of plan.placements) {
-        if ("dungeonId" in pl) {
+        if ("questId" in pl) {
+          // A quest given by an NPC: tag the cell they stand on.
+          if (pl.at) {
+            const { mapId, col, row } = pl.at;
+            await editDraftRecords(moduleId, "maps", (ms) =>
+              ms.map((m) => {
+                if (m.id !== mapId) return m;
+                const grid = (m.grid as Record<string, unknown>[][]).map((r, ri) =>
+                  ri === row ? r.map((c, ci) => (ci === col ? { ...c, quest: pl.questId } : c)) : r,
+                );
+                return { ...m, grid };
+              }),
+            );
+            notes.push(`The quest now sits on its giver's cell at (${col}, ${row}) of ${mapId} (Maps draft).`);
+          } else {
+            notes.push(`The giver isn't on any map yet: place them in the Map Editor and set their cell's Quest field.`);
+          }
+        } else if ("dungeonId" in pl) {
           await editDraftRecords(moduleId, "dungeons", (ds) =>
             ds.map((d) => (d.id === pl.dungeonId ? { ...d, lore: [...((d.lore as string[]) ?? []).filter((x) => x !== pl.loreId), pl.loreId] } : d)),
           );

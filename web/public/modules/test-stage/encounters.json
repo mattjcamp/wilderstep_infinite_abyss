@@ -15,20 +15,22 @@
       "darkness": false
     },
     {
-      "id": "brine_crawler",
-      "name": "Brine Crawler",
+      "id": "halven",
+      "name": "Halven",
       "description": "Who leads the raids?",
       "area": "dungeon",
-      "theme": "magical",
+      "theme": "humanoid",
       "tags": [
         "rolled"
       ],
       "level": 3,
       "weight": 0,
-      "monster_party_tile": "monster/animated_armor.png",
+      "monster_party_tile": "monster/hobgoblin.png",
       "monsters": [
-        "animated_armor",
-        "animated_armor"
+        "hobgoblin",
+        "hobgoblin",
+        "goblin",
+        "goblin"
       ],
       "custom_map": "",
       "darkness": false

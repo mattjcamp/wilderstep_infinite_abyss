@@ -98,12 +98,8 @@ function textsOf(input: StoryInput, drawn: StoryAnnotations): Text[] {
     const name = str(q.name) || id;
     add(`quest:${id}`, `${name} (quest description)`, q.description);
     for (const s of arr(q.steps)) add(`quest:${id}`, `${name}: step "${str(s.name) || str(s.kind)}"`, s.description);
-    const g = (q.quest_giver ?? null) as Rec | null;
-    if (g) {
-      const who = str(g.npc_name) || "giver";
-      add(`giver:${id}`, `${who}'s start dialog (${name})`, g.start_dialog);
-      add(`giver:${id}`, `${who}'s end dialog (${name})`, g.end_dialog);
-    }
+    add(`quest:${id}`, `${name}: start dialog`, q.start_dialog);
+    add(`quest:${id}`, `${name}: end dialog`, q.end_dialog);
   }
   for (const it of input.items) add(`item:${str(it.id)}`, `${str(it.name) || str(it.id)} (item)`, it.description);
   for (const e of input.encounters) add(`enc:${str(e.id)}`, `${str(e.name) || str(e.id)} (encounter)`, e.description);

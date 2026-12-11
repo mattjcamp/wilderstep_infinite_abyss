@@ -66,7 +66,6 @@ export interface WritingPrompt {
 }
 
 const isPerson = (n: StoryNode) => n.kind === "person";
-const isGiver = (n: StoryNode) => n.id.startsWith("giver:");
 
 /** The prose a card's record carries, for context. */
 function recordText(n: StoryNode, input: StoryInput): string {
@@ -77,10 +76,6 @@ function recordText(n: StoryNode, input: StoryInput): string {
       return str(find(input.npcs, id)?.personal_history);
     case "quest":
       return str(find(input.quests, id)?.description);
-    case "giver": {
-      const g = (find(input.quests, id)?.quest_giver ?? null) as Rec | null;
-      return g ? `Gives the quest ${str(find(input.quests, id)?.name) || id}. Says: “${str(g.start_dialog)}”` : "";
-    }
     case "enc":
       return str(find(input.encounters, id)?.description);
     case "item":
@@ -126,7 +121,6 @@ function cardFacts(n: StoryNode, graph: StoryGraph, input: StoryInput, skip: Set
 function targetOf(n: StoryNode, title: string): PromptTarget | undefined {
   const id = n.ref?.id;
   if (!id) return undefined;
-  if (n.id.startsWith("giver:")) return { kind: "giver_dialog", questId: id };
   if (n.id.startsWith("npc:")) return { kind: "npc_dialog", npcId: id, title };
   if (n.id.startsWith("quest:")) return { kind: "quest_description", questId: id };
   if (n.id.startsWith("enc:")) return { kind: "encounter_description", encounterId: id };
@@ -140,8 +134,7 @@ type Task = Pick<WritingPrompt, "task" | "lands" | "length" | "target">;
 /** What to write for "from rel to", and where it goes. */
 function taskFor(from: StoryNode, rel: string, to: StoryNode, hasText: boolean): Task {
   const fact = `${from.label} ${rel} ${to.label}`;
-  const dialog = (who: StoryNode) =>
-    isGiver(who) ? `${who.label}'s quest-giver dialog (start or end)` : `${who.label}'s dialog`;
+  const dialog = (who: StoryNode) => `${who.label}'s dialog`;
   if (rel.toLowerCase() === TELLS_OF) {
     if (from.kind === "lore")
       return hasText
@@ -158,6 +151,15 @@ function taskFor(from: StoryNode, rel: string, to: StoryNode, hasText: boolean):
       target: { kind: "new_lore", name: to.label, tellsOf: [to.id], ...(mapOf(from) ? { placeOn: mapOf(from) } : {}) },
     };
   }
+  // A person giving a quest speaks the quest's own lines: its offer
+  // (start) and turn-in (end) dialog.
+  if (rel.toLowerCase() === "gives" && isPerson(from) && to.kind === "quest" && to.ref?.id)
+    return {
+      task: `Write how ${from.label} offers ${to.label}: what they ask of the party, and what they say when it's done.`,
+      lands: `${to.label}'s start / end dialog, spoken by ${from.label}`,
+      length: "2–4 lines of dialog",
+      target: { kind: "giver_dialog", questId: to.ref.id },
+    };
   const speaker = isPerson(from) ? from : isPerson(to) ? to : null;
   if (speaker)
     return {
@@ -186,7 +188,6 @@ function landIn(teller: StoryNode, about: string): Omit<Task, "task"> {
   const target = targetOf(teller, about);
   if (teller.kind === "lore") return { lands: `Lore “${teller.label}” (add to its paragraphs)`, length: "1–3 sentences", target };
   if (teller.kind === "quest") return { lands: `${teller.label} (quest description)`, length: "1–2 sentences", target };
-  if (isGiver(teller)) return { lands: `${teller.label}'s quest-giver dialog`, length: "1–3 lines of dialog", target };
   if (isPerson(teller)) return { lands: `${teller.label}'s dialog`, length: "1–3 lines of dialog", target };
   return { lands: `${teller.label}'s description`, length: "1–2 sentences", target };
 }
@@ -318,10 +319,7 @@ export function planTextWrite(target: PromptTarget, text: string, opts: { giver?
       });
     case "giver_dialog": {
       const key = opts.giver === "end" ? "end_dialog" : "start_dialog";
-      return patch("quests", target.questId, (q) => {
-        const g = (q.quest_giver && typeof q.quest_giver === "object" ? q.quest_giver : {}) as Rec;
-        return { ...q, quest_giver: { ...g, [key]: join(g[key], t, " ") } };
-      });
+      return patch("quests", target.questId, (q) => ({ ...q, [key]: join(q[key], t, " ") }));
     }
     case "lore_add":
       return patch("lore", target.loreId, (l) => ({

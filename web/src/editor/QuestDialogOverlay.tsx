@@ -3,9 +3,9 @@
 /**
  * Modal overlay that opens when the party steps onto a cell tagged
  * with a `quest` id. The sim's `quest_encountered` event delivers the
- * quest record; this component renders the quest_giver's sprite +
- * name, the quest description, the start_dialog, and Accept / Decline
- * buttons.
+ * quest record; this component renders the giver's sprite + name
+ * (the NPC standing on the cell, passed in by the host), the quest
+ * description, the start_dialog, and Accept / Decline buttons.
  *
  *   - Accept — host calls `sim.markQuestAccepted(id)` so the tile
  *              never re-offers + writes the id into the save.
@@ -24,6 +24,11 @@ import { spriteUrl } from "@/data_model/spriteUrl";
 
 interface Props {
   quest: SimQuestRef;
+  /** Name of whoever offers the quest — the NPC on the cell. The
+   *  quest record itself names no giver. */
+  giverName?: string;
+  /** Sprite path of that NPC, if any. */
+  giverSprite?: string;
   /** True when the quest has already been accepted. The overlay
    *  switches to an in-progress / complete view: the Accept /
    *  Decline rows collapse to a single Close button. The exact copy
@@ -48,6 +53,8 @@ interface Props {
 
 export function QuestDialogOverlay({
   quest,
+  giverName: giverNameProp,
+  giverSprite: giverSpriteProp,
   alreadyAccepted = false,
   stepIdx = 0,
   stepCount = 0,
@@ -144,20 +151,17 @@ export function QuestDialogOverlay({
       window.removeEventListener("keydown", onKey, { capture: true });
   }, [actions, focusedAction, onAccept, onDecline]);
 
-  const giver = quest.quest_giver;
-  const giverSprite = giver?.npc_sprite
-    ? spriteUrl(giver.npc_sprite)
-    : null;
-  const giverName = giver?.npc_name ?? "Quest Giver";
+  const giverSprite = giverSpriteProp ? spriteUrl(giverSpriteProp) : null;
+  const giverName = giverNameProp || "Quest Giver";
   // Dialog text varies by state:
-  //   - complete  → giver's end_dialog (the handoff after success)
-  //   - accepted  → giver's start_dialog (reminder of the ask)
-  //   - offered   → giver's start_dialog (the offer itself)
+  //   - complete  → the quest's end_dialog (the handoff after success)
+  //   - accepted  → its start_dialog (reminder of the ask)
+  //   - offered   → its start_dialog (the offer itself)
   // Each falls back to the quest description / a generic line if
   // the record doesn't carry the targeted dialog string.
   const dialog = complete
-    ? giver?.end_dialog ?? "Thank you. The deed is done."
-    : giver?.start_dialog ?? quest.description ?? "They have a task for you.";
+    ? quest.end_dialog || "Thank you. The deed is done."
+    : quest.start_dialog || quest.description || "They have a task for you.";
 
   return (
     <div

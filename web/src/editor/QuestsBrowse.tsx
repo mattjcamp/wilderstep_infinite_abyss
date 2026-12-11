@@ -38,14 +38,12 @@ import type { LibraryCatalogEntry } from "@/data_model/ModuleSource";
 import { publishItems } from "@/data_model/publishClient";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
 import { EncounterPicker, type EncounterPickerEntry } from "./EncounterPicker";
-import { SpritePicker } from "./SpritePicker";
 import { ID_PATTERN, TagsPicker } from "./TagsPicker";
 import { usePublishServer } from "./usePublishServer";
 import { groupItemsByCategory } from "./itemTags";
 import { effectiveTagOrder } from "./mapTags";
 import { MapPickerField, MapTagOrderContext } from "./MapPickerDialog";
 
-const NPC_SPRITE_CONFIG = { category: "person", format: "path" } as const;
 
 const MODEL_KEY = "quests";
 const FILE_NAME = "quests.json";
@@ -177,20 +175,6 @@ interface TravelReward {
   message?: string;
 }
 
-interface QuestGiver {
-  npc_name: string;
-  npc_sprite: string;
-  start_dialog: string;
-  end_dialog: string;
-  /** Optional chatter shown after the quest is turned in — the giver
-   *  becomes a normal NPC and this is their line. The runtime falls
-   *  back to a generic thank-you when empty. */
-  post_dialog?: string;
-  /** Optional line before the quest is offered (a quest it `requires`
-   *  isn't turned in yet). The runtime falls back to a generic "not
-   *  now" when empty. */
-  locked_dialog?: string;
-}
 
 interface TileOp {
   map: string;
@@ -258,7 +242,17 @@ interface QuestRecord {
   requires?: string[];
   /** Notice-board ids (map cell `board`) the quest is posted on. */
   boards?: string[];
-  quest_giver?: QuestGiver;
+  /** What the giver says when offering the quest. The giver is
+   *  whoever offers it — an NPC standing on a cell tagged with this
+   *  quest, a notice board or a trigger. */
+  start_dialog?: string;
+  /** What the giver says at the turn-in. */
+  end_dialog?: string;
+  /** Optional line after turn-in; else the giver NPC's own dialog. */
+  post_dialog?: string;
+  /** Optional line before it's offered (a quest it `requires` isn't
+   *  turned in yet); else the giver NPC's own dialog. */
+  locked_dialog?: string;
   rewards?: Rewards;
   steps: QuestStep[];
 }
@@ -319,6 +313,9 @@ type LoadState =
       dungeons: DungeonSummary[];
       encounters: EncounterPickerEntry[];
       npcs: NpcSummary[];
+      /** Quest id → who gives it: "Name (map)" for each NPC standing
+       *  on a cell tagged with the quest. */
+      givers: Record<string, string[]>;
       /** Quests inherited from parents + libraries — saves keep only
        *  records that differ from these (see ownRecordsAfterEdit). */
       inherited: QuestRecord[];
@@ -386,7 +383,7 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
       ) as {
         maps?: Array<
           MapSummary & {
-            grid?: Array<Array<{ link?: { map_id?: string } | null } | null>>;
+            grid?: Array<Array<{ link?: { map_id?: string } | null; quest?: string; npc?: string } | null>>;
           }
         >;
       } | null;
@@ -458,6 +455,17 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
         id: n.id,
         name: n.name,
       }));
+      // Who gives each quest: the NPCs standing on its cells.
+      const npcName = new Map(npcs.map((n) => [n.id, n.name || n.id]));
+      const givers: Record<string, string[]> = {};
+      for (const m of rawMaps) {
+        for (const row of m.grid ?? []) {
+          for (const cell of row ?? []) {
+            if (!cell?.quest || !cell.npc) continue;
+            (givers[cell.quest] ??= []).push(`${npcName.get(cell.npc) ?? cell.npc} (${m.name || m.id})`);
+          }
+        }
+      }
 
       setState({
         kind: "ok",
@@ -467,6 +475,7 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
         items,
         maps,
         mapTagOrder: effectiveTagOrder(mapsMerged),
+        givers,
         dungeons,
         encounters,
         npcs,
@@ -877,6 +886,7 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
           maps={state.maps}
           dungeons={state.dungeons}
           npcs={state.npcs}
+          givenBy={state.givers[current.id] ?? []}
           encounters={state.encounters}
           existingTags={allTags}
           otherQuests={state.quests.filter((q) => q.id !== current.id).map((q) => ({ id: q.id, name: q.name, storyline: q.storyline }))}
@@ -964,9 +974,9 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
                             {q.steps?.length ?? 0} step
                             {(q.steps?.length ?? 0) === 1 ? "" : "s"}
                           </span>
-                          {q.quest_giver?.npc_name ? (
+                          {state.givers[q.id]?.length ? (
                             <span className="ml-2 text-[13px] text-parchment/60">
-                              · giver: {q.quest_giver.npc_name}
+                              · giver: {state.givers[q.id].map((g) => g.replace(/ \(.*\)$/, "")).join(", ")}
                             </span>
                           ) : null}
                           {Array.isArray(q.tags) && q.tags.length > 0 ? (
@@ -1014,6 +1024,7 @@ function QuestEditor({
   npcs,
   existingTags,
   otherQuests,
+  givenBy,
   onUpdate,
   onAddStep,
   onUpdateStep,
@@ -1027,6 +1038,7 @@ function QuestEditor({
   dungeons: DungeonSummary[];
   encounters: EncounterPickerEntry[];
   npcs: NpcSummary[];
+  givenBy: string[];
   existingTags: string[];
   onUpdate: (patch: Partial<QuestRecord>) => void;
   onAddStep: () => void;
@@ -1173,10 +1185,7 @@ function QuestEditor({
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="[&>section]:mt-0">
-          <QuestGiverEditor
-            giver={quest.quest_giver}
-            onUpdate={(giver) => onUpdate({ quest_giver: giver })}
-          />
+          <QuestDialogEditor quest={quest} givenBy={givenBy} onUpdate={onUpdate} />
         </div>
         <div className="[&>section]:mt-0">
           <RewardsEditor
@@ -1190,7 +1199,7 @@ function QuestEditor({
           <RequiresEditor
             requires={quest.requires ?? []}
             quests={otherQuests}
-            hasGiver={!!quest.quest_giver?.npc_name}
+            hasGiver={givenBy.length > 0}
             onChange={(requires) => onUpdate({ requires })}
           />
         </section>
@@ -1201,7 +1210,7 @@ function QuestEditor({
             maps={maps}
             quests={otherQuests}
             returnToGiver={quest.return_to_giver === true}
-            hasGiver={!!quest.quest_giver?.npc_name}
+            hasGiver={givenBy.length > 0}
             onChange={(start_triggers) => onUpdate({ start_triggers })}
           />
         </section>
@@ -1831,138 +1840,60 @@ function StepsGrid({
 
 // ── Quest Giver editor ──────────────────────────────────────────────
 
-const EMPTY_GIVER: QuestGiver = {
-  npc_name: "",
-  npc_sprite: "",
-  start_dialog: "",
-  end_dialog: "",
-};
+const DIALOG_FIELDS: Array<{
+  key: "start_dialog" | "end_dialog" | "post_dialog" | "locked_dialog";
+  label: string;
+  placeholder: string;
+}> = [
+  { key: "start_dialog", label: "Start dialog", placeholder: "Greetings, traveler…" },
+  { key: "end_dialog", label: "End dialog", placeholder: "You did it! Take this for your trouble." },
+  {
+    key: "post_dialog",
+    label: "After turn-in (optional)",
+    placeholder: "Blank: the giver's own NPC dialog shows instead.",
+  },
+  {
+    key: "locked_dialog",
+    label: "Before it's available (optional)",
+    placeholder: "Blank: the giver's own NPC dialog shows while a quest under “Only available after” isn't turned in.",
+  },
+];
 
-function QuestGiverEditor({
-  giver,
+/** The quest's lines, spoken by whoever gives it. The giver isn't set
+ *  here: put an NPC on a map cell and tag that cell with the quest. */
+function QuestDialogEditor({
+  quest,
+  givenBy,
   onUpdate,
 }: {
-  giver: QuestGiver | undefined;
-  onUpdate: (giver: QuestGiver | undefined) => void;
+  quest: QuestRecord;
+  givenBy: string[];
+  onUpdate: (patch: Partial<QuestRecord>) => void;
 }) {
-  const has = giver !== undefined;
-  const g = giver ?? EMPTY_GIVER;
   return (
     <section className="mt-4 rounded border border-parchment/10 bg-ink/30 p-2">
-      <div className="flex items-center justify-between">
-        <h3 className="text-[13px] uppercase tracking-wide text-parchment/75">
-          Quest Giver
-        </h3>
-        {has ? (
-          <button
-            type="button"
-            onClick={() => onUpdate(undefined)}
-            className="rounded border border-parchment/20 px-2 py-0.5 text-xs text-parchment/80 hover:border-ember/60 hover:bg-ember/30 hover:text-parchment"
-            title="Remove the quest_giver block from this quest."
-          >
-            Remove
-          </button>
+      <h3 className="text-[13px] uppercase tracking-wide text-parchment/75">Dialog</h3>
+      <p className="mt-1 text-xs text-parchment/65">
+        {givenBy.length ? (
+          <>Given by {givenBy.join(", ")}.</>
         ) : (
-          <button
-            type="button"
-            onClick={() => onUpdate({ ...EMPTY_GIVER })}
-            className="rounded border border-ember/50 bg-ember/20 px-2 py-0.5 text-xs text-parchment hover:bg-ember/40"
-          >
-            + Add
-          </button>
+          <>No NPC gives this quest. To add one, tag an NPC&apos;s cell with this quest in the map editor.</>
         )}
+      </p>
+      <div className="mt-2 grid gap-2">
+        {DIALOG_FIELDS.map((f) => (
+          <label key={f.key} className="block">
+            <span className="text-xs uppercase tracking-wide text-parchment/65">{f.label}</span>
+            <textarea
+              value={quest[f.key] ?? ""}
+              onChange={(e) => onUpdate({ [f.key]: e.target.value || undefined })}
+              rows={2}
+              placeholder={f.placeholder}
+              className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
+            />
+          </label>
+        ))}
       </div>
-      {has ? (
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">
-          <label className="block">
-            <span className="text-xs uppercase tracking-wide text-parchment/65">
-              NPC name
-            </span>
-            <input
-              type="text"
-              value={g.npc_name}
-              onChange={(e) =>
-                onUpdate({ ...g, npc_name: e.target.value })
-              }
-              placeholder="Old Hermit"
-              className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
-            />
-          </label>
-          <div className="block">
-            <span className="text-xs uppercase tracking-wide text-parchment/65">
-              NPC sprite
-            </span>
-            <div className="mt-0.5">
-              <SpritePicker
-                value={g.npc_sprite}
-                config={NPC_SPRITE_CONFIG}
-                onChange={(v) => onUpdate({ ...g, npc_sprite: v })}
-              />
-            </div>
-          </div>
-          <label className="block sm:col-span-2">
-            <span className="text-xs uppercase tracking-wide text-parchment/65">
-              Start dialog
-            </span>
-            <textarea
-              value={g.start_dialog}
-              onChange={(e) =>
-                onUpdate({ ...g, start_dialog: e.target.value })
-              }
-              rows={2}
-              placeholder="Greetings, traveler…"
-              className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
-            />
-          </label>
-          <label className="block sm:col-span-2">
-            <span className="text-xs uppercase tracking-wide text-parchment/65">
-              End dialog
-            </span>
-            <textarea
-              value={g.end_dialog}
-              onChange={(e) =>
-                onUpdate({ ...g, end_dialog: e.target.value })
-              }
-              rows={2}
-              placeholder="You did it! Take this for your trouble."
-              className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
-            />
-          </label>
-          <label className="block sm:col-span-2">
-            <span className="text-xs uppercase tracking-wide text-parchment/65">
-              Post-quest dialog (optional)
-            </span>
-            <textarea
-              value={g.post_dialog ?? ""}
-              onChange={(e) =>
-                onUpdate({ ...g, post_dialog: e.target.value })
-              }
-              rows={2}
-              placeholder="Good to see you again, friend. (Shown after turn-in — the giver becomes a normal NPC.)"
-              className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
-            />
-          </label>
-          <label className="block sm:col-span-2">
-            <span className="text-xs uppercase tracking-wide text-parchment/65">
-              Before it&apos;s available (optional)
-            </span>
-            <textarea
-              value={g.locked_dialog ?? ""}
-              onChange={(e) =>
-                onUpdate({ ...g, locked_dialog: e.target.value || undefined })
-              }
-              rows={2}
-              placeholder="Times are hard, friend. (Shown while a quest under “Only available after” isn't turned in yet.)"
-              className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
-            />
-          </label>
-        </div>
-      ) : (
-        <p className="mt-1 text-xs text-parchment/65">
-          No quest giver. Click <strong>+ Add</strong> to specify the NPC
-          who offers and accepts this quest.
-        </p>
-      )}
     </section>
   );
 }

@@ -2534,9 +2534,9 @@
       "id": "name_varnfell_coast_ash",
       "kind": "name",
       "text": "Ash",
-      "name_kind": "Person",
+      "name_kind": "Monster",
       "culture": "Varnfell coast",
-      "gender": "Any",
+      "gender": "Female",
       "writer": "Example",
       "status": "Ready"
     },
@@ -2830,6 +2830,46 @@
       "text": "the Ashen Court",
       "name_kind": "Faction",
       "culture": "Old Varn",
+      "gender": "n/a",
+      "writer": "ChatGPT",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_deep_voice",
+      "kind": "name",
+      "text": "The Deep Voice",
+      "name_kind": "Monster",
+      "culture": "Varnfell coast",
+      "gender": "Male",
+      "writer": "ChatGPT",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_true_compass",
+      "kind": "name",
+      "text": "The True Compass",
+      "name_kind": "Item",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "ChatGPT",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_sacred_trident",
+      "kind": "name",
+      "text": "The Sacred Trident",
+      "name_kind": "Item",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "ChatGPT",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_seeing_stone",
+      "kind": "name",
+      "text": "The Seeing Stone",
+      "name_kind": "Item",
+      "culture": "Varnfell coast",
       "gender": "n/a",
       "writer": "ChatGPT",
       "status": "Ready"

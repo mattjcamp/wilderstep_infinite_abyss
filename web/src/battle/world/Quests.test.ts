@@ -12,6 +12,7 @@ import {
   expandSpelunkingQuests,
   matchesLocation,
   parseQuestsFile,
+  withQuestGivers,
   type CombatLocation,
   type QuestState,
 } from "./Quests";
@@ -37,12 +38,8 @@ describe("parseQuestsFile (v2 envelope)", () => {
               map_id: "demo_map",
             },
           ],
-          quest_giver: {
-            npc_name: "Jerald",
-            npc_sprite: "person/hobbit2.png",
-            start_dialog: "Help me!",
-            end_dialog: "Thanks!",
-          },
+          start_dialog: "Help me!",
+          end_dialog: "Thanks!",
           rewards: { xp: 100, gold: 100, items: ["camping_supplies"] },
         },
       ],
@@ -53,10 +50,9 @@ describe("parseQuestsFile (v2 envelope)", () => {
     expect(q.id).toBe("rats");
     expect(q.name).toBe("The Giant Rats");
     expect(q.tags).toEqual(["rats"]);
-    expect(q.questGiver.npcName).toBe("Jerald");
-    expect(q.questGiver.npcSprite).toBe("person/hobbit2.png");
-    expect(q.questGiver.startDialog).toBe("Help me!");
-    expect(q.questGiver.endDialog).toBe("Thanks!");
+    expect(q.startDialog).toBe("Help me!");
+    expect(q.endDialog).toBe("Thanks!");
+    expect(q.giverName).toBe("");
     expect(q.rewards).toEqual({
       xp: 100,
       gold: 100,
@@ -1329,5 +1325,15 @@ describe("travel rewards", () => {
       row: 2,
       message: "",
     });
+  });
+});
+
+describe("withQuestGivers", () => {
+  it("names the NPC standing on a quest's cell as its giver", () => {
+    const defs = parseQuestsFile({ quests: [{ id: "favor", name: "Favor", steps: [] }, { id: "board", name: "Board", steps: [] }] });
+    const maps = [{ grid: [[{}, { npc: "wenna", quest: "favor" }], [{ quest: "board" }, null]] }];
+    const out = withQuestGivers(defs, maps, [{ id: "wenna", name: "Wenna" }]);
+    expect(out.find((d) => d.id === "favor")?.giverName).toBe("Wenna");
+    expect(out.find((d) => d.id === "board")?.giverName).toBe("");
   });
 });

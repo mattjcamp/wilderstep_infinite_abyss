@@ -2,7 +2,7 @@
 
 ## Purpose
 
-An authored adventure thread — a named sequence of objectives the party works through. Each Quest record names the quest, names the NPC that offers and accepts it (`quest_giver`), describes the reward block on completion (`rewards`), and embeds its [Quest Step](quest_step.md) records inline under `steps[]`.
+An authored adventure thread — a named sequence of objectives the party works through. Each Quest record names the quest, carries what its giver says (`start_dialog`, `end_dialog`, …), describes the reward block on completion (`rewards`), and embeds its [Quest Step](quest_step.md) records inline under `steps[]`.
 
 This model supersedes the older `quest_config.md` placeholder, which was a TBD stub for the same concept.
 
@@ -36,21 +36,18 @@ The "Used?" column reflects the v2 TypeScript implementation under `web/`. The c
 | `start_triggers` | object[] | no | Events that start the quest automatically, with no giver conversation. See *Automatic start triggers* below. | Yes |
 | `boards` | string[] | no | Notice-board ids the quest is posted on. See *Notice boards* below. | Yes |
 | `tags` | string[] | no | Editor-side organizational labels (e.g. `["main_story"]`, `["side", "temple_arc"]`). Purely for grouping in the browse view — gameplay doesn't read them. | TBD |
-| `quest_giver` | object | no | The NPC the player talks to in order to *offer* the quest (start dialog) and to *complete* it (end dialog). See *quest_giver shape* below. | TBD |
+| `start_dialog` | string | no | What the giver says when offering the quest (and as a reminder while it's under way). Falls back to `description`. | Yes |
+| `end_dialog` | string | no | What the giver says at the turn-in. | Yes |
+| `post_dialog` | string | no | Line when the party bumps the giver after turn-in. When absent the giver NPC's own dialog shows. | Yes |
+| `locked_dialog` | string | no | Line while a quest it `requires` isn't turned in yet. When absent the giver NPC's own dialog shows. | Yes |
 | `rewards` | object | no | What the party gets on completion. See *rewards shape* below. | TBD |
 | `steps` | object[] | yes | Ordered list of inline [Quest Step](quest_step.md) records; the party completes them in order. **Convention: one step (one objective) per quest** — see below. | TBD |
 
-## `quest_giver` shape
+## Who gives a quest
 
-A single inline object describing the NPC. The same NPC handles both the offer (start_dialog) and the completion handoff (end_dialog) — different speakers per stage aren't modelled today.
+The quest record names no giver. An NPC gives a quest by **standing on a map cell tagged with it**: the cell carries both `npc` and `quest`. Bumping that person shows the quest business first — the offer, a reminder while it's under way, the turn-in — and otherwise (quest turned in, or not offered yet) their own NPC dialog, unless `post_dialog` / `locked_dialog` is authored. A wandering giver takes the quest with them. The giver's name and sprite come from the [NPC](npc.md) record.
 
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `npc_name` | string | yes | Display name shown above the dialog box (e.g. `"Old Hermit"`). |
-| `npc_sprite` | string | yes | Sprite path relative to a module's `sprites/` folder (base art: `web/public/modules/default/sprites/`) (e.g. `"person/hobbit2.png"`). Same convention as Character `sprite`. |
-| `start_dialog` | string | yes | The dialog shown when the player first talks to the NPC, offering the quest. |
-| `end_dialog` | string | yes | The dialog shown when the player returns after completing the final step, accepting the completion. |
-| `post_dialog` | string | no | Chatter shown when the player bumps the giver AFTER the quest is turned in — the giver behaves like a normal NPC from then on (standard NPC dialog, no quest overlay). Falls back to a generic "thanks again" line when absent. |
+(Older data put a `quest_giver` block — `npc_name`, `npc_sprite` and the dialog lines — on the quest and the `quest` on a cell of its own. That block is gone; a bare `quest` cell with no NPC still offers the quest, as "Quest Giver".)
 
 ## `rewards` shape
 
@@ -96,11 +93,11 @@ A `travel` reward is how a quest unlocks a place the party can't otherwise reach
 
 A quest can begin three ways; any combination may be authored on one quest, and whichever happens first starts it. A started quest is never restarted.
 
-1. **Quest giver** — a map cell with `quest: "<id>"`. Bumping it opens the offer dialog (Accept / Decline).
+1. **Quest giver** — an NPC on a map cell with `quest: "<id>"`. Bumping them opens the offer dialog (Accept / Decline).
 2. **Automatic** — an event in `start_triggers` happens. No dialog: the quest starts and the player is notified.
 3. **Notice board** — the quest is listed on a board in `boards`, and the player picks it.
 
-Quests started the second or third way don't need a `quest_giver`. If `return_to_giver` is on, though, they do — otherwise there's no one to turn the quest in to (the editor warns).
+Quests started the second or third way don't need a giver. If `return_to_giver` is on, though, they do — otherwise there's no one to turn the quest in to (the editor warns).
 
 ## Automatic start triggers
 
@@ -131,7 +128,7 @@ A notice board is a map cell with `board: "<board_id>"` (Map Editor → Board). 
 "boards": ["hallowmere_board"]
 ```
 
-Bumping the board opens a list of every quest posted there that the party hasn't taken yet — name, description, "Posted by" (the `quest_giver.npc_name`, if any), the first step, and XP / gold. **Take** (or Enter) starts the quest with the usual New Quest notification; the board stays open so more can be taken. Taken quests drop off the board. One quest may be posted on several boards, and several cells may share one board id.
+Bumping the board opens a list of every quest posted there that the party hasn't taken yet — name, description, "Posted by" (the name of the NPC who gives it, if any), the first step, and XP / gold. **Take** (or Enter) starts the quest with the usual New Quest notification; the board stays open so more can be taken. Taken quests drop off the board. One quest may be posted on several boards, and several cells may share one board id.
 
 ## One objective per quest (convention, Dec 2026)
 
@@ -150,7 +147,6 @@ drawn string to chain later.
 
 ## Cross-references to other models
 
-- `quest_giver.npc_sprite` → sprite asset under a module's `sprites/person/` (base art: `web/public/modules/default/sprites/person/`).
 - `rewards.items[]` → [Item](item.md) ids.
 - `rewards.tile_remove[].map` / `rewards.tile_add[].map` → [Map](map.md) ids.
 - `rewards.travel.map` → [Map](map.md) id.
@@ -168,12 +164,8 @@ drawn string to chain later.
   "name": "The Lost Amulet",
   "description": "An old hermit asks the party to retrieve a family heirloom from the crypt where his ancestors are buried.",
   "tags": ["side", "temple_arc"],
-  "quest_giver": {
-    "npc_name": "Old Hermit",
-    "npc_sprite": "person/hobbit2.png",
-    "start_dialog": "Greetings, traveler. A family heirloom of mine lies in the crypt east of town. Would you retrieve it for me?",
-    "end_dialog": "You have my amulet! Bless you, hero. Take this for your trouble."
-  },
+  "start_dialog": "Greetings, traveler. A family heirloom of mine lies in the crypt east of town. Would you retrieve it for me?",
+  "end_dialog": "You have my amulet! Bless you, hero. Take this for your trouble.",
   "rewards": {
     "xp": 100,
     "gold": 50,
@@ -211,7 +203,7 @@ drawn string to chain later.
 ## Notes and open questions
 
 - **Steps are inline, not a separate catalog.** Same rationale as Dungeon Levels: no other record references steps by global id.
-- **Quest giver is one NPC for both stages.** If a future quest needs different speakers for offer vs. completion (e.g. you talk to NPC A to start, deliver to NPC B to finish), the natural evolution is `start_giver` / `end_giver` blocks or moving the dialogs onto the relevant `steps[]` entries.
+- **One set of lines per quest.** Whoever gives it speaks `start_dialog` / `end_dialog`. Different speakers for offer vs. completion would mean moving the lines onto the relevant `steps[]` entries.
 - **Rewards are applied atomically on completion.** All of `xp`, `gold`, `items`, `tile_remove`, `tile_add` fire together when the `end_dialog` is accepted; a `travel` reward is announced right after and taken when the player clicks Travel. Partial-completion rewards (e.g. "the first step pays you 20 gold") aren't modelled — those'd be `rewards` on individual `steps[]` entries instead.
 - **`tile_add.tile_id` references a Map Tile id, not a tile-palette item.** It's whatever value the runtime cell-painter uses to identify a tile type in `map_tiles.json`.
 - **Stub schema.** Likely future additions: starter trigger gating (which level / quest needs to be complete first), repeatable vs. one-shot, alternative completion paths, fail conditions.

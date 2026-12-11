@@ -297,12 +297,6 @@ interface NpcRecord extends RefRecord {
 interface QuestRecord {
   id: string;
   name?: string;
-  quest_giver?: {
-    npc_name?: string;
-    npc_sprite?: string;
-    start_dialog?: string;
-    end_dialog?: string;
-  };
   steps?: Array<{
     id?: string;
     kind?: string;
@@ -443,8 +437,7 @@ type LoadState =
        *  inspector's Dungeon / Quest dropdowns so authors pick from
        *  the catalog instead of typing ids by hand. Quests carry the
        *  full record (not just id+name) because the map editor also
-       *  reads quest_giver + steps for the on-map quest-giver sprite
-       *  + golden-glow rendering. */
+       *  reads steps for the golden-glow rendering. */
       availableDungeons: Array<{ id: string; name: string }>;
       availableQuests: QuestRecord[];
       /** Where NPCs and quest givers already stand on the module's
@@ -496,6 +489,10 @@ export function MapEditor({
   const searchParams = useSearchParams();
   const { available: publishAvailable } = usePublishServer();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
+  /** NPC records for the sim's event handler (which outlives renders):
+   *  a quest giver's name and sprite come from the NPC on the cell. */
+  const simNpcsRef = useRef<ReadonlyArray<{ id: string; name?: string; sprite?: string }>>([]);
+  if (state.kind === "ok") simNpcsRef.current = state.npcs as ReadonlyArray<{ id: string; name?: string; sprite?: string }>;
   const [activeBrush, setActiveBrush] = useState<string | null>(null);
   const [gridLinesOn, setGridLinesOn] = useState(false);
   /** Simulation mode state machine.
@@ -566,6 +563,8 @@ export function MapEditor({
   const [questEncounter, setQuestEncounter] = useState<{
     questId: string;
     quest: SimQuestRef;
+    giverName?: string;
+    giverSprite?: string;
     /** True when status has moved past "available". */
     alreadyAccepted: boolean;
     /** True when status === "completed" — the giver hands off rewards. */
@@ -992,9 +991,7 @@ export function MapEditor({
     /** Sync moored-boat overlays: from each cell's `boat_sprite` while
      *  painting, from the sim's live boat positions while simulating. */
     refreshBoatOverlays: () => void;
-    /** Sync the quest-giver sprite overlay (cells with `quest` set
-     *  render the quest's quest_giver.npc_sprite) AND the soft
-     *  golden glow drawn behind quest-relevant cells (givers,
+    /** Sync the soft golden glow drawn behind quest-relevant cells (givers,
      *  encounters tied to kill steps, items tied to fetch steps). */
     refreshQuestOverlays: () => void;
     /** Show / move the simulation party sprite. Sprite path is the
@@ -1628,7 +1625,6 @@ export function MapEditor({
       }
       const itemsById = new Map(items.map((i) => [i.id, i]));
       const npcsById = new Map(npcs.map((n) => [n.id, n]));
-      const questsById = new Map(availableQuests.map((q) => [q.id, q]));
       // Map id → sprite for the roamer renderer. Sprites are
       // already in the "monster/foo.png" shape the preload pipeline
       // consumes, so they slot straight into spriteKeys below.
@@ -1677,14 +1673,8 @@ export function MapEditor({
         if (i.icon) spriteKeys.add(`item/${i.icon}.png`);
       }
       for (const sprite of spawnSpriteById.values()) spriteKeys.add(sprite);
-      // Quest-giver NPC sprites — preload so the on-map overlay is
-      // ready as soon as a cell with `tile.quest` becomes visible.
-      for (const q of availableQuests) {
-        const sprite = q.quest_giver?.npc_sprite;
-        if (sprite && sprite.includes("/")) spriteKeys.add(sprite);
-      }
-      // NPC sprites from the npcs catalog — same rationale as
-      // quest-giver sprites. Tolerate bare-stem sprite paths
+      // NPC sprites from the npcs catalog — so the on-map overlay is
+      // ready as soon as the cell is visible. Tolerate bare-stem sprite paths
       // (e.g. "cleric1") by defaulting to the person/ folder.
       const resolveNpcSpriteKey = (raw: string | undefined): string => {
         if (!raw) return "";
@@ -1799,10 +1789,9 @@ export function MapEditor({
          *  this is visible, so visually the boat IS the party. Null
          *  when the party is on land. */
         partyBoatSprite: Phaser.GameObjects.Image | null = null;
-        /** Quest-giver overlay sprites keyed by "col,row" — the
-         *  NPC sprite from a quest's quest_giver, rendered on cells
-         *  with `tile.quest` set. Diff'd against questGiverIds the
-         *  same way encounter/item overlays are. */
+        /** Legacy quest-giver overlay sprites keyed by "col,row".
+         *  Unused now (givers are NPCs drawn by the NPC layer); kept
+         *  empty so teardown code stays simple. */
         questGiverOverlays: Map<string, Phaser.GameObjects.Image> = new Map();
         questGiverIds: Map<string, string> = new Map();
         /** Single Graphics layer that draws the soft golden halo
@@ -3095,54 +3084,8 @@ normalizeNpcBehavior(npc?.behavior) === "dance"
               }
             };
             sceneApiRef.current.refreshQuestOverlays = () => {
-              // ── Quest-giver sprite overlay ────────────────────────
-              // Diff'd against questGiverIds so unchanged cells skip
-              // sprite re-creation. Mirrors the encounter/item layer.
-              for (let r = 0; r < mapRecord.height; r++) {
-                for (let c = 0; c < mapRecord.width; c++) {
-                  const cell = gridRef.current[r]?.[c];
-                  const questId = cell?.quest ?? "";
-                  const key = `${c},${r}`;
-                  const currentId =
-                    sceneSelf.questGiverIds.get(key) ?? "";
-                  if (questId === currentId) continue;
-                  const existing = sceneSelf.questGiverOverlays.get(key);
-                  if (existing) {
-                    existing.destroy();
-                    sceneSelf.questGiverOverlays.delete(key);
-                    sceneSelf.questGiverIds.delete(key);
-                  }
-                  if (!questId) continue;
-                  const quest = questsById.get(questId);
-                  const sprite = quest?.quest_giver?.npc_sprite;
-                  if (
-                    !sprite ||
-                    !sprite.includes("/") ||
-                    !sceneSelf.textures.exists(sprite)
-                  ) {
-                    sceneSelf.questGiverIds.set(key, questId);
-                    continue;
-                  }
-                  const img = sceneSelf.add
-                    .image(
-                      c * TILE_SIZE + TILE_SIZE / 2,
-                      r * TILE_SIZE + TILE_SIZE / 2,
-                      sprite,
-                    )
-                    .setOrigin(0.5)
-                    .setDisplaySize(TILE_SIZE, TILE_SIZE)
-                    // Above items (70) and encounters (80) so the
-                    // quest-giver sits on top of any monster sprite
-                    // sharing the cell.
-                    .setDepth(85);
-                  const baseImg = sceneSelf.cells.get(key);
-                  if (baseImg && baseImg.isTinted) {
-                    img.setTint(baseImg.tintTopLeft);
-                  }
-                  sceneSelf.questGiverOverlays.set(key, img);
-                  sceneSelf.questGiverIds.set(key, questId);
-                }
-              }
+              // Quest givers are NPCs on the cell now — the NPC layer
+              // draws them; this pass only paints the halo.
               // ── Golden quest-relevance halo ───────────────────────
               // Computed wholesale each refresh — cheap, since the
               // total set is small and Graphics redraw is fast.
@@ -4039,13 +3982,19 @@ normalizeNpcBehavior(npc?.behavior) === "dance"
         // NPC dialog with their `post_dialog` (or a generic
         // thank-you) instead of the quest overlay. Mirrors the
         // play host so authors can test the behaviour in sim.
+        const giverNpc = ev.npcId ? simNpcsRef.current.find((n) => n.id === ev.npcId) : undefined;
+        const giverName = giverNpc?.name ?? "Quest Giver";
+        const giverSprite = giverNpc?.sprite;
         if (qstate?.status === "turned_in") {
-          const giver = ev.quest.quest_giver;
+          if (!ev.quest.post_dialog && ev.npcId) {
+            setNpcEncounterId(ev.npcId);
+            return;
+          }
           setGiverChatter({
-            name: giver?.npc_name ?? "Quest Giver",
-            sprite: giver?.npc_sprite,
+            name: giverName,
+            sprite: giverSprite,
             text:
-              giver?.post_dialog ??
+              ev.quest.post_dialog ||
               "Good to see you again, friend. I won't forget what you did for me.",
           });
           return;
@@ -4061,6 +4010,8 @@ normalizeNpcBehavior(npc?.behavior) === "dance"
         setQuestEncounter({
           questId: ev.questId,
           quest: ev.quest,
+          giverName,
+          giverSprite,
           alreadyAccepted:
             qstate?.status === "active" ||
             qstate?.status === "completed",
@@ -5413,6 +5364,8 @@ normalizeNpcBehavior(npc?.behavior) === "dance"
         ? (
             <QuestDialogOverlay
               quest={questEncounter.quest}
+              giverName={questEncounter.giverName}
+              giverSprite={questEncounter.giverSprite}
               alreadyAccepted={questEncounter.alreadyAccepted}
               stepIdx={questEncounter.stepIdx}
               stepCount={questEncounter.stepCount}

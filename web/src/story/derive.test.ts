@@ -11,7 +11,7 @@ const input: StoryInput = {
     {
       id: "town", name: "Town", tags: ["Town"],
       grid: grid(4, 4, {
-        "0,0": { quest: "relic" },
+        "0,0": { npc: "gareth", quest: "relic" },
         "1,0": { npc: "dreamer" },
         "2,0": { npc: "sheep" },
         "3,0": { board: "b1" },
@@ -27,6 +27,7 @@ const input: StoryInput = {
     { id: "dreamer", name: "Cercie", sprite: "person/person_female_villager_normal.png" },
     { id: "sheep", name: "Sheep", sprite: "person/animal_sheep.png" },
     { id: "bard", name: "Bjorn", sprite: "person/person_male_musician_lute.png" },
+    { id: "gareth", name: "Gareth", sprite: "person/person_male_villager_wealthy.png" },
   ],
   quests: [
     {
@@ -36,7 +37,6 @@ const input: StoryInput = {
     },
     {
       id: "relic", name: "The Relic",
-      quest_giver: { npc_name: "Gareth" },
       steps: [{ kind: "retrieve", item_id: "skull", map_id: "town", col: 1, row: 1 }],
     },
     { id: "bats", name: "Bats", boards: ["b1"], steps: [{ kind: "kill", encounter_id: "bats" }] },
@@ -57,7 +57,8 @@ describe("deriveStoryGraph", () => {
   it("reads places, people, givers and quest targets", () => {
     expect(node("map:camp")?.flags).toContain("start");
     expect(node("map:arena")).toBeUndefined();
-    expect(node("giver:relic")?.label).toBe("Gareth");
+    expect(node("npc:gareth")?.label).toBe("Gareth");
+    expect(g.edges).toContainEqual({ from: "npc:gareth", to: "quest:relic", rel: "gives", kind: "story" });
     expect(node("item:skull")?.at).toEqual([{ map: "town", col: 1, row: 1 }]);
     expect(node("npc:sheep")?.flags).toContain("animal");
     expect(g.edges).toContainEqual({ from: "npc:bard", to: "dungeon:crypt", rel: "held prisoner in", kind: "story" });
@@ -66,7 +67,7 @@ describe("deriveStoryGraph", () => {
   it("splits quests into threads, main first", () => {
     expect(g.threads[0]).toMatchObject({ main: true, quests: ["Revenge"] });
     expect(node("map:tower")?.thread).toBe(0);
-    expect(node("giver:relic")?.thread).not.toBe(0);
+    expect(node("npc:gareth")?.thread).not.toBe(0);
     expect(msgs).toMatch(/main story \(Revenge\) shares nothing with/);
   });
 
@@ -185,7 +186,7 @@ describe("suggested strings", () => {
     ],
     quests: input.quests.map((q) =>
       q.id === "relic"
-        ? { ...q, quest_giver: { npc_name: "Gareth", start_dialog: "The King's men took the Skull! Ask a fellow traveler... or Cercie." } }
+        ? { ...q, start_dialog: "The King's men took the Skull! Ask a fellow traveler... or Cercie." }
         : q,
     ),
   };
@@ -199,20 +200,20 @@ describe("suggested strings", () => {
   });
 
   it("suggests mentions no string covers yet", () => {
-    expect(has("giver:relic", "enc:king")?.rel).toBe("mentions");
-    expect(has("giver:relic", "enc:king")?.quote).toContain("King's men");
-    expect(has("giver:relic", "npc:dreamer")).toBeTruthy();
+    expect(has("quest:relic", "enc:king")?.rel).toBe("mentions");
+    expect(has("quest:relic", "enc:king")?.quote).toContain("King's men");
+    expect(has("quest:relic", "npc:dreamer")).toBeTruthy();
     expect(has("card:guild", "enc:king")).toBeTruthy();
   });
 
   it("skips cards a string already joins", () => {
-    expect(has("giver:relic", "item:skull")).toBeTruthy();
-    expect(has("giver:relic", "quest:relic")).toBeUndefined();
+    // The quest already retrieves the Skull, so its "Skull" mention adds nothing.
+    expect(has("quest:relic", "item:skull")).toBeUndefined();
   });
 
   it("skips dismissed suggestions", () => {
-    const d2 = { ...drawn, dismissed: ["giver:relic>enc:king"] };
-    expect(suggestStrings(story, deriveStoryGraph(story, d2), d2).find((s) => s.id === "giver:relic>enc:king")).toBeUndefined();
+    const d2 = { ...drawn, dismissed: ["quest:relic>enc:king"] };
+    expect(suggestStrings(story, deriveStoryGraph(story, d2), d2).find((s) => s.id === "quest:relic>enc:king")).toBeUndefined();
     expect(normalizeAnnotations({ cards: [], strings: [], dismissed: ["a>b", 3] }).dismissed).toEqual(["a>b"]);
   });
 
