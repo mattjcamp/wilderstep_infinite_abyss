@@ -1,6 +1,26 @@
 {
   "npcs": [
     {
+      "id": "1",
+      "name": "Brokk",
+      "sprite": "person/person_female_cleric.png",
+      "counter": null,
+      "personal_history": null,
+      "dialogs": [],
+      "behavior": "wander",
+      "rolled_name": true
+    },
+    {
+      "id": "2",
+      "name": "Ash",
+      "sprite": "person/halfling_male.png",
+      "counter": null,
+      "personal_history": null,
+      "dialogs": [],
+      "behavior": "wander",
+      "rolled_name": true
+    },
+    {
       "id": "creep",
       "name": "Creep",
       "sprite": "person/elf_male.png",

@@ -365,6 +365,9 @@ export function planIdea(idea: StoryIdea, form: IdeaForm, g: StoryGraph, input: 
         ...q,
         quest_giver: { npc_name: str(npc.name), npc_sprite: str(npc.sprite), start_dialog: str(q.description), end_dialog: "" },
       }));
+      // Keep the string too: the board draws the giver as its own card,
+      // and this is what ties the quest to the NPC in the story.
+      plan.strings.push({ from, to, rel: a.rel });
       continue;
     }
     plan.strings.push({ from, to, rel: a.rel });

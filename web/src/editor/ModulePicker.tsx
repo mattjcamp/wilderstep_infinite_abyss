@@ -11,6 +11,7 @@
  * committed to disk yet).
  */
 
+import { STORY_DRAFT_KEY, STORY_FILE } from "@/story/storyFile";
 import { editorModuleHref } from "./moduleRoutes";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -278,6 +279,10 @@ export function ModulePicker() {
           fileName: def.fileName,
           content,
         });
+      } else if (modelKey === STORY_DRAFT_KEY) {
+        // The Story Board's story.json isn't a data model, but it's
+        // module content: publish it with everything else.
+        items.push({ kind: "model", moduleId, modelKey, fileName: STORY_FILE, content });
       }
     }
 

@@ -11,7 +11,9 @@ import { getEditorModuleSource } from "@/data_model/sourceConfig";
 import { annotationsToFile, normalizeAnnotations, type StoryAnnotations } from "./derive";
 
 export const STORY_FILE = "story.json";
-const DRAFT_KEY = "story";
+/** Draft key of a module's story.json (Publish all drafts reads it). */
+export const STORY_DRAFT_KEY = "story";
+const DRAFT_KEY = STORY_DRAFT_KEY;
 
 export async function loadStory(moduleId: string): Promise<{ story: StoryAnnotations; isDraft: boolean }> {
   const draft = await loadDraft(moduleId, DRAFT_KEY);

@@ -102,4 +102,14 @@ describe("dungeon battle maps", () => {
     expect(refs.length).toBe(lvl.monsters.length);
     for (const ref of refs) expect(ref.custom_map).toBe("crypt_arena_1");
   });
+
+  it("carries each group's catalog encounter id, so quest kill steps can match it", () => {
+    const [lvl] = gen(record());
+    const refs = dungeonEncounterRefs(lvl);
+    expect(refs.length).toBeGreaterThan(0);
+    refs.forEach((ref, i) => {
+      expect(ref.id).toMatch(/^__dungeon_enc_/);
+      expect(ref.catalog_id).toBe(lvl.monsters[i].encounterId);
+    });
+  });
 });

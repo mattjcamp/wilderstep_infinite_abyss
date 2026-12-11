@@ -1,4 +1,27 @@
 {
   "_comment": "Test Stage overrides of default lore (merged by id).",
-  "lore": []
+  "lore": [
+    {
+      "id": "notes_on_the_raids",
+      "name": "Notes on The Raids",
+      "tags": [
+        "rolled"
+      ],
+      "xp": 25,
+      "paragraphs": [
+        "(To be written.)"
+      ]
+    },
+    {
+      "id": "an_account_of_deepforge_hold",
+      "name": "An Account of Deepforge Hold",
+      "tags": [
+        "rolled"
+      ],
+      "xp": 25,
+      "paragraphs": [
+        "(To be written.)"
+      ]
+    }
+  ]
 }

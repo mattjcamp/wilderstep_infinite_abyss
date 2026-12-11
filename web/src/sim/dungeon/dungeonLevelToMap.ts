@@ -249,6 +249,8 @@ export function dungeonEncounterRefs(
 ): Array<{
   id: string;
   name: string;
+  /** The catalog encounter this group came from (encounters.json id). */
+  catalog_id?: string;
   monster_party_tile?: string;
   monsters: string[];
   /** Arena map for this group's fight (DungeonMonster.customMap). */
@@ -282,6 +284,7 @@ export function dungeonEncounterRefs(
     return {
       id: `__dungeon_enc_${m.id}__`,
       name: m.encounterName,
+      ...(m.encounterId ? { catalog_id: m.encounterId } : {}),
       monster_party_tile: spritePath,
       monsters: m.encounterNames.length > 0
         ? [...m.encounterNames]

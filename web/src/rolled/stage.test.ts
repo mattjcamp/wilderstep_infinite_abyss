@@ -74,3 +74,32 @@ describe("readStage", () => {
     expect(roleFromSprite("person/odd.png")).toBe("Any");
   });
 });
+
+describe("drawn sites and readables (no ids)", () => {
+  const m = [
+    {
+      id: "ov", tags: ["Overview"], width: 4, height: 2,
+      grid: grid(4, 2, {
+        "0,0": { id: "cave_entrance" },
+        "1,0": { id: "overworld_ruins" },
+        "2,0": { id: "cave_entrance", link: { map_id: "t", x: 0, y: 0 } },
+        "3,0": { id: "object_signpost" },
+        "0,1": { link: { map_id: "t", x: 0, y: 0 } },
+      }),
+    },
+    {
+      id: "t", tags: ["Town"], width: 3, height: 1,
+      grid: grid(3, 1, { "0,0": { id: "object_book" }, "1,0": { id: "object_notice_board", board: "b" }, "2,0": { id: "cave_entrance", link: { map_id: "ov", x: 0, y: 1 } } }),
+    },
+  ];
+  const st = readStage({ maps: m, npcs: [], questIds: [], start: { map_id: "ov", col: 0, row: 1 } });
+  it("counts entrance tiles on the overview as dungeon sites, not linked ones or ones in town", () => {
+    expect(st.dungeonSites).toEqual([
+      { map: "ov", col: 0, row: 0, dungeonId: "", tile: "cave_entrance" },
+      { map: "ov", col: 1, row: 0, dungeonId: "", tile: "overworld_ruins" },
+    ]);
+  });
+  it("counts readable objects as lore spots, not notice boards", () => {
+    expect(st.loreSpots.map((l) => `${l.map}:${l.tile}`)).toEqual(["ov:object_signpost", "t:object_book"]);
+  });
+});

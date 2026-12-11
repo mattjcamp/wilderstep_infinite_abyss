@@ -25,6 +25,11 @@
       "id": "test-stage",
       "title": "Test Stage",
       "role": "playable"
+    },
+    {
+      "id": "adventure-stage",
+      "title": "Adventure Stage",
+      "role": "library"
     }
   ]
 }

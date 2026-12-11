@@ -28,6 +28,7 @@ import {
   RULE_CHECKS,
   RULE_ROLE_KINDS,
   RULE_SETS,
+  isPremise,
   ruleFits,
   ruleProblems,
   ruleToRow,
@@ -255,13 +256,25 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
               <div className="flex flex-wrap items-start gap-4">
                 <section className="w-64 rounded border border-parchment/15 bg-ink/30 p-3 text-sm">
                   <p className="text-[12px] uppercase tracking-wide text-parchment/55">Looks for</p>
-                  {startRole ? (
+                  {isPremise(rule) ? (
+                    <div className="mt-2 rounded border-2 border-dashed border-sky-400/50 px-2 py-1.5">
+                      <p className="font-semibold text-sky-100">Nothing — a premise</p>
+                      <p className="text-[12px] text-parchment/65">
+                        Starts a rolled world from nothing. Its first role{rule.roles[0] ? <> (<b>[{rule.roles[0].name}]</b>)</> : null} is the
+                        main antagonist; the main quest is to defeat it.
+                      </p>
+                    </div>
+                  ) : startRole ? (
                     <div className="mt-2 rounded border-2 px-2 py-1.5" style={{ borderColor: "#c8553d", background: styleOf(startRole.kinds).fill }}>
                       <p className="font-semibold text-parchment">[{startRole.name}]</p>
                       <p className="text-[12px] text-parchment/65">a card that is a {startRole.kinds.join(" or ") || "—"}</p>
                     </div>
                   ) : (
                     <p className="mt-2 text-ember">Pick a starting role (click a card, then “Start from here”).</p>
+                  )}
+                  {!isPremise(rule) && (
+                    <button className={`${small} mt-2`} title="Clear the starting role: the rule becomes a premise that starts a rolled world"
+                      onClick={() => edit((r) => ({ ...r, starts_from: "" }))}>Make it a premise</button>
                   )}
                   <p className="mt-3 text-[12px] text-parchment/60">and that…</p>
                   <ul className="mt-1 space-y-1">
@@ -403,7 +416,13 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
               </div>
             ) : null}
 
-            {rule && graphData && (
+            {rule && isPremise(rule) && (
+              <div className="rounded border border-sky-400/25 bg-sky-950/20 p-3 text-sm text-parchment/80">
+                A premise isn&apos;t offered as an Idea; it&apos;s used when rolling a world (step 7). Move a role to the
+                front of Roles to make it the antagonist.
+              </div>
+            )}
+            {rule && graphData && !isPremise(rule) && (
               <div className="rounded border border-emerald-400/25 bg-emerald-950/20 p-3 text-sm">
                 <p className="font-semibold text-emerald-200">Fits on {moduleId}&apos;s board: {fits.length} card(s)</p>
                 {fits.length ? (

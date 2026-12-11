@@ -136,7 +136,7 @@ import {
   TILE_STAIRS_DOWN,
 } from "@/battle/world/Dungeon";
 import { dungeonSpriteKeys } from "@/sim/dungeon/tileMapping";
-import type { EncounterTemplate } from "@/battle/world/Encounters";
+import { encounterTemplateFromRaw, type EncounterTemplate } from "@/battle/world/Encounters";
 import {
   MapSimulation,
   type LockEncounterOptions,
@@ -7238,6 +7238,9 @@ export function PlayHost() {
       // just don't get the guarantee.
       const accepted = new Set<string>(save.acceptedQuests ?? []);
       const requiredByFloor = new Map<number, string[]>();
+      // Kill steps that name their exact encounter + floor (a villain
+      // on the bottom floor) get that encounter, as itself.
+      const requiredEncByFloor = new Map<number, EncounterTemplate[]>();
       for (const q of cat.quests) {
         if (!accepted.has(q.id)) continue;
         const steps =
@@ -7246,12 +7249,25 @@ export function PlayHost() {
               kind?: string;
               dungeon_id?: string;
               dungeon_level?: number;
+              encounter_id?: string;
               params?: { monster_id?: string } | null;
             }>;
           }).steps ?? [];
         for (const s of steps) {
           if (s.kind !== "kill") continue;
           if (s.dungeon_id !== dungeonId) continue;
+          if (s.encounter_id && typeof s.dungeon_level === "number" && Number.isFinite(s.dungeon_level)) {
+            // Hydrate the raw record (monster_party_tile → monsterPartyTile)
+            // so the placed villain draws its own sprite.
+            const raw = cat.encounters.find((e) => e.id === s.encounter_id);
+            const enc = raw ? encounterTemplateFromRaw(raw as unknown as Parameters<typeof encounterTemplateFromRaw>[0]) ?? undefined : undefined;
+            if (enc) {
+              const fi = Math.max(0, s.dungeon_level - 1);
+              const list = requiredEncByFloor.get(fi) ?? [];
+              if (!list.some((e) => e.id === enc.id)) list.push(enc);
+              requiredEncByFloor.set(fi, list);
+            }
+          }
           const monsterId = s.params?.monster_id;
           if (!monsterId) continue;
           const lvl = s.dungeon_level;
@@ -7271,6 +7287,7 @@ export function PlayHost() {
             encounters: encountersByArea,
             monsterDifficulty,
             requiredMonstersByFloor: requiredByFloor,
+            requiredEncountersByFloor: requiredEncByFloor,
           }),
         dungeonId,
       );
@@ -10092,6 +10109,8 @@ function buildDungeonCatalog(
   ).map((e) => ({
     id: e.id,
     name: e.name,
+    // The real encounter id, so kill steps credit dungeon fights.
+    catalog_id: e.catalog_id,
     description: encDescriptionByName.get(e.name),
     monster_party_tile: e.monster_party_tile,
     monsters: e.monsters,
@@ -10168,7 +10187,9 @@ function creditKillStep(
     save,
     combat
       ? {
-          encounterId: combat.encounter?.id ?? null,
+          // Dungeon groups carry a synthetic id; the catalog id is what
+          // a quest's kill step names.
+          encounterId: combat.encounter?.catalog_id ?? combat.encounter?.id ?? null,
           monsters: combat.monsters,
         }
       : null,

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { deriveStoryGraph, normalizeAnnotations, type StoryInput } from "./derive";
 import { fillShape, ideasFor, normalizePatterns, planIdea, roleTokens } from "./ideas";
 
-const patterns = normalizePatterns(JSON.parse(readFileSync(path.resolve(__dirname, "../../public/modules/default/patterns.json"), "utf8")));
+const patterns = normalizePatterns(JSON.parse(readFileSync(path.resolve(__dirname, "./__fixtures__/patterns.json"), "utf8")));
 const P = (id: string) => patterns.find((p) => p.id === id)!;
 
 const grid = (w: number, h: number, put: Record<string, Record<string, unknown>>) =>
@@ -65,7 +65,11 @@ describe("planIdea", () => {
     expect(plan.quests).toHaveLength(1);
     expect(plan.quests[0]).toMatchObject({ id: "into_the_tunnel", name: "Into the Tunnel", description: "Find where the raiders came in." });
     expect(plan.quests[0].quest_giver).toMatchObject({ npc_name: "Cercie", npc_sprite: "person/person_female_villager_normal.png" });
-    expect(plan.strings).toEqual([{ from: "npc:cercie", to: "card:the_tunnel_under_the_shrine", rel: "knows" }]);
+    expect(plan.strings).toEqual([
+      { from: "npc:cercie", to: "card:the_tunnel_under_the_shrine", rel: "knows" },
+      // The giver stays tied to the quest on the board (the giver card is its own card).
+      { from: "npc:cercie", to: "quest:into_the_tunnel", rel: "gives" },
+    ]);
   });
 
   it("captive who knows: a rescue quest that meets the captive and unlocks the next", () => {

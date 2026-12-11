@@ -5,7 +5,7 @@ import { normalizePatterns } from "./ideas";
 import { deriveStoryGraph, normalizeAnnotations } from "./derive";
 import { newRule, removeRole, renameRole, rowToRule, rowToTsv, ruleFits, ruleFromSelection, ruleProblems, ruleToRow, SHEET_COLUMNS } from "./rules";
 
-const raw = JSON.parse(readFileSync(path.resolve(__dirname, "../../public/modules/default/patterns.json"), "utf8"));
+const raw = JSON.parse(readFileSync(path.resolve(__dirname, "./__fixtures__/patterns.json"), "utf8"));
 const patterns = normalizePatterns(raw);
 const rowsTsv = readFileSync(path.resolve(__dirname, "../../../resources/fragments/patterns-starter.tsv"), "utf8").trim().split("\n");
 

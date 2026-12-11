@@ -1262,6 +1262,13 @@ export interface GenerateLevelOptions {
    *  force-placed encounter chosen from the pool. Empty / omitted =
    *  no guarantees beyond what the encounter sampler produces. */
   requiredMonsterIds?: ReadonlyArray<string>;
+  /** Exact encounters the caller wants on this floor — a quest kill
+   *  step that names its `encounter_id`, `dungeon_id` and
+   *  `dungeon_level` (a villain waiting on the bottom floor). Each is
+   *  force-placed, as itself, unless one with that id already landed.
+   *  Unlike `requiredMonsterIds` the encounter isn't picked from the
+   *  pool, so the fight credits the step that asked for it. */
+  requiredEncounters?: ReadonlyArray<EncounterTemplate>;
   /** Deterministic seed. Required so dungeons regenerate identically
    *  across sessions. */
   seed: number;
@@ -1511,11 +1518,10 @@ export function generateDungeonLevel(opts: GenerateLevelOptions): DungeonLevel {
   // who accepts "Kill the Giant Rats" can roll a floor that has
   // zero rats, with no way to make progress.
   if (
-    opts.requiredMonsterIds &&
-    opts.requiredMonsterIds.length > 0 &&
-    opts.encounters
+    (opts.requiredMonsterIds && opts.requiredMonsterIds.length > 0 && opts.encounters) ||
+    (opts.requiredEncounters && opts.requiredEncounters.length > 0)
   ) {
-    const areaPool = opts.encounters[opts.encounterArea ?? "dungeon"] ?? [];
+    const areaPool = opts.encounters?.[opts.encounterArea ?? "dungeon"] ?? [];
     const placedMonsterIds = new Set<string>();
     for (const m of monsters) {
       for (const id of m.encounterNames) placedMonsterIds.add(id);
@@ -1530,22 +1536,39 @@ export function generateDungeonLevel(opts: GenerateLevelOptions): DungeonLevel {
         usedRooms.add(i);
       }
     }
-    for (const requiredId of opts.requiredMonsterIds) {
-      if (placedMonsterIds.has(requiredId)) continue;
+    // Exact encounters first (a quest's named fight), then monsters.
+    const wanted: Array<{ requiredId: string; exact?: EncounterTemplate }> = [
+      ...(opts.requiredEncounters ?? [])
+        .filter((e) => e.monsters.length > 0 && !monsters.some((m) => m.encounterId === e.id))
+        .map((e) => ({ requiredId: e.id, exact: e })),
+      ...(opts.requiredMonsterIds ?? []).map((requiredId) => ({ requiredId })),
+    ];
+    for (const { requiredId, exact } of wanted) {
+      if (!exact && placedMonsterIds.has(requiredId)) continue;
       // Find an encounter in the area pool whose roster contains
       // the required id. Prefer encounters in the floor's level
       // band, but fall back to anything that includes the monster
       // if no band match exists (better to force a slightly off-
       // band fight than to fail the quest objective entirely).
-      const containing = areaPool.filter((e) =>
-        e.monsters.includes(requiredId),
-      );
-      if (containing.length === 0) continue;
-      const inBand = containing.filter(
-        (e) => e.level >= profile.encMin && e.level <= profile.encMax,
-      );
-      const pool = inBand.length > 0 ? inBand : containing;
-      const enc = pool[Math.floor(rng() * pool.length)];
+      let enc: EncounterTemplate;
+      if (exact) {
+        // A raw record may carry only `monster_party_tile`; fall back to
+        // it, then to the lead monster (as the sampler does), so the
+        // placed group always has something to draw.
+        const raw = exact as EncounterTemplate & { monster_party_tile?: string };
+        enc = { ...exact, monsterPartyTile: exact.monsterPartyTile || raw.monster_party_tile || exact.monsters[0] };
+      }
+      else {
+        const containing = areaPool.filter((e) =>
+          e.monsters.includes(requiredId),
+        );
+        if (containing.length === 0) continue;
+        const inBand = containing.filter(
+          (e) => e.level >= profile.encMin && e.level <= profile.encMax,
+        );
+        const pool = inBand.length > 0 ? inBand : containing;
+        enc = pool[Math.floor(rng() * pool.length)];
+      }
       // Pick the first un-used non-entrance room.
       let placedAt: { col: number; row: number } | null = null;
       for (let i = 1; i < rooms.length; i++) {

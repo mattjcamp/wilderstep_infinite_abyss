@@ -468,7 +468,37 @@ the same board.
    in `dismissed`). On the original The Crystal Skull module the top
    suggestions are Sacred theft (Orc King + Skull) and Captive who knows
    (Bjorn) — the two fixes made by hand on Test Stage.
-7. Only then: running rules to roll worlds.
+7. **Rolling worlds.** Design settled (Dec 2026), see *Rolling worlds* below.
+   **Built so far:** premises (a Patterns row with a blank "Starts from";
+   the import, Rule Board and Ideas understand it) and three starter
+   premises in `resources/fragments/premises-to-paste.tsv`. The stage:
+   **Adventure Stage** (overview + Stonekeep), used by Test Stage; the stage
+   reader now also reads drawn entrance tiles and readable objects with no
+   ids. **First slice built (Dec 2026):** Story Board → **Roll a world**
+   (seed, Ideas budget) runs Premise → main quest → Expand → Validate
+   (`web/src/rolled/rollWorld.ts`) and writes quests and lore (tagged
+   `rolled`), the cast townsfolk's names (`rolled_name` on the NPC) and
+   `story.json` into the module's drafts; **Clear roll** takes it all out.
+   A roll ignores the module's own quests and never edits them. On the
+   stage, 40 of 40 seeds validate (one main story, every quest can start).
+   **Casting built (Dec 2026)** (`web/src/rolled/castRoll.ts`): rolled
+   places become dungeons on the stage's dungeon sites (the antagonist's
+   lair on the farthest, 3 floors, a boss bottom floor; the rest 2 floors,
+   difficulty rising with distance; every entrance gets
+   `show_link_placard` and a description from the story — "The lair of
+   …", "… dwells here." — or, failing that, a line for its look); the
+   antagonist becomes an encounter
+   (monsters from a level 3–5 catalog encounter, weight 0 so it's never a
+   random fight) that the main quest kills on the lair's bottom floor;
+   quests with no objective reach the bottom of a dungeon tied to them (else
+   the nearest free one); a captive of the antagonist is the lair's
+   prisoner; givers get the quest on their townsperson's own cell; rolled
+   lore goes in a dungeon it's found in, else on a free book or signpost.
+   Map edits remember each cell's previous value (`rolled_cells`), so Clear
+   roll puts back only what the roll changed. **Engine change:** a dungeon
+   kill step that names `encounter_id` + `dungeon_level` now gets exactly
+   that encounter placed on that floor (`requiredEncounters`), for
+   hand-written quests too.
 
 Steps 1–3 are the narrative-hole patcher for The Crystal Skull and every module
 after it, even if the generator never ships.
@@ -518,6 +548,64 @@ features (dashed strings, loose cards, separate clusters), not as a list.
 - Does a rule's text live on the rule (fragments per card and string)?
 - Is the story board a Wilderstep feature, a standalone "writing helper", or
   both (a shared core with a Wilderstep data adapter)?
+
+## Rolling worlds (step 7) — design, Dec 2026
+
+**The generator is an automatic Story Board user.** Everything built in
+steps 1–6 is its engine; a rolled module is an ordinary module that opens on
+the Story Board like any other, with its threads, holes and writing prompts.
+
+| Generator step | What it does | Built from |
+|---|---|---|
+| **Stage** | The fixed world: an overview map and a town, drawn by hand. Rolls cast onto it. | `readStage` (`web/src/rolled/stage.ts`): dungeon sites, NPC spots with roles, lore spots, the notice board |
+| **Premise** | One premise rule starts the world: the core conflict. Its first role is the main antagonist. | Patterns tab rows with a blank "Starts from" |
+| **Expand** | Repeatedly pick (weighted, seeded) from the top-ranked ideas on the graph so far and apply them, until a budget is met. Open roles prefer existing cards, else new ones. | `rankIdeas`, `planIdea` — the ranking that helps the designer keeps rolls coherent |
+| **Quests** | One objective each, chained, from the patterns that add quests; plus the main quest: *defeat* the antagonist. | Patterns (meet / defeat / unlocks), one-objective convention |
+| **Validate** | No separate threads, no unbuilt cards, no unreachable places; otherwise backtrack or reroll. | The board's checks |
+| **Cast** | People to NPC spots by role, places and dungeons to dungeon sites, lore to lore spots, side quests to the board, creatures to catalog encounters by theme and level. | Make it real + `readStage` |
+| **Text** | Each writing prompt filled from a matching fragment where one exists; the rest left open. | Writing prompts + fragments |
+| **Compile** | Records + `story.json` into the rolled module (Test Stage, which extends the stage). Same seed, same module. | The module format, unchanged |
+
+**Decisions (Matt, Dec 2026):** Matt draws a new stage; premises live in the
+Patterns tab (blank "Starts from"); rolls land in the Test Stage sandbox and
+are viewed on the Story Board (Discard undoes one).
+
+**First slice, once the stage exists:** a **Roll** button that runs Stage →
+Premise → Expand → Quests → Validate into Test Stage — gold cards, strings and
+quest records, seeded and rerollable — with no map changes. Expect repeats
+with the first handful of patterns: the slice is how the library's gaps show.
+
+### What the stage needs (checklist for drawing it)
+
+A stage is a module drawn the normal way (it `extends` default); Test Stage
+then extends the stage. The stage reader finds everything below with no
+markup:
+
+- **Start position** (`party.json`) on a map from which the overview and the
+  town are reachable by links. Battle arenas are ignored.
+- **One map tagged `Overview`** and **one tagged `Town`**, linked both ways;
+  interiors (tagged house / inn / shop / building / shrine) linked from the
+  town are fine.
+- **Dungeon entrances** on the overview: at least 3, better 5–6, spread by
+  distance from town (distance will set difficulty). Just draw the tile — a
+  cave entrance, mine, ruins or watchtower counts with no dungeon id (a cell
+  with a `dungeon` id counts too). Entrance tiles that `link` somewhere are
+  left alone.
+- **Townsfolk placeholders** — NPCs **placed on the town map** (a cell's
+  NPC field; records alone aren't spots) whose sprite is a
+  `person/` sprite, no shop counter, not a musician. The sprite sets the
+  role: `_cleric` Priest, `_fighter`/`_paladin` Guard captain, `_druid`
+  Hermit, `_villager_noble` Elder, `_villager_wealthy` Merchant,
+  `_villager_poor`/`_villager_normal` Villager, `_wizard`/`_alchemist`
+  Scholar, `_ranger` Hunter, `_thief` Rogue. Aim for 6–8 covering several
+  roles; at least 3.
+- **Lore spots** — readable objects drawn as tiles (book, signpost,
+  gravestone, statue, plaque, shelf); no `lore` id needed. A few in town or its
+  interiors, one or two on the overview.
+- **A notice board** — a cell with `board` — in town, for side quests.
+- **Kept as authored:** shopkeepers (`counter`), animals, musicians,
+  monsters and statues stay as you draw them.
+- **No authored quests** — leave `quest` cells off the stage.
 
 ## References and further reading
 

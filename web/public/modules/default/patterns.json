@@ -208,11 +208,6 @@
           "from": "lore",
           "rel": "tells of",
           "to": "event"
-        },
-        {
-          "from": "lore",
-          "rel": "found in",
-          "to": "place"
         }
       ],
       "prompts": {
@@ -416,72 +411,243 @@
       "notes": "From Cercie, a hole in The Crystal Skull"
     },
     {
-      "id": "P007",
-      "name": "Mystery with a cause",
-      "shape": "[event] had no known cause; [culprit] caused it, and [clue] points to them",
+      "id": "P101",
+      "name": "Stolen relic",
+      "shape": "In [theft], [villain] stole [relic] from [shrine], and [curse] followed",
       "roles": [
         {
-          "name": "event",
+          "name": "villain",
           "kinds": [
-            "event",
-            "secret"
-          ]
-        },
-        {
-          "name": "culprit",
-          "kinds": [
-            "person",
             "creature",
-            "faction",
-            "power"
+            "person"
           ]
         },
         {
-          "name": "clue",
+          "name": "relic",
           "kinds": [
-            "lore",
-            "item",
-            "secret"
+            "item"
+          ]
+        },
+        {
+          "name": "shrine",
+          "kinds": [
+            "place"
+          ]
+        },
+        {
+          "name": "theft",
+          "kinds": [
+            "event"
+          ]
+        },
+        {
+          "name": "curse",
+          "kinds": [
+            "event"
           ]
         }
       ],
-      "starts_from": "event",
-      "fits_when": [
-        {
-          "check": "lacks",
-          "arg": "caused"
-        }
-      ],
+      "starts_from": "",
+      "fits_when": [],
       "adds": [
         {
-          "from": "culprit",
+          "from": "villain",
           "rel": "caused",
-          "to": "event"
+          "to": "theft"
         },
         {
-          "from": "clue",
-          "rel": "tells of",
-          "to": "event"
+          "from": "theft",
+          "rel": "took",
+          "to": "relic"
         },
         {
-          "from": "clue",
-          "rel": "points to",
-          "to": "culprit"
+          "from": "theft",
+          "rel": "took from",
+          "to": "shrine"
+        },
+        {
+          "from": "theft",
+          "rel": "caused",
+          "to": "curse"
+        },
+        {
+          "from": "villain",
+          "rel": "holds",
+          "to": "relic"
         }
       ],
       "prompts": {
-        "culprit": "Who or what really caused it?",
-        "clue": "What points to them?"
+        "villain": "Who took it?",
+        "relic": "What was taken?",
+        "shrine": "Where was it kept?",
+        "curse": "What went wrong once it was gone?"
       },
       "fragments": [
         {
-          "role": "culprit",
-          "kind": "twist"
+          "role": "theft",
+          "kind": "history",
+          "type": "Theft"
         }
       ],
       "writer": "Matt",
-      "status": "Ready",
-      "notes": "From the Blight Year in Test Stage"
+      "status": "Draft",
+      "notes": "Premise. Generalized from The Crystal Skull"
+    },
+    {
+      "id": "P102",
+      "name": "Sealed evil stirs",
+      "shape": "Long ago [order] sealed [power] beneath [site] in [sealing]; now [cult] wants it free",
+      "roles": [
+        {
+          "name": "cult",
+          "kinds": [
+            "faction",
+            "person"
+          ]
+        },
+        {
+          "name": "power",
+          "kinds": [
+            "power",
+            "creature"
+          ]
+        },
+        {
+          "name": "site",
+          "kinds": [
+            "dungeon",
+            "place"
+          ]
+        },
+        {
+          "name": "sealing",
+          "kinds": [
+            "event"
+          ]
+        },
+        {
+          "name": "order",
+          "kinds": [
+            "faction"
+          ]
+        }
+      ],
+      "starts_from": "",
+      "fits_when": [],
+      "adds": [
+        {
+          "from": "order",
+          "rel": "caused",
+          "to": "sealing"
+        },
+        {
+          "from": "sealing",
+          "rel": "hides",
+          "to": "power"
+        },
+        {
+          "from": "power",
+          "rel": "lives in",
+          "to": "site"
+        },
+        {
+          "from": "cult",
+          "rel": "wants",
+          "to": "power"
+        },
+        {
+          "from": "cult",
+          "rel": "wants destroyed",
+          "to": "sealing"
+        }
+      ],
+      "prompts": {
+        "cult": "Who wants it free?",
+        "power": "What was sealed away?",
+        "site": "Where is it sealed?",
+        "order": "Who sealed it?"
+      },
+      "fragments": [
+        {
+          "role": "sealing",
+          "kind": "history"
+        }
+      ],
+      "writer": "Matt",
+      "status": "Draft",
+      "notes": "Premise"
+    },
+    {
+      "id": "P103",
+      "name": "Raiders from the hills",
+      "shape": "[warlord] strikes from [stronghold] in [raids], and [victims] live in fear",
+      "roles": [
+        {
+          "name": "warlord",
+          "kinds": [
+            "creature",
+            "person"
+          ]
+        },
+        {
+          "name": "stronghold",
+          "kinds": [
+            "dungeon",
+            "place"
+          ]
+        },
+        {
+          "name": "raids",
+          "kinds": [
+            "event"
+          ]
+        },
+        {
+          "name": "victims",
+          "kinds": [
+            "person",
+            "faction"
+          ]
+        }
+      ],
+      "starts_from": "",
+      "fits_when": [],
+      "adds": [
+        {
+          "from": "warlord",
+          "rel": "lives in",
+          "to": "stronghold"
+        },
+        {
+          "from": "warlord",
+          "rel": "caused",
+          "to": "raids"
+        },
+        {
+          "from": "victims",
+          "rel": "fears",
+          "to": "warlord"
+        },
+        {
+          "from": "raids",
+          "rel": "took from",
+          "to": "victims"
+        }
+      ],
+      "prompts": {
+        "warlord": "Who leads the raids?",
+        "stronghold": "Where do they strike from?",
+        "victims": "Who suffers most?"
+      },
+      "fragments": [
+        {
+          "role": "raids",
+          "kind": "history"
+        }
+      ],
+      "writer": "Matt",
+      "status": "Draft",
+      "notes": "Premise. The Orc King's shape, generalized"
     }
   ]
 }

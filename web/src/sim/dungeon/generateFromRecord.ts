@@ -78,6 +78,9 @@ export interface GenerateFromRecordOptions {
    *  guaranteed at least one placement on that floor. Floors absent
    *  from this map (or quests without monster ids) generate normally. */
   requiredMonstersByFloor?: ReadonlyMap<number, ReadonlyArray<string>>;
+  /** Exact encounters keyed by 0-based floor index: quest kill steps
+   *  naming `encounter_id` + `dungeon_id` + `dungeon_level`. */
+  requiredEncountersByFloor?: ReadonlyMap<number, ReadonlyArray<EncounterTemplate>>;
 }
 
 /**
@@ -154,6 +157,7 @@ export function generateDungeonFromRecord(
       encounterTheme: resolved.theme,
       monsterDifficulty: opts.monsterDifficulty,
       requiredMonsterIds: opts.requiredMonstersByFloor?.get(floorIdx),
+      requiredEncounters: opts.requiredEncountersByFloor?.get(floorIdx),
       // A sealed vault's key, dropped elsewhere on the floor.
       vaultKeyItem: (record.vault_key ?? "").trim() || undefined,
       // People: the trader on the middle floor, the prisoner and the

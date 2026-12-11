@@ -1,0 +1,256 @@
+/**
+ * World roll, first slice (world_grammar.md, step 7): Premise → Expand →
+ * Quests → Validate, on top of a stage, with no map changes. The roll is
+ * an automatic Story Board user: it starts from a premise pattern, then
+ * keeps taking one of the best-ranked Ideas (Suggest mode) and filling
+ * its form the way a designer would — townsfolk from the stage for
+ * people, fresh names from the fragment library for the rest.
+ *
+ * Pure and seeded: the same input, patterns, fragments and seed give the
+ * same roll. The Story Board writes the result into the module's drafts.
+ * Everything a roll makes is marked rolled so it can be cleared.
+ */
+
+import { deriveStoryGraph, DRAWN_KINDS, type DrawnCard, type StoryAnnotations, type StoryCheck, type StoryInput, type StoryNodeKind } from "../story/derive";
+import { planIdea, type IdeaForm, type StoryPattern } from "../story/ideas";
+import { rankIdeas } from "../story/rankIdeas";
+import type { Stage } from "./stage";
+
+type Rec = Record<string, unknown>;
+const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "");
+
+export const ROLLED_TAG = "rolled";
+
+export interface RollOptions {
+  seed: string;
+  /** How many Ideas to apply after the premise. */
+  ideas?: number;
+}
+
+export interface RollResult {
+  seed: string;
+  premise: string;
+  /** story.json for the rolled module. */
+  story: StoryAnnotations;
+  /** New quest records (tagged rolled). */
+  quests: Rec[];
+  /** New lore records (tagged rolled). */
+  lore: Rec[];
+  /** Stage NPCs the roll cast, with the names it gave them. */
+  npcNames: Record<string, string>;
+  /** What happened, step by step. */
+  log: string[];
+  checks: StoryCheck[];
+  /** Main story joins every non-side quest, and every quest can start. */
+  ok: boolean;
+}
+
+// ── Seeded randomness ───────────────────────────────────────────────
+function hash(s: string): number {
+  let h = 1779033703 ^ s.length;
+  for (let i = 0; i < s.length; i++) {
+    h = Math.imul(h ^ s.charCodeAt(i), 3432918353);
+    h = (h << 13) | (h >>> 19);
+  }
+  return h >>> 0;
+}
+function rng(seed: string) {
+  let a = hash(seed);
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const slug = (s: string) => s.toLowerCase().replace(/^the\s+/, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "x";
+const title = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export interface NameFragment {
+  kind: string;
+  text: string;
+  name_kind?: string;
+  status?: string;
+}
+
+export function rollWorld(
+  base: StoryInput,
+  stage: Stage,
+  patterns: StoryPattern[],
+  fragments: NameFragment[],
+  opts: RollOptions,
+): RollResult {
+  const rand = rng(opts.seed);
+  const pick = <T,>(xs: T[]): T => xs[Math.floor(rand() * xs.length)];
+  const log: string[] = [];
+  // A roll starts from the stage alone: it never reads or edits quests
+  // the module already has (a hand-made test quest stays untouched).
+  const input: StoryInput = { ...base, quests: [], lore: [...base.lore], npcs: [...base.npcs] };
+  const story: StoryAnnotations = { cards: [], strings: [], dismissed: [] };
+  const quests: Rec[] = [];
+  const lore: Rec[] = [];
+  const npcNames: Record<string, string> = {};
+  const board = stage.boards[0]?.boardId;
+
+  // Names from the fragment library, each used once.
+  const pool: Record<string, string[]> = {};
+  for (const f of fragments) {
+    if (f.kind !== "name" || (f.status ?? "") === "Cut" || !f.name_kind) continue;
+    (pool[f.name_kind] ??= []).push(f.text);
+  }
+  const takeName = (kind: string): string | null => {
+    const list = pool[kind];
+    if (!list?.length) return null;
+    const i = Math.floor(rand() * list.length);
+    return cap(list.splice(i, 1)[0]);
+  };
+  // Stage townsfolk not yet in the story, shuffled.
+  const free = stage.npcSpots.map((s) => s.npcId).sort(() => rand() - 0.5);
+  /** Bring a stage townsperson into the story: off the free list, and
+   *  named if the stage left them nameless. */
+  const claim = (cardId: string) => {
+    if (!cardId.startsWith("npc:")) return;
+    const id = cardId.slice(4);
+    const at = free.indexOf(id);
+    if (at < 0) return;
+    free.splice(at, 1);
+    const rec = input.npcs.find((n) => str(n.id) === id);
+    if (rec && !str(rec.name)) {
+      const name = takeName("Person") ?? `Townsperson ${id}`;
+      npcNames[id] = name;
+      input.npcs[input.npcs.indexOf(rec)] = { ...rec, name };
+    }
+  };
+  const castNpc = (): string | null => {
+    const id = free[0];
+    if (!id) return null;
+    claim(`npc:${id}`);
+    return `npc:${id}`;
+  };
+  /** Names for quests and lore a pattern adds, by role. */
+  const QUEST_NAME: Record<string, (a: string) => string> = {
+    rescue: (a) => `Rescue ${a}`, favor: (a) => `A Favor for ${a}`, quest: (a) => `Face ${a}`, "next quest": (a) => `After ${a}`,
+  };
+  const questName = (role: string, anchor: string) => (QUEST_NAME[role] ?? ((a: string) => `${title(role)}: ${a}`))(anchor);
+  const loreName = (anchor: string) => pick([`An Account of ${anchor}`, `Notes on ${anchor}`, `The Tale of ${anchor}`]);
+  const nameFor = (role: string, kinds: string[]): string => {
+    if (kinds.includes("person")) return takeName("Person") ?? title(`the ${role}`);
+    if (kinds.includes("faction")) return takeName("Faction") ?? title(`the ${role}`);
+    if (kinds.some((k) => k === "place" || k === "dungeon")) return takeName("Place") ?? title(`the ${role}`);
+    if (kinds.includes("item")) return takeName("Item") ?? title(`the ${role}`);
+    if (kinds.includes("creature")) return title(takeName("Monster") ?? `the ${role}`);
+    return title(`the ${role}`);
+  };
+  let sn = 0;
+  const addString = (from: string, rel: string, to: string) => story.strings.push({ id: `s${++sn}`, from, to, rel });
+  const takenCards = new Set<string>();
+  /** A new drawn card for a role: one of its kinds (picked), named to fit. */
+  const newCard = (role: string, kinds: string[], note?: string): string => {
+    const drawable = kinds.filter((k) => (DRAWN_KINDS as string[]).includes(k));
+    const kind = (drawable.length ? pick(drawable) : "secret") as StoryNodeKind;
+    const label = nameFor(role, [kind]);
+    let id = `card:${slug(label)}`;
+    for (let i = 2; takenCards.has(id); i++) id = `card:${slug(label)}_${i}`;
+    takenCards.add(id);
+    const card: DrawnCard = { id, kind, label, ...(note ? { note } : {}) };
+    story.cards.push(card);
+    return id;
+  };
+  const label = (id: string) => story.cards.find((c) => c.id === id)?.label ?? input.npcs.find((n) => `npc:${str(n.id)}` === id)?.name as string ?? id;
+
+  // ── Premise ─────────────────────────────────────────────────────────
+  const premises = patterns.filter((p) => !p.starts_from && (p.status ?? "") !== "Cut");
+  if (!premises.length) {
+    return { seed: opts.seed, premise: "", story, quests, lore, npcNames, log: ["No premise patterns (rows with a blank Starts from) to start from."], checks: [], ok: false };
+  }
+  const premise = pick(premises);
+  const roleCard: Record<string, string> = {};
+  premise.roles.forEach((r, i) => {
+    const person = r.kinds.includes("person");
+    if (i > 0 && person && free.length) roleCard[r.name] = castNpc() as string;
+    else roleCard[r.name] = newCard(r.name, r.kinds, premise.prompts[r.name]);
+  });
+  for (const a of premise.adds) if ("rel" in a && roleCard[a.from] && roleCard[a.to]) addString(roleCard[a.from], a.rel, roleCard[a.to]);
+  const antagonist = roleCard[premise.roles[0].name];
+  const shape = premise.shape.replace(/\[([^\]]+)\]/g, (_m, r: string) => label(roleCard[r.toLowerCase()] ?? r));
+  log.push(`Premise ${premise.id} ${premise.name}: ${shape}`);
+
+  // ── Main quest: defeat the antagonist ─────────────────────────────
+  const mainId = `defeat_${slug(label(antagonist))}`;
+  quests.push({
+    id: mainId, name: `Defeat ${label(antagonist)}`, description: shape, tags: [ROLLED_TAG], main_quest: true,
+    start_triggers: [{ kind: "game_start" }], steps: [],
+  });
+  input.quests.push(quests[0]);
+  addString(`quest:${mainId}`, "defeat", antagonist);
+  log.push(`Main quest: Defeat ${label(antagonist)}`);
+
+  // ── Expand: apply the best-ranked ideas, one at a time ────────────
+  const ideas = patterns.filter((p) => !!p.starts_from && (p.status ?? "") !== "Cut");
+  const budget = opts.ideas ?? 4;
+  for (let n = 0; n < budget; n++) {
+    const g = deriveStoryGraph(input, story);
+    const ranked = rankIdeas(ideas, g, input, new Set(story.dismissed ?? [])).slice(0, 5);
+    if (!ranked.length) {
+      log.push("No more ideas fit.");
+      break;
+    }
+    // Weighted by score: better ideas are likelier, not certain.
+    const total = ranked.reduce((s, r) => s + r.score + 10, 0);
+    let x = rand() * total;
+    const chosen = ranked.find((r) => (x -= r.score + 10) < 0) ?? ranked[0];
+    const p = chosen.idea.pattern;
+    const form: IdeaForm = { roles: {}, text: {} };
+    for (const r of p.roles) {
+      if (r.name === p.starts_from) continue;
+      const pre = chosen.idea.prefill[r.name];
+      if (pre) {
+        claim(pre);
+        form.roles[r.name] = { card: pre };
+      } else if (r.kinds.includes("person") && free.length) form.roles[r.name] = { card: castNpc() as string };
+      else if (r.kinds.length === 1 && r.kinds[0] === "quest") form.roles[r.name] = { name: questName(r.name, label(chosen.idea.anchor)) };
+      else if (r.kinds.length === 1 && r.kinds[0] === "lore") form.roles[r.name] = { name: loreName(label(chosen.idea.anchor)) };
+      else form.roles[r.name] = { name: nameFor(r.name, r.kinds) };
+    }
+    const plan = planIdea(chosen.idea, form, deriveStoryGraph(input, story), input);
+    for (const q of plan.quests) {
+      const rec: Rec = { ...q, tags: [ROLLED_TAG] };
+      // Side quests go on the stage's notice board: until the roll is
+      // cast onto the stage, a giver has nowhere to stand.
+      if (!rec.start_triggers && board) rec.boards = [board];
+      quests.push(rec);
+      input.quests.push(rec);
+    }
+    for (const e of plan.questEdits) {
+      input.quests = input.quests.map((q) => (str(q.id) === e.questId ? e.edit(q) : q));
+      const i = quests.findIndex((q) => str(q.id) === e.questId);
+      if (i >= 0) quests[i] = input.quests.find((q) => str(q.id) === e.questId) as Rec;
+    }
+    for (const l of plan.lore) {
+      const rec = { ...l, tags: [ROLLED_TAG] };
+      lore.push(rec);
+      input.lore.push(rec);
+    }
+    for (const c of plan.cards) {
+      takenCards.add(c.id);
+      story.cards.push(c);
+    }
+    for (const s of plan.strings) addString(s.from, s.rel, s.to);
+    story.dismissed!.push(chosen.key);
+    const names: Record<string, string> = { [p.starts_from]: label(chosen.idea.anchor) };
+    for (const [role, c] of Object.entries(form.roles)) names[role] = "card" in c ? label(c.card) : c.name;
+    log.push(`Idea ${p.id} ${p.name} on ${label(chosen.idea.anchor)}: ${p.shape.replace(/\[([^\]]+)\]/g, (_m, r: string) => names[r.toLowerCase()] ?? r)} (${chosen.reasons[0]})`);
+  }
+
+  // ── Validate ────────────────────────────────────────────────────────
+  const g = deriveStoryGraph(input, story);
+  const checks = g.checks;
+  const separate = checks.some((c) => c.level === "hole" && /shares nothing with/.test(c.message));
+  const cantStart = checks.some((c) => c.level === "hole" && /no way to start|can never/.test(c.message));
+  const ok = !separate && !cantStart;
+  log.push(ok ? "Valid: one main story, every quest can start." : `Not valid yet:${separate ? " separate story threads;" : ""}${cantStart ? " a quest can't start;" : ""}`);
+  if (!story.dismissed!.length) delete story.dismissed;
+  return { seed: opts.seed, premise: premise.id, story, quests, lore, npcNames, log, checks, ok };
+}

@@ -1,17 +1,108 @@
 {
   "_comment": "Story Board annotations: cards and strings drawn by hand on DM Mode → Simulations → Story Board. Card ids are drawn cards (card:…); string endpoints may also be derived cards (npc:…, quest:…, map:…, enc:…, item:…, dungeon:…, lore:…, giver:…, board:…).",
-  "cards": [],
+  "cards": [
+    {
+      "id": "card:raids",
+      "kind": "event",
+      "label": "The Raids"
+    },
+    {
+      "id": "card:deepforge_hold",
+      "kind": "secret",
+      "label": "Deepforge Hold",
+      "note": "What did they see?"
+    }
+  ],
   "strings": [
     {
       "id": "s1",
-      "from": "npc:creep",
-      "to": "enc:orc",
-      "rel": "wants destroyed"
+      "from": "enc:brine_crawler",
+      "to": "dungeon:embervein_hold",
+      "rel": "lives in"
+    },
+    {
+      "id": "s2",
+      "from": "enc:brine_crawler",
+      "to": "card:raids",
+      "rel": "caused"
+    },
+    {
+      "id": "s3",
+      "from": "npc:2",
+      "to": "enc:brine_crawler",
+      "rel": "fears"
+    },
+    {
+      "id": "s4",
+      "from": "card:raids",
+      "to": "npc:2",
+      "rel": "took from"
+    },
+    {
+      "id": "s5",
+      "from": "quest:defeat_brine_crawler",
+      "to": "enc:brine_crawler",
+      "rel": "defeat"
+    },
+    {
+      "id": "s6",
+      "from": "npc:1",
+      "to": "enc:brine_crawler",
+      "rel": "serves"
+    },
+    {
+      "id": "s7",
+      "from": "quest:face_brine_crawler",
+      "to": "npc:1",
+      "rel": "defeat"
+    },
+    {
+      "id": "s8",
+      "from": "lore:notes_on_the_raids",
+      "to": "card:raids",
+      "rel": "tells of"
+    },
+    {
+      "id": "s9",
+      "from": "npc:2",
+      "to": "card:deepforge_hold",
+      "rel": "knows"
+    },
+    {
+      "id": "s10",
+      "from": "npc:2",
+      "to": "quest:a_favor_for_ash",
+      "rel": "gives"
+    },
+    {
+      "id": "s11",
+      "from": "lore:an_account_of_deepforge_hold",
+      "to": "card:deepforge_hold",
+      "rel": "tells of"
+    },
+    {
+      "id": "s_face_brine_crawler_reach",
+      "from": "quest:face_brine_crawler",
+      "to": "dungeon:sunk_steps",
+      "rel": "delve into"
+    },
+    {
+      "id": "s_a_favor_for_ash_reach",
+      "from": "quest:a_favor_for_ash",
+      "to": "dungeon:saltmere",
+      "rel": "delve into"
     }
   ],
+  "dismissed": [
+    "idea:P004>card:brine_crawler",
+    "idea:P003>card:raids",
+    "idea:P006>npc:2",
+    "idea:P003>card:deepforge_hold"
+  ],
   "pins": [
-    "npc:creep",
-    "enc:orc",
-    "map:tiny_overview_2"
+    "dungeon:embervein_hold",
+    "dungeon:sunk_steps",
+    "dungeon:saltmere",
+    "enc:brine_crawler"
   ]
 }

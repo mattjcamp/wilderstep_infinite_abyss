@@ -7,7 +7,8 @@
  * are separated by semicolons:
  *
  *   Roles       villain: person, creature; sacred thing: item
- *   Starts from villain
+ *   Starts from villain      (blank = a premise: starts a rolled world;
+ *                            its first role is the main antagonist)
  *   Fits when   main villain; lacks caused
  *   Adds        villain caused theft; theft took sacred thing; set: locked line
  *   Prompts     sacred thing: What did they take?
@@ -148,8 +149,9 @@ export function patternsFromSheets(sheets) {
     }
 
     const startsFrom = lc(raw.starts_from ?? "");
-    if (!startsFrom) warn(`${at}: no "Starts from" role.`);
-    else if (!known(startsFrom)) warn(`${at}: "Starts from" names "${startsFrom}", which isn't in Roles.`);
+    // A blank "Starts from" makes the row a premise: it starts a rolled
+    // world from nothing, and its first role is the main antagonist.
+    if (startsFrom && !known(startsFrom)) warn(`${at}: "Starts from" names "${startsFrom}", which isn't in Roles.`);
 
     // Fits when
     const fits = [];

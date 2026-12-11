@@ -1,0 +1,58 @@
+{
+  "npcs": [
+    {
+      "id": "1",
+      "name": null,
+      "sprite": "person/person_female_cleric.png",
+      "counter": null,
+      "personal_history": null,
+      "dialogs": [],
+      "behavior": "wander"
+    },
+    {
+      "id": "2",
+      "name": null,
+      "sprite": "person/halfling_male.png",
+      "counter": null,
+      "personal_history": null,
+      "dialogs": [],
+      "behavior": "wander"
+    },
+    {
+      "id": "3",
+      "name": null,
+      "sprite": "person/person_male_musician_lute.png",
+      "counter": null,
+      "personal_history": null,
+      "dialogs": [],
+      "behavior": "wander"
+    },
+    {
+      "id": "4",
+      "name": null,
+      "sprite": "person/person_male_fighter.png",
+      "counter": null,
+      "personal_history": null,
+      "dialogs": [],
+      "behavior": "wander"
+    },
+    {
+      "id": "5",
+      "name": null,
+      "sprite": "person/elf_female_villager_noble.png",
+      "counter": null,
+      "personal_history": null,
+      "dialogs": [],
+      "behavior": "wander"
+    },
+    {
+      "id": "6",
+      "name": null,
+      "sprite": "person/elf_female_villager_wealthy.png",
+      "counter": null,
+      "personal_history": null,
+      "dialogs": [],
+      "behavior": "wander"
+    }
+  ]
+}

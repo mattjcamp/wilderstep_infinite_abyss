@@ -400,6 +400,7 @@ export function DungeonSimMount({
     return dungeonEncounterRefs(lvl, monsterSpriteById).map((e) => ({
       id: e.id,
       name: e.name,
+      catalog_id: e.catalog_id,
       monster_party_tile: e.monster_party_tile,
       monsters: e.monsters,
       custom_map: e.custom_map ?? null,

@@ -59,3 +59,12 @@ describe("parseAdd", () => {
     expect(parseAdd("set: locked line", [])).toEqual({ set: "locked line" });
   });
 });
+
+describe("premises", () => {
+  it("reads a row with a blank Starts from as a premise, with no warning", () => {
+    const header = ["ID", "Name", "Shape", "Roles", "Starts from", "Adds"];
+    const r = patternsFromSheets(new Map([["Patterns", [header, ["P101", "Stolen relic", "[villain] stole [relic]", "villain: creature; relic: item", "", "villain took relic"]]]]));
+    expect(r.warnings).toEqual([]);
+    expect(r.patterns[0].starts_from).toBe("");
+  });
+});

@@ -5,13 +5,17 @@
  *
  *   - Stage maps: the start map plus every map reachable from it by
  *     links (battle arenas excluded).
- *   - Dungeon sites: cells with a `dungeon` entrance. The roll decides
- *     which dungeon goes there.
+ *   - Dungeon sites: cells with a `dungeon` entrance, or — on an
+ *     overview — a drawn entrance tile (cave entrance, mine, ruins,
+ *     watchtower) with no id yet. The roll decides which dungeon goes
+ *     there.
  *   - NPC spots: cells with an `npc` whose NPC is a person (a
  *     person/ sprite), has no shop counter and isn't a musician. The
  *     role is read from the sprite name (…_cleric → Priest).
  *     Shopkeepers, animals, monsters and performers stay as they are.
- *   - Lore spots: cells with `lore`. Boards: cells with `board`.
+ *   - Lore spots: cells with `lore`, or a drawn readable object (book,
+ *     signpost, gravestone, statue) with no id yet. Boards: cells with
+ *     `board`.
  *   - Authored quests (cells with `quest`) are reported; they belong to
  *     a hand-written adventure and stay as they are.
  *
@@ -52,11 +56,13 @@ export type FixedReason = "shop" | "animal" | "not a person" | "performer";
 export interface Stage {
   start: CellRef | null;
   maps: StageMapInfo[];
-  dungeonSites: Array<CellRef & { dungeonId: string }>;
+  /** `dungeonId` is "" for a drawn entrance tile with no dungeon yet. */
+  dungeonSites: Array<CellRef & { dungeonId: string; tile?: string }>;
   npcSpots: NpcSpot[];
   /** NPCs kept as authored: shopkeepers and animals. */
   fixedNpcs: Array<CellRef & { npcId: string; why: FixedReason }>;
-  loreSpots: Array<CellRef & { loreId: string }>;
+  /** `loreId` is "" for a drawn readable object with no lore yet. */
+  loreSpots: Array<CellRef & { loreId: string; tile?: string }>;
   boards: Array<CellRef & { boardId: string }>;
   authoredQuests: Array<CellRef & { questId: string }>;
   problems: StageProblem[];
@@ -83,6 +89,13 @@ export interface StageInput {
   questIds: readonly string[];
   start?: { map_id?: string; col?: number; row?: number } | null;
 }
+
+/** Overview tiles that read as a way in: a dungeon site even with no
+ *  dungeon id on the cell. */
+const ENTRANCE_TILE = /(^|_)(cave_entrance|mine|ruins|watchtower|crypt|dungeon_entrance|tower_entrance)$/;
+/** Tiles that read as something to read: a lore spot even with no
+ *  lore id on the cell. (Notice boards are boards, not lore.) */
+const READABLE_TILE = /(^|_)(book|book_closed|bookshelf|shelf|lectern|plaque|signpost|sign|gravestone|tombstone|statue(_r\d+c\d+)?|scroll|tablet|altar)$/;
 
 /** Sprite word → role. Checked in order; first match wins. */
 const ROLE_BY_SPRITE: Array<[RegExp, string]> = [
@@ -208,12 +221,17 @@ export function readStage(input: StageInput): Stage {
   };
 
   for (const id of reached) {
+    const overview = mapKind(byId.get(id) as RawMap) === "overview";
     for (const { col, row, cell } of cellsOf(byId.get(id) as RawMap)) {
       const at = { map: id, col, row };
+      const tile = str(cell.id);
       const dungeon = str(cell.dungeon);
       if (dungeon) stage.dungeonSites.push({ ...at, dungeonId: dungeon });
+      else if (overview && ENTRANCE_TILE.test(tile) && !str((cell.link as { map_id?: string } | undefined)?.map_id))
+        stage.dungeonSites.push({ ...at, dungeonId: "", tile });
       const lore = str(cell.lore);
       if (lore) stage.loreSpots.push({ ...at, loreId: lore });
+      else if (READABLE_TILE.test(tile) && !str(cell.board) && !str(cell.npc)) stage.loreSpots.push({ ...at, loreId: "", tile });
       const board = str(cell.board);
       if (board) stage.boards.push({ ...at, boardId: board });
       const quest = str(cell.quest);

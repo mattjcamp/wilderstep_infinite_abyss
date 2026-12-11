@@ -37,6 +37,9 @@ import { normalizeFragments, type Fragment } from "@/fragments/types";
 import { StoryIdeas } from "./StoryIdeas";
 import { rankIdeas, type RankedIdea } from "@/story/rankIdeas";
 import { planMakeReal, REAL_KINDS } from "@/story/makeReal";
+import { readStage } from "@/rolled/stage";
+import { rollWorld, ROLLED_TAG } from "@/rolled/rollWorld";
+import { castRoll, rollMap, unrollMap } from "@/rolled/castRoll";
 import { fillShape } from "@/story/ideas";
 import { StoryPrompts } from "./StoryPrompts";
 import { isDone, planTextWrite, promptsFor, promptsToMarkdown, writingPrompts, type GiverWhich, type WritingPrompt } from "@/story/prompts";
@@ -122,6 +125,10 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
   const [suggestShown, setSuggestShown] = useState(3);
   const [showGhosts, setShowGhosts] = useState(true);
   const [openIdea, setOpenIdea] = useState<RankedIdea | null>(null);
+  // World roll (step 7): seed, how many ideas after the premise, last log.
+  const [rollSeed, setRollSeed] = useState(() => Math.random().toString(36).slice(2, 7));
+  const [rollIdeas, setRollIdeas] = useState(4);
+  const [rollLog, setRollLog] = useState<{ ok: boolean; lines: string[] } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -164,6 +171,10 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
   const layout = useMemo(() => (graph ? layoutBoard(graph, shown) : null), [graph, shown]);
   const suggestions = useMemo(() => (data && graph ? suggestStrings(data, graph, story) : []), [data, graph, story]);
   const prompts = useMemo(() => (data && graph ? writingPrompts(data, graph, story) : []), [data, graph, story]);
+  const stage = useMemo(
+    () => (data ? readStage({ maps: data.maps as never, npcs: data.npcs as never, questIds: data.quests.map((q) => String(q.id)), start: data.start }) : null),
+    [data],
+  );
   const ranked = useMemo(
     () => (data && graph ? rankIdeas(patterns, graph, data, new Set((story.dismissed ?? []).filter(isIdeaKey))) : []),
     [data, graph, patterns, story.dismissed],
@@ -391,6 +402,55 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
   const drawnCard = selected ? story.cards.find((c) => c.id === selected) : undefined;
   const editCard = (patch: Partial<{ label: string; kind: StoryNodeKind; note: string }>) =>
     drawnCard && update({ ...story, cards: story.cards.map((c) => (c.id === drawnCard.id ? { ...c, ...patch } : c)) });
+  const isRolled = (r: Record<string, unknown>) => Array.isArray(r.tags) && (r.tags as unknown[]).includes(ROLLED_TAG);
+  /** Roll a world onto the stage (or clear the last roll): rolled quests
+   *  and lore replace the previous roll's, cast townsfolk get names, and
+   *  story.json is replaced. Everything lands in the module's drafts. */
+  const roll = async (clear = false) => {
+    if (!data || !stage) return;
+    if (!clear && story.cards.length + story.strings.length > 0 && !window.confirm("Replace this module's story.json (cards and strings) with a new roll?")) return;
+    setBusy(true);
+    try {
+      // Roll from the stage alone: last roll's names and lore taken out.
+      const base = {
+        ...data,
+        npcs: data.npcs.map((n) => (n.rolled_name ? { ...n, name: null } : n)),
+        lore: data.lore.filter((l) => !isRolled(l)),
+      };
+      // The stage before any roll: only the cells a roll changed are put
+      // back, so this module's own map edits stay.
+      const rolledIds = new Set([...data.dungeons, ...data.quests, ...data.lore].filter(isRolled).map((r) => String(r.id)));
+      const unrolled = data.maps.map((m) => unrollMap(m, rolledIds));
+      const freshStage = readStage({ maps: unrolled as never, npcs: base.npcs as never, questIds: [], start: data.start });
+      const baseMaps = { ...base, maps: unrolled, dungeons: data.dungeons.filter((d) => !isRolled(d)), encounters: data.encounters.filter((e) => !isRolled(e)) };
+      const result = clear ? null : rollWorld(baseMaps, freshStage, patterns, fragments as never, { seed: rollSeed, ideas: rollIdeas });
+      const cast = result ? castRoll(result, baseMaps, freshStage, rollSeed) : null;
+      await editDraftRecords(moduleId, "quests", (qs) => [...qs.filter((q) => !isRolled(q)), ...(cast?.quests ?? [])]);
+      await editDraftRecords(moduleId, "lore", (ls) => [...ls.filter((l) => !isRolled(l)), ...(cast?.lore ?? [])]);
+      await editDraftRecords(moduleId, "dungeons", (ds) => [...ds.filter((d) => !isRolled(d)), ...(cast?.dungeons ?? [])]);
+      await editDraftRecords(moduleId, "encounters", (es) => [...es.filter((e) => !isRolled(e)), ...(cast?.encounters ?? [])]);
+      // Maps: undo the last roll's cells, then this roll's (remembered).
+      await editDraftRecords(moduleId, "maps", (ms) =>
+        ms.map((m) => rollMap(unrollMap(m, rolledIds), cast?.mapEdits.filter((e) => e.map === String(m.id)) ?? [])),
+      );
+      await editDraftRecords(moduleId, "npcs", (ns) =>
+        ns.map((n) => {
+          const restored = n.rolled_name ? (({ rolled_name: _r, ...rest }) => ({ ...rest, name: null }))(n) : n;
+          const name = result?.npcNames[String(n.id)];
+          return name ? { ...restored, name, rolled_name: true } : restored;
+        }),
+      );
+      update(cast ? cast.story : { cards: [], strings: [] });
+      await reloadData();
+      setSelected(null);
+      setRollLog(result && cast ? { ok: result.ok, lines: [...result.log, "— Cast onto the stage —", ...cast.log] } : null);
+    } catch (e) {
+      window.alert(`Couldn't roll: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   /** Turn the selected drawn card into a game record (module draft). */
   const makeReal = async () => {
     if (!drawnCard || !data) return;
@@ -562,6 +622,51 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
             </details>
           )}
         </div>
+      )}
+
+      {stage && stage.maps.some((m) => m.kind === "overview") && stage.maps.some((m) => m.kind === "town") && (
+        <details open={!!rollLog} className="mt-3 max-w-4xl rounded border border-violet-400/30 bg-violet-950/20 p-3 text-sm">
+          <summary className="cursor-pointer font-semibold text-violet-200">Roll a world</summary>
+          <p className="mt-1 text-[12px] text-parchment/65">
+            Stage: {stage.maps.map((m) => m.name).join(" + ")} · {stage.dungeonSites.length} dungeon sites ·{" "}
+            {stage.npcSpots.length} townsfolk · {stage.loreSpots.length} lore spots · {stage.boards.length} notice board(s).
+            A roll starts from a premise (a pattern with no Starts from), adds a main quest to defeat its antagonist,
+            then applies the best-ranked Ideas, casting townsfolk for people. It writes quests, lore, the townsfolk&apos;s
+            names and story.json into this module&apos;s drafts, then casts it onto the stage: dungeons on the
+            dungeon sites (the antagonist&apos;s lair farthest out, its fight on the bottom floor), objectives for every
+            quest, givers at their townsperson, lore on books and signposts. Your own quests are left alone; Clear roll
+            puts the stage back.
+          </p>
+          {stage.problems.length > 0 && (
+            <ul className="mt-1 list-disc pl-5 text-[12px] text-amber-200">
+              {stage.problems.map((p, i) => <li key={i}>{p.message}</li>)}
+            </ul>
+          )}
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1 text-parchment/75">
+              Seed <input className={`${input} w-24 py-0.5 font-mono`} value={rollSeed} onChange={(e) => setRollSeed(e.target.value.trim())} />
+            </label>
+            <button className={btn} onClick={() => setRollSeed(Math.random().toString(36).slice(2, 7))}>New seed</button>
+            <label className="flex items-center gap-1 text-parchment/75">
+              Ideas <input type="number" min={0} max={10} className={`${input} w-14 py-0.5`} value={rollIdeas}
+                onChange={(e) => setRollIdeas(Math.max(0, Math.min(10, Number(e.target.value) || 0)))} />
+            </label>
+            <button className={btn} disabled={busy || !rollSeed || stage.problems.length > 0} onClick={() => void roll()}>
+              {busy ? "Rolling…" : "Roll"}
+            </button>
+            {data?.quests.some((q) => isRolled(q)) && (
+              <button className={btn} disabled={busy} onClick={() => void roll(true)} title="Remove the rolled quests, lore, names and story.json">Clear roll</button>
+            )}
+          </div>
+          {rollLog && (
+            <div className="mt-2 rounded border border-parchment/10 bg-ink/30 p-2">
+              <p className={rollLog.ok ? "text-emerald-200" : "text-amber-200"}>Seed {rollSeed}: {rollLog.ok ? "valid" : "not valid yet"}</p>
+              <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-[12px] text-parchment/80">
+                {rollLog.lines.map((l, i) => <li key={i}>{l}</li>)}
+              </ol>
+            </div>
+          )}
+        </details>
       )}
 
       {(ranked.length > 0 || dismissedIdeas > 0) && (

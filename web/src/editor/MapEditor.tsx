@@ -447,6 +447,11 @@ type LoadState =
        *  + golden-glow rendering. */
       availableDungeons: Array<{ id: string; name: string }>;
       availableQuests: QuestRecord[];
+      /** Where NPCs and quest givers already stand on the module's
+       *  OTHER maps (id → map name). The open map's own placements are
+       *  read live from its grid. Feeds the one-placement-each rule in
+       *  the NPC and Quest pickers. */
+      placedElsewhere: { npcs: Record<string, string>; quests: Record<string, string> };
       /** Every trap in the module's traps.json — feeds the cell
        *  inspector's Trap dropdown. */
       availableTraps: Array<{ id: string; name: string }>;
@@ -1434,6 +1439,7 @@ export function MapEditor({
           .sort((a, b) =>
             (a.name ?? a.id).localeCompare(b.name ?? b.id),
           );
+        const placedElsewhere = placementsOnMaps(allMaps.filter((m) => m.id !== mapId));
         // Traps picker for the cell inspector — id + name is all the
         // dropdown needs.
         const trapsMerged =
@@ -1475,6 +1481,7 @@ export function MapEditor({
           mapTagOrder: effectiveTagOrder(mapsMerged),
           availableDungeons,
           availableQuests,
+          placedElsewhere,
           availableTraps,
           availableLore,
           simLore,
@@ -5319,6 +5326,8 @@ normalizeNpcBehavior(npc?.behavior) === "dance"
             mapTagOrder={state.mapTagOrder}
             availableDungeons={state.availableDungeons}
             availableQuests={state.availableQuests}
+            placedElsewhere={state.placedElsewhere}
+            grid={state.mapRecord.grid}
             availableTraps={state.availableTraps}
             availableLore={state.availableLore}
             onUpdate={(patch) => {
@@ -5941,6 +5950,8 @@ function Inspector({
   mapTagOrder,
   availableDungeons,
   availableQuests,
+  placedElsewhere,
+  grid,
   availableTraps,
   availableLore,
   onUpdate,
@@ -5973,12 +5984,31 @@ function Inspector({
    *  by the on-map quest-giver sprite + glow logic). */
   availableDungeons: Array<{ id: string; name: string }>;
   availableQuests: QuestRecord[];
+  /** NPCs / quest givers already placed on the module's other maps. */
+  placedElsewhere: { npcs: Record<string, string>; quests: Record<string, string> };
+  /** The open map's grid, for its own placements (live). */
+  grid: TileType[][];
   /** Every trap in the module's traps.json — fed to the Trap dropdown. */
   availableTraps: Array<{ id: string; name: string }>;
   /** Every Lore record in the module — fed to the Lore dropdown. */
   availableLore: Array<{ id: string; name: string }>;
   onUpdate: (patch: Partial<TileType>) => void;
 }) {
+  // One placement each: an NPC or a quest giver already standing on a
+  // map (this one or another) drops out of its picker, so characters
+  // can't be doubled. The selected cell's own value always stays.
+  const placed = useMemo(() => {
+    const here = placementsOnMaps([{ id: "", name: "this map", grid }]);
+    return {
+      npcs: { ...placedElsewhere.npcs, ...here.npcs },
+      quests: { ...placedElsewhere.quests, ...here.quests },
+    };
+  }, [grid, placedElsewhere]);
+  const multi = selectionCount > 1;
+  const freeNpcs = npcs.filter((n) => n.id === instance?.npc || (!multi && !placed.npcs[n.id]));
+  const freeQuests = availableQuests.filter((q) => q.id === instance?.quest || (!multi && !placed.quests[q.id]));
+  const hiddenNpcs = npcs.length - freeNpcs.length;
+  const hiddenQuests = availableQuests.length - freeQuests.length;
   const modified =
     !!instance && !!base && !cellMatchesPalette(instance, palette);
   return (
@@ -6372,7 +6402,7 @@ function Inspector({
 
           <SelectEditor
             label="NPC"
-            help="NPC from npcs.json. Empty for none. The NPC's sprite renders as an overlay on the cell so you can place villagers / shopkeepers / quest-givers visually."
+            help={`NPC from npcs.json. Empty for none. The NPC's sprite renders as an overlay on the cell so you can place villagers / shopkeepers / quest-givers visually. Each NPC can stand in one place only: ${multi ? "with several cells selected you can only clear it" : hiddenNpcs ? `${hiddenNpcs} already placed (here or on another map) are hidden — clear them there to move them` : "placed NPCs drop out of this list"}.`}
             value={instance.npc ?? ""}
             paletteValue={base?.npc ?? instance.npc ?? ""}
             options={[
@@ -6390,7 +6420,7 @@ function Inspector({
                   ]
                 : []),
             ]}
-            optionGroups={groupNpcsByRole(npcs)}
+            optionGroups={groupNpcsByRole(freeNpcs)}
             dialogTitle="NPC"
             noun="NPC"
             previewSrc={(() => {
@@ -6418,12 +6448,12 @@ function Inspector({
 
           <SelectEditor
             label="Quest"
-            help="Quest from quests.json. Empty for none. A cell carrying a Quest id is a trigger tile for that quest."
+            help={`Quest from quests.json. Empty for none. A cell carrying a Quest id is where that quest's giver stands. Each giver can stand in one place only: ${multi ? "with several cells selected you can only clear it" : hiddenQuests ? `${hiddenQuests} already placed (here or on another map) are hidden — clear them there to move them` : "placed givers drop out of this list"}.`}
             value={instance.quest ?? ""}
             paletteValue={base?.quest ?? instance.quest ?? ""}
             options={[
               { value: "", label: "(none)" },
-              ...availableQuests.map((q) => ({
+              ...freeQuests.map((q) => ({
                 value: q.id,
                 name: q.name || undefined,
                 label: q.name ? `${q.name} — ${q.id}` : q.id,
@@ -6783,6 +6813,24 @@ function StringEditor({
 /** NPC picker groups — by the Role tag of each NPC's sprite
  *  ("Villager", "Fighter", "Animal" …), alphabetical, with sprite
  *  thumbnails. */
+/** Where NPCs and quest givers stand on these maps: id → map name
+ *  (first place found). */
+function placementsOnMaps(
+  maps: ReadonlyArray<{ id: string; name?: string; grid?: ReadonlyArray<ReadonlyArray<Partial<TileType> | null>> }>,
+): { npcs: Record<string, string>; quests: Record<string, string> } {
+  const npcs: Record<string, string> = {};
+  const quests: Record<string, string> = {};
+  for (const m of maps) {
+    for (const row of m.grid ?? []) {
+      for (const cell of row ?? []) {
+        if (cell?.npc && !npcs[cell.npc]) npcs[cell.npc] = m.name || m.id;
+        if (cell?.quest && !quests[cell.quest]) quests[cell.quest] = m.name || m.id;
+      }
+    }
+  }
+  return { npcs, quests };
+}
+
 function groupNpcsByRole(
   npcs: ReadonlyArray<{ id: string; name?: string; sprite?: string }>,
 ): Array<{ label: string; options: RecordPickerOption[] }> {

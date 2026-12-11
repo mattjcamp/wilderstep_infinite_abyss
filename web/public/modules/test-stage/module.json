@@ -20,5 +20,8 @@
         "years": "5 years"
       }
     }
-  }
+  },
+  "uses": [
+    "adventure-stage"
+  ]
 }

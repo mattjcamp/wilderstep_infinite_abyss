@@ -1,0 +1,10 @@
+{
+  "_comment": "Draft module created in the editor. Export this file and drop it into web/public/modules/adventure-stage/module.json.",
+  "id": "adventure-stage",
+  "title": "Adventure Stage",
+  "description": "A framework for simple and random adventures",
+  "author": "Matt",
+  "version": "0.1.0",
+  "role": "library",
+  "extends": "default"
+}

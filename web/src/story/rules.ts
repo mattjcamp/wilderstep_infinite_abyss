@@ -78,7 +78,10 @@ export function ruleProblems(p: Rule): string[] {
   const out: string[] = [];
   const names = new Set(p.roles.map((r) => r.name));
   for (const r of p.roles) if (!r.kinds.length) out.push(`Role "${r.name}" can't be any kind of card yet.`);
-  const joined = new Set([p.starts_from]);
+  // A premise starts from nothing: everything should tie to its first
+  // role, the main antagonist.
+  const root = p.starts_from || p.roles[0]?.name || "";
+  const joined = new Set([root]);
   // Roles the adds never reach from the starting role are left floating.
   let grew = true;
   while (grew) {
@@ -92,11 +95,16 @@ export function ruleProblems(p: Rule): string[] {
     }
   }
   const loose = [...names].filter((n) => !joined.has(n));
-  if (p.starts_from && loose.length) out.push(`Nothing the rule adds ties ${loose.map((n) => `[${n}]`).join(", ")} to [${p.starts_from}].`);
+  if (root && loose.length) out.push(`Nothing the rule adds ties ${loose.map((n) => `[${n}]`).join(", ")} to [${root}].`);
+  if (!p.starts_from && p.fits_when.length) out.push("A premise starts from nothing, so its checks are never used.");
   const unused = [...names].filter((n) => n !== p.starts_from && !new RegExp(`\\[${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\]`, "i").test(p.shape));
   if (p.shape && unused.length) out.push(`The shape doesn't mention ${unused.map((n) => `[${n}]`).join(", ")}.`);
   return out;
 }
+
+/** A premise: no starting card. It starts a rolled world; its first
+ *  role is the main antagonist. */
+export const isPremise = (p: StoryPattern) => !p.starts_from;
 
 /** Cards on this module's board the rule fits (would show as an Idea). */
 export function ruleFits(p: StoryPattern, graph: StoryGraph, input: StoryInput): Array<{ id: string; label: string; closesHole: boolean }> {

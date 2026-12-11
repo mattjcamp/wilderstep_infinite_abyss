@@ -321,6 +321,11 @@ export interface SimQuestRef {
 export interface SimEncounterRef {
   id: string;
   name: string;
+  /** Dungeon fights only: the catalog encounter (encounters.json id)
+   *  this monster group was rolled or placed from. The `id` above is a
+   *  per-cell synthetic one (`__dungeon_enc_…__`); quest kill steps
+   *  match this. */
+  catalog_id?: string;
   /** Authored flavour text shown on the play encounter screen. */
   description?: string;
   /** Lead monster's sprite path the placed-encounter renderer draws

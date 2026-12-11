@@ -78,7 +78,10 @@ const RoomRoleContext = createContext<{
   npcs: Array<{ id: string; name: string; counter?: string }>;
   /** Every item — the prisoner's reward picker. */
   allItems: Array<ChestItem>;
-}>({ moduleId: "", keyItems: [], npcs: [], allItems: [] });
+  /** Prisoner NPC id → the dungeon that already holds them. A
+   *  prisoner is one character, held in one place. */
+  prisonersHeld: Record<string, string>;
+}>({ moduleId: "", keyItems: [], npcs: [], allItems: [], prisonersHeld: {} });
 
 /** The record generated traps use when no trap mix is set. */
 const DEFAULT_TRAP_ID = "dart_trap";
@@ -802,7 +805,15 @@ export function DungeonsBrowse({ moduleId }: { moduleId: string }) {
       ) : null}
 
       <RoomRoleContext.Provider
-        value={{ moduleId, keyItems: state.keyItems, npcs: state.npcs, allItems: state.allItems }}
+        value={{
+          moduleId,
+          keyItems: state.keyItems,
+          npcs: state.npcs,
+          allItems: state.allItems,
+          prisonersHeld: Object.fromEntries(
+            state.dungeons.filter((d) => d.prisoner_npc).map((d) => [d.prisoner_npc as string, d.name || d.id]),
+          ),
+        }}
       >
       <TrapChoicesContext.Provider value={state.trapChoices}>
         {current ? (
@@ -2001,7 +2012,10 @@ function RoomRoleFields({
   dungeon: DungeonRecord;
   onUpdate: (patch: Partial<DungeonRecord>) => void;
 }) {
-  const { moduleId, keyItems, npcs, allItems } = useContext(RoomRoleContext);
+  const { moduleId, keyItems, npcs, allItems, prisonersHeld } = useContext(RoomRoleContext);
+  // A prisoner held in another dungeon drops out of this one's list.
+  const freePrisoners = npcs.filter((n) => n.id === dungeon.prisoner_npc || !prisonersHeld[n.id]);
+  const heldElsewhere = npcs.length - freePrisoners.length;
   const traders = npcs.filter((n) => n.counter);
   const npcOption = (id: string | undefined, list: typeof npcs) =>
     id && !list.some((n) => n.id === id) ? <option value={id}>{id} (missing)</option> : null;
@@ -2134,13 +2148,19 @@ function RoomRoleFields({
             className="mt-0.5 block w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
           >
             <option value="">(none)</option>
-            {npcs.map((n) => (
+            {freePrisoners.map((n) => (
               <option key={n.id} value={n.id}>
                 {n.name}
               </option>
             ))}
             {npcOption(dungeon.prisoner_npc, npcs)}
           </select>
+          {heldElsewhere > 0 && (
+            <span className="mt-1 block text-xs text-parchment/65">
+              {heldElsewhere} already held in another dungeon {heldElsewhere === 1 ? "is" : "are"} hidden — a
+              prisoner is held in one place.
+            </span>
+          )}
         </label>
         <label className="block">
           <span className="text-xs uppercase tracking-wide text-parchment/65">

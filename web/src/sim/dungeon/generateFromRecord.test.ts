@@ -587,3 +587,35 @@ describe("bottom_exit — a way out on the bottom floor", () => {
     }
   });
 });
+
+describe("required encounters (a quest's named fight on a floor)", () => {
+  const villain = { id: "copper_compact", area: "dungeon", name: "The Copper Compact", level: 3, weight: 1, monsters: ["cultist", "cultist"], monsterPartyTile: "cultist" };
+  const levels = [
+    { id: "a", name: "A", depth: 1 },
+    { id: "b", name: "B", depth: 2 },
+  ];
+  it("places exactly that encounter, as itself, on the floor asked for", () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const out = generateDungeonFromRecord(makeRecord({ levels }), {
+        seed,
+        encounters: { dungeon: [] },
+        requiredEncountersByFloor: new Map([[1, [villain]]]),
+      });
+      expect(out[0].monsters.some((m) => m.encounterId === "copper_compact")).toBe(false);
+      const placed = out[1].monsters.filter((m) => m.encounterId === "copper_compact");
+      expect(placed).toHaveLength(1);
+      expect(placed[0].encounterName).toBe("The Copper Compact");
+      expect(placed[0].name).toBe("cultist");
+    }
+  });
+
+  it("draws a raw record's sprite (monster_party_tile only)", () => {
+    const raw = { id: "lethiel", area: "dungeon", name: "Lethiel", level: 3, weight: 0, monsters: ["gnoll"], monster_party_tile: "monster/gnoll.png" };
+    const out = generateDungeonFromRecord(makeRecord({ levels }), {
+      seed: 1,
+      encounters: { dungeon: [] },
+      requiredEncountersByFloor: new Map([[1, [raw as never]]]),
+    });
+    expect(out[1].monsters.find((m) => m.encounterId === "lethiel")?.name).toBe("monster/gnoll.png");
+  });
+});

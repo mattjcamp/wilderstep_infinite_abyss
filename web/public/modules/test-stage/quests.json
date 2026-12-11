@@ -19,6 +19,76 @@
           "message": "You gotta meet the creep"
         }
       ]
+    },
+    {
+      "id": "defeat_brine_crawler",
+      "name": "Defeat Brine Crawler",
+      "description": "Brine Crawler strikes from Embervein Hold in The Raids, and Ash live in fear",
+      "tags": [
+        "rolled"
+      ],
+      "main_quest": true,
+      "start_triggers": [
+        {
+          "kind": "game_start"
+        }
+      ],
+      "steps": [
+        {
+          "id": "defeat_brine_crawler_step_1",
+          "name": "Defeat Brine Crawler",
+          "kind": "kill",
+          "encounter_id": "brine_crawler",
+          "count": 1,
+          "location_kind": "dungeon",
+          "dungeon_id": "embervein_hold",
+          "dungeon_level": 3,
+          "description": "Brine Crawler waits on the lowest floor of Embervein Hold."
+        }
+      ]
+    },
+    {
+      "id": "face_brine_crawler",
+      "name": "Face Brine Crawler",
+      "description": "",
+      "tags": [
+        "rolled"
+      ],
+      "steps": [
+        {
+          "id": "face_brine_crawler_step_1",
+          "name": "Reach the bottom of The Sunk Steps",
+          "kind": "reach",
+          "dungeon_id": "sunk_steps",
+          "dungeon_level": 2
+        }
+      ],
+      "boards": [
+        "noticeboard_stonekeep"
+      ]
+    },
+    {
+      "id": "a_favor_for_ash",
+      "name": "A Favor for Ash",
+      "description": "",
+      "tags": [
+        "rolled"
+      ],
+      "steps": [
+        {
+          "id": "a_favor_for_ash_step_1",
+          "name": "Reach the bottom of Saltmere",
+          "kind": "reach",
+          "dungeon_id": "saltmere",
+          "dungeon_level": 2
+        }
+      ],
+      "quest_giver": {
+        "npc_name": "Ash",
+        "npc_sprite": "person/halfling_male.png",
+        "start_dialog": "",
+        "end_dialog": ""
+      }
     }
   ]
 }

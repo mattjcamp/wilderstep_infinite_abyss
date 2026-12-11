@@ -5,7 +5,7 @@ import { deriveStoryGraph, normalizeAnnotations, type StoryInput } from "./deriv
 import { normalizePatterns } from "./ideas";
 import { rankIdeas } from "./rankIdeas";
 
-const patterns = normalizePatterns(JSON.parse(readFileSync(path.resolve(__dirname, "../../public/modules/default/patterns.json"), "utf8")));
+const patterns = normalizePatterns(JSON.parse(readFileSync(path.resolve(__dirname, "./__fixtures__/patterns.json"), "utf8")));
 const grid = (w: number, h: number, put: Record<string, Record<string, unknown>>) =>
   Array.from({ length: h }, (_, r) => Array.from({ length: w }, (_, c) => ({ id: "g", sprite: "x.png", ...(put[`${c},${r}`] ?? {}) })));
 
