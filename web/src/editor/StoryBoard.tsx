@@ -523,10 +523,10 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
     const taken = new Set([...patterns.map((p) => p.id), ...Object.keys(work)]);
     const { rule, skipped } = ruleFromSelection(picked, graph, taken, moduleId);
     if (!rule.adds.length) {
-      window.alert("No strings join the cards you picked, so there's nothing for a rule to add. Pick cards that are strung together.");
+      window.alert("No strings join the cards you picked, so there's nothing for a situation to create. Pick cards that are strung together.");
       return;
     }
-    if (skipped.length && !window.confirm(`Left out:\n${skipped.map((x) => `• ${x.label} — ${x.why}`).join("\n")}\n\nMake the rule from the rest?`)) return;
+    if (skipped.length && !window.confirm(`Left out:\n${skipped.map((x) => `• ${x.label} — ${x.why}`).join("\n")}\n\nMake the situation from the rest?`)) return;
     saveRuleWork(moduleId, { ...work, [rule.id]: ruleToRow(rule) });
     window.location.href = `${editorRulesSimHref(moduleId)}&r=${encodeURIComponent(rule.id)}`;
   };
@@ -715,7 +715,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
               })}
             </ul>
           ) : (
-            <p className="mt-2 text-parchment/60">No pattern fits anywhere right now. More rows in the Patterns tab (or the Rule Board) give it more to offer.</p>
+            <p className="mt-2 text-parchment/60">No pattern fits anywhere right now. More rows in the Patterns tab (or Story Recipes) give it more to offer.</p>
           )}
           <p className="mt-2 flex flex-wrap gap-3 text-[12px] text-parchment/55">
             {ranked.length > suggestShown && (
@@ -814,7 +814,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
       </div>
 
       <p className="mt-2 text-[12px] text-parchment/55">
-        Shift-click cards to pick them for a rule; the first one picked is where the rule starts.
+        Shift-click cards to pick them for a situation; the first one picked is the card it's built around.
       </p>
       {picked.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-2 rounded border border-emerald-400/40 bg-emerald-950/30 px-3 py-1.5 text-sm">
@@ -822,8 +822,8 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
             {picked.length} picked: {picked.map((id) => label(id)).join(", ")}
           </span>
           <span className="flex-1" />
-          <button className={btn} disabled={picked.length < 2} onClick={makeRule} title="Turn these cards and the strings between them into a draft rule on the Rule Board">
-            Make rule
+          <button className={btn} disabled={picked.length < 2} onClick={makeRule} title="Turn these cards and the strings between them into a draft situation in Story Recipes">
+            Make situation
           </button>
           <button className={btn} onClick={() => setPicked([])}>Clear</button>
         </div>

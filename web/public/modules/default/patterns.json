@@ -648,6 +648,61 @@
       "writer": "Matt",
       "status": "Draft",
       "notes": "Premise. The Orc King's shape, generalized"
+    },
+    {
+      "id": "P104",
+      "name": "Frightened victim",
+      "shape": "[person] was attacked by [monster] and knows [secret]; they ask the party for [help]",
+      "roles": [
+        {
+          "name": "witness",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "villain",
+          "kinds": [
+            "person",
+            "creature"
+          ]
+        },
+        {
+          "name": "secret",
+          "kinds": [
+            "secret",
+            "place",
+            "item"
+          ]
+        },
+        {
+          "name": "favor",
+          "kinds": [
+            "quest"
+          ]
+        }
+      ],
+      "starts_from": "victim",
+      "fits_when": [
+        {
+          "check": "in no quest"
+        }
+      ],
+      "adds": [],
+      "prompts": {
+        "secret": "What did they see?",
+        "favor": "What do they ask the party to do?"
+      },
+      "fragments": [
+        {
+          "role": "witness",
+          "kind": "dialog",
+          "type": "Rumor"
+        }
+      ],
+      "writer": "Matt",
+      "status": "Ready",
+      "notes": "Premise"
     }
   ]
 }

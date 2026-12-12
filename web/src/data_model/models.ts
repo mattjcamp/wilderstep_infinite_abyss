@@ -80,6 +80,13 @@ export interface ModelDef {
   docKey: string;
   /** Short one-line description shown on the module landing page. */
   blurb: string;
+  /** Set when the file is generated from elsewhere (an import): the
+   *  editor shows this note and offers no editing, since edits made here
+   *  would be overwritten on the next import. */
+  readOnlyNote?: string;
+  /** Dropdown filters over the browse table, one per field: the values
+   *  present in the data, plus "(none)" for records without one. */
+  filters?: { field: string; label: string }[];
 }
 
 function asString(v: unknown): string {
@@ -200,11 +207,11 @@ const DEFS: Record<ModelKey, ModelDef> = {
   },
   recipes: {
     key: "recipes",
-    label: "Recipes",
+    label: "Crafting Recipes",
     fileName: "recipes.json",
     collectionKey: "recipes",
     docKey: "recipe",
-    blurb: "Crafting / brew options",
+    blurb: "Crafting / brew options — potions, oils and poisons the party can make",
     columns: [      { field: "name", label: "Name" },
       { field: "result_item", label: "Produces" },
       { field: "reagents", label: "Reagents", format: (v) => (v && typeof v === "object" ? Object.entries(v).map(([k, n]) => `${k}×${n}`).join(", ") : "") },
@@ -588,18 +595,25 @@ const DEFS: Record<ModelKey, ModelDef> = {
       { field: "kind", label: "Kind" },
       { field: "text", label: "Text" },
       { field: "theme", label: "Theme" },
-      { field: "status", label: "Status" },
-      { field: "writer", label: "Writer" },
     ],
+    filters: [
+      { field: "kind", label: "kind" },
+      { field: "theme", label: "theme" },
+      { field: "tone", label: "tone" },
+    ],
+    readOnlyNote:
+      "Fragments come from the Fragment Library spreadsheet. Edit them there, then run `npm run import-fragments` — changes made here would be overwritten by the next import.",
   },
   patterns: {
     key: "patterns",
-    label: "Story Patterns",
+    label: "Story Recipe Data",
     fileName: "patterns.json",
     collectionKey: "patterns",
     docKey: "pattern",
     blurb:
-      "Story shapes the Story Board offers as Ideas (a sacred theft, a captive who knows) — imported from the Fragment Library spreadsheet's Patterns tab with `npm run import-fragments`",
+      "The Story Recipes as raw imported records (a sacred theft, a captive who knows) — from the Fragment Library spreadsheet's Patterns tab via `npm run import-fragments`. Edit them in Story Recipes.",
+    readOnlyNote:
+      "Story Recipes come from the Fragment Library spreadsheet's Patterns tab. Work on them in Story Recipes (it gives you the row to paste into the sheet), then run `npm run import-fragments`.",
     columns: [
       { field: "name", label: "Name" },
       { field: "shape", label: "Shape" },
@@ -631,7 +645,7 @@ const SINGULAR_LABELS: Record<ModelKey, string> = {
   abilities: "Ability",
   effects: "Effect",
   spells: "Spell",
-  recipes: "Recipe",
+  recipes: "Crafting Recipe",
   items: "Item",
   counters: "Counter",
   monsters: "Monster",
@@ -652,7 +666,7 @@ const SINGULAR_LABELS: Record<ModelKey, string> = {
   fx: "FX",
   npcs: "NPC",
   fragments: "Fragment",
-  patterns: "Story Pattern",
+  patterns: "Story Recipe",
 };
 
 /** Singular label for a model ("Effect"), falling back to the plural

@@ -396,7 +396,7 @@ the same board.
 ### Build path (each step useful on its own)
 
 1. **Read-only story board** for one module, derived from game data — shows how
-   much structure comes for free. **Built (Dec 2026):** DM Mode → Simulations →
+   much structure comes for free. **Built (Dec 2026):** DM Mode → Story →
    Story Board (`web/src/story/derive.ts`, `layout.ts`,
    `web/src/editor/StoryBoard.tsx`). Cards are grouped into bands by story
    thread (quests that share people, places or things), main story first, then
@@ -429,7 +429,7 @@ the same board.
    `web/src/editor/StoryPrompts.tsx`). Not yet: text coming back into the
    game automatically.
 4. **Rule board** with the live text view. **Built (Dec 2026):** DM Mode →
-   Simulations → Rule Board. A rule is a story pattern (the Ideas
+   Story → Story Recipes (was the Rule Board). A rule is a story pattern (the Ideas
    patterns): **Looks for** shows the starting role and its "fits when"
    checks; **Adds** draws every role as a card and the pattern's strings as
    arrows. Edit roles (rename, kinds, form question, start, remove), checks

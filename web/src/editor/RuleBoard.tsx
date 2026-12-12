@@ -15,11 +15,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { deriveStoryGraph, storyInputFromModule, SUGGESTED_RELATIONS, type StoryNodeKind } from "@/story/derive";
-import { normalizePatterns, type StoryPattern } from "@/story/ideas";
+import type { StoryPattern } from "@/story/ideas";
 import { loadModuleWithDrafts } from "@/story/questEdits";
 import { loadStory } from "@/story/storyFile";
 import { loadRuleWork as loadWork, saveRuleWork as saveWork } from "@/story/ruleWork";
 import {
+  importedRules,
   newRule,
   removeRole,
   renameRole,
@@ -32,6 +33,7 @@ import {
   ruleFits,
   ruleProblems,
   ruleToRow,
+  sameAsImported,
   SHEET_COLUMNS,
   type SheetColumn,
   type SheetRow,
@@ -63,7 +65,7 @@ function AddsBoard({ rule, selected, onSelect }: { rule: Rule; selected: string 
   );
   const strings = rule.adds.filter((a): a is { from: string; rel: string; to: string } => "rel" in a);
   return (
-    <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ maxWidth: W }} role="img" aria-label="What the rule adds">
+    <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ maxWidth: W }} role="img" aria-label="What the situation creates">
       <defs>
         <marker id="rb-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0,0 L10,5 L0,10 z" fill="#e8c25a" />
@@ -113,6 +115,14 @@ function AddsBoard({ rule, selected, onSelect }: { rule: Rule; selected: string 
   );
 }
 
+/** What the boards call a sheet column, where it differs. */
+const FRIENDLY: Partial<Record<SheetColumn, string>> = {
+  Shape: "Summary",
+  "Starts from": "Built around",
+  "Fits when": "Only when",
+  Adds: "What it creates",
+};
+
 export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initialRule?: string | null }) {
   const [imported, setImported] = useState<StoryPattern[]>([]);
   const [work, setWork] = useState<Record<string, SheetRow>>({});
@@ -121,6 +131,8 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
   const [error, setError] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  /** Rules whose browser edits matched the sheet on this load. */
+  const [synced, setSynced] = useState<string[]>([]);
   // Add forms
   const [newRole, setNewRole] = useState({ name: "", kind: "person" });
   const [newCheck, setNewCheck] = useState({ check: "in no quest", arg: "" });
@@ -131,9 +143,15 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
     Promise.all([loadModuleWithDrafts(moduleId), loadStory(moduleId)])
       .then(([m, s]) => {
         if (cancelled) return;
-        const ps = normalizePatterns(m.data.patterns);
+        const ps = importedRules(m.data.patterns);
         setImported(ps);
+        // A working copy that now matches the imported rule has reached
+        // the sheet: drop it, so the rule no longer shows as edited.
         const w = loadWork(moduleId);
+        const synced = ps.filter((p) => w[p.id] && sameAsImported(w[p.id], p)).map((p) => p.id);
+        for (const id of synced) delete w[id];
+        if (synced.length) saveWork(moduleId, w);
+        setSynced(synced);
         setWork(w);
         setCurrent((c) => c ?? (initialRule && (w[initialRule] || ps.some((p) => p.id === initialRule)) ? initialRule : null) ?? ps[0]?.id ?? Object.keys(w)[0] ?? null);
         const inp = storyInputFromModule(m.data);
@@ -161,7 +179,9 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
 
   const setRow = (next: SheetRow) => {
     if (!current) return;
+    const base = importedById.get(current);
     const w = { ...work, [current]: next };
+    if (base && sameAsImported(next, base)) delete w[current];
     setWork(w);
     saveWork(moduleId, w);
     setCopied(false);
@@ -170,7 +190,7 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
   const edit = (fn: (r: Rule) => Rule) => rule && setRow(ruleToRow(fn(rule)));
   const discard = () => {
     if (!current) return;
-    if (!window.confirm(importedById.has(current) ? "Go back to the rule as imported from the sheet?" : "Delete this new rule from this browser?")) return;
+    if (!window.confirm(importedById.has(current) ? "Go back to the situation as imported from the sheet?" : "Delete this new situation from this browser?")) return;
     const w = { ...work };
     delete w[current];
     setWork(w);
@@ -207,11 +227,11 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
     <div className="p-4">
       <datalist id="rule-relations">{SUGGESTED_RELATIONS.map((r) => <option key={r} value={r} />)}</datalist>
       <header className="max-w-4xl">
-        <h1 className="font-display text-3xl text-parchment">Rule Board</h1>
+        <h1 className="font-display text-3xl text-parchment">Story Recipes</h1>
         <p className="mt-1 text-sm text-parchment/80">
-          Story rules — the patterns the Story Board offers as Ideas — as two small boards: what a rule <b>looks for</b> on a
-          module&apos;s board, and what it <b>adds</b> there. Edit on the boards or in the sheet row below; both stay in
-          step. The Fragment Library&apos;s Patterns tab is the source: copy the row into the sheet (replacing the row with
+          Story situations — the reusable patterns the Story Board offers as Ideas, like &ldquo;a frightened witness who knows
+          a secret&rdquo;. Each is a small cast of <b>roles</b>, the card it&apos;s <b>built around</b>, and <b>what it creates</b>
+          around that card. Edit on the boards or in the sheet row below; both stay in step. The Fragment Library&apos;s Patterns tab is the source: copy the row into the sheet (replacing the row with
           the same ID), then run <code>npm run import-fragments</code>. Edits here are kept in this browser until then.
         </p>
       </header>
@@ -219,7 +239,7 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
       <div className="mt-4 flex items-start gap-4">
         <nav className="w-56 shrink-0 space-y-1 text-sm">
           <div className="mb-2 flex gap-1.5">
-            <button className={small} onClick={() => addRule()}>New rule</button>
+            <button className={small} onClick={() => addRule()}>New situation</button>
             <button className={small} disabled={!rule} onClick={() => rule && addRule(rule)}>Duplicate</button>
           </div>
           {ids.map((id) => {
@@ -232,11 +252,11 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
               </button>
             );
           })}
-          {!ids.length && <p className="text-parchment/60">No rules yet. Make one, or add rows to the sheet&apos;s Patterns tab.</p>}
+          {!ids.length && <p className="text-parchment/60">No situations yet. Make one, or add rows to the sheet&apos;s Patterns tab.</p>}
         </nav>
 
         {!row ? (
-          <p className="text-parchment/70">Pick a rule.</p>
+          <p className="text-parchment/70">Pick a situation.</p>
         ) : (
           <div className="min-w-0 flex-1 space-y-4">
             <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -244,25 +264,43 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
               <span className="font-mono text-parchment/50">{row.ID}</span>
               {row.Status && <span className="rounded bg-parchment/10 px-1.5 text-[12px] text-parchment/70">{row.Status}</span>}
               <span className="flex-1" />
-              {edited && <span className="text-amber-200">Not in the sheet yet.</span>}
+              {edited ? (
+                <span className="text-amber-200" title="Every change is kept in this browser as you make it. Copy the row into the Patterns tab and run the import to make it real.">
+                  Saved in this browser · not in the sheet yet
+                </span>
+              ) : synced.includes(current!) ? (
+                <span className="text-emerald-300">In the sheet — your edits came through</span>
+              ) : (
+                <span className="text-parchment/50">Same as the sheet</span>
+              )}
               <button className={btn} onClick={() => void copyRow()} disabled={!rule}>{copied ? "Copied — paste it in the Patterns tab" : "Copy sheet row"}</button>
               {edited && <button className={btn} onClick={discard}>{importedById.has(current!) ? "Undo my edits" : "Delete"}</button>}
             </div>
-            {rule && <p className="text-parchment/85">{rule.shape.replace(/\[([^\]]+)\]/g, "[$1]") || <i>No shape yet.</i>}</p>}
+            {rule && <p className="text-parchment/85"><span className="mr-1.5 text-[12px] uppercase tracking-wide text-parchment/45">Summary</span>{rule.shape.replace(/\[([^\]]+)\]/g, "[$1]") || <i>No shape yet.</i>}</p>}
 
             {!rule ? (
-              <p className="rounded border border-ember/40 p-3 text-ember">This row doesn&apos;t read as a rule yet — fix it in the sheet row below.</p>
+              <p className="rounded border border-ember/40 p-3 text-ember">This row doesn&apos;t read as a situation yet — fix it in the sheet row below.</p>
             ) : (
               <div className="flex flex-wrap items-start gap-4">
                 <section className="w-64 rounded border border-parchment/15 bg-ink/30 p-3 text-sm">
-                  <p className="text-[12px] uppercase tracking-wide text-parchment/55">Looks for</p>
+                  <p className="text-[12px] uppercase tracking-wide text-parchment/55">Built around <span className="normal-case tracking-normal text-parchment/35">(Starts from)</span></p>
                   {isPremise(rule) ? (
                     <div className="mt-2 rounded border-2 border-dashed border-sky-400/50 px-2 py-1.5">
-                      <p className="font-semibold text-sky-100">Nothing — a premise</p>
+                      <p className="font-semibold text-sky-100">No starting card — a premise</p>
                       <p className="text-[12px] text-parchment/65">
-                        Starts a rolled world from nothing. Its first role{rule.roles[0] ? <> (<b>[{rule.roles[0].name}]</b>)</> : null} is the
-                        main antagonist; the main quest is to defeat it.
+                        A premise isn&apos;t offered on a card. It&apos;s the opening situation &ldquo;Roll a world&rdquo; starts from, on an
+                        empty board. Its first role{rule.roles[0] ? <> (<b>[{rule.roles[0].name}]</b>)</> : null} becomes the main villain,
+                        and the main quest is to defeat it.
                       </p>
+                      {rule.roles.length > 0 && (
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          <span className="text-[12px] text-parchment/65">Make it an Idea again, built around:</span>
+                          {rule.roles.map((r) => (
+                            <button key={r.name} className={small} title={`Offer this rule on a card that can play [${r.name}]`}
+                              onClick={() => edit((x) => ({ ...x, starts_from: r.name }))}>[{r.name}]</button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   ) : startRole ? (
                     <div className="mt-2 rounded border-2 px-2 py-1.5" style={{ borderColor: "#c8553d", background: styleOf(startRole.kinds).fill }}>
@@ -270,13 +308,14 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
                       <p className="text-[12px] text-parchment/65">a card that is a {startRole.kinds.join(" or ") || "—"}</p>
                     </div>
                   ) : (
-                    <p className="mt-2 text-ember">Pick a starting role (click a card, then “Start from here”).</p>
+                    <p className="mt-2 text-ember">Pick a starting role (click a card, then “Build around this”).</p>
                   )}
                   {!isPremise(rule) && (
-                    <button className={`${small} mt-2`} title="Clear the starting role: the rule becomes a premise that starts a rolled world"
-                      onClick={() => edit((r) => ({ ...r, starts_from: "" }))}>Make it a premise</button>
+                    <button className={`${small} mt-2`}
+                      title="A premise isn't offered on a card: it's the opening situation a rolled world starts from. Its first role becomes the main villain."
+                      onClick={() => edit((r) => ({ ...r, starts_from: "" }))}>Use as a world premise instead</button>
                   )}
-                  <p className="mt-3 text-[12px] text-parchment/60">and that…</p>
+                  <p className="mt-3 text-[12px] text-parchment/60">only when… <span className="text-parchment/35">(Fits when)</span></p>
                   <ul className="mt-1 space-y-1">
                     {rule.fits_when.map((c, i) => (
                       <li key={i} className="flex items-center gap-1 rounded bg-parchment/10 px-2 py-0.5 text-parchment/90">
@@ -303,8 +342,8 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
                 </section>
 
                 <section className="min-w-[340px] flex-1 basis-[440px] rounded border border-parchment/15 bg-ink/30 p-3 text-sm">
-                  <p className="text-[12px] uppercase tracking-wide text-parchment/55">Adds</p>
-                  <p className="text-[12px] text-parchment/50">Red: the card it found. Dashed: new cards, or ones the writer picks. Click a card to edit it.</p>
+                  <p className="text-[12px] uppercase tracking-wide text-parchment/55">What it creates <span className="normal-case tracking-normal text-parchment/35">(Adds)</span></p>
+                  <p className="text-[12px] text-parchment/50">Red: the card it&apos;s built around. Dashed: new cards, or ones the writer picks. Click a card to edit it.</p>
                   <AddsBoard rule={rule} selected={role} onSelect={setRole} />
                   {rule.adds.some((a) => "set" in a) && (
                     <p className="text-[12px] text-parchment/70">Also sets: {rule.adds.flatMap((a) => ("set" in a ? [a.set] : [])).join(", ")}</p>
@@ -336,7 +375,7 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
                           return { ...r, prompts };
                         })} />
                       <div className="flex gap-1.5">
-                        <button className={small} disabled={rule.starts_from === sel.name} onClick={() => edit((r) => ({ ...r, starts_from: sel.name }))}>Start from here</button>
+                        <button className={small} disabled={rule.starts_from === sel.name} onClick={() => edit((r) => ({ ...r, starts_from: sel.name }))}>Build around this</button>
                         <button className={`${small} hover:text-ember`} onClick={() => { edit((r) => removeRole(r, sel.name)); setRole(null); }}>Remove role</button>
                       </div>
                       <p className="pt-1 text-[12px] text-parchment/60">Strings on it:</p>
@@ -350,7 +389,7 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
                       </ul>
                     </div>
                   ) : (
-                    <p className="text-parchment/60">Click a card on the Adds board to edit its role.</p>
+                    <p className="text-parchment/60">Click a card under What it creates to edit its role.</p>
                   )}
 
                   <div className="space-y-1.5 border-t border-parchment/10 pt-3">
@@ -414,12 +453,16 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
                   {problems.map((w, i) => <li key={`p${i}`}>{w}</li>)}
                 </ul>
               </div>
+            ) : rule ? (
+              <p className="rounded border border-emerald-500/30 bg-emerald-900/15 px-3 py-1.5 text-sm text-emerald-200">
+                No problems found.
+              </p>
             ) : null}
 
             {rule && isPremise(rule) && (
               <div className="rounded border border-sky-400/25 bg-sky-950/20 p-3 text-sm text-parchment/80">
-                A premise isn&apos;t offered as an Idea; it&apos;s used when rolling a world (step 7). Move a role to the
-                front of Roles to make it the antagonist.
+                A premise isn&apos;t offered as an Idea; it&apos;s used when rolling a world. To change which role is the villain,
+                move it to the front of Roles.
               </div>
             )}
             {rule && graphData && !isPremise(rule) && (
@@ -447,7 +490,7 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
               <div className="mt-2 grid grid-cols-[8rem_1fr] items-start gap-x-3 gap-y-1.5">
                 {SHEET_COLUMNS.map((c) => (
                   <label key={c} className="contents">
-                    <span className="pt-1 text-parchment/65">{c}</span>
+                    <span className="pt-1 text-parchment/65">{c}{FRIENDLY[c] && <span className="block text-[11px] text-parchment/40">{FRIENDLY[c]}</span>}</span>
                     {LONG.includes(c) ? (
                       <textarea rows={c === "Adds" || c === "Roles" ? 3 : 2} className={`${input} w-full font-mono text-[12px]`} value={row[c] ?? ""}
                         onChange={(e) => setRow({ ...row, [c]: e.target.value })} />

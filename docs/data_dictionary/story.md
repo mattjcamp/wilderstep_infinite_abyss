@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Hand-drawn annotations for the **Story Board** (DM Mode → Simulations → Story
+Hand-drawn annotations for the **Story Board** (DM Mode → Story → Story
 Board). The board derives most of a module's story structure from its game
 data — quests and the people, places, fights and items they involve. This file
 holds the rest: cards for things the game data has no record of (a faction, a

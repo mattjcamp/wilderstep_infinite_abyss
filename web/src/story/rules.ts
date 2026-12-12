@@ -55,6 +55,34 @@ export function ruleToRow(p: Rule): SheetRow {
   };
 }
 
+/** The imported patterns as rules, keeping the cells the game doesn't
+ *  use (tone, writer, notes) so a copied row doesn't blank them. */
+export function importedRules(raw: unknown): Rule[] {
+  const rules = normalizePatterns(raw) as Rule[];
+  const list = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? (raw as { patterns?: unknown }).patterns : null;
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const x of Array.isArray(list) ? list : []) {
+    if (x && typeof x === "object") byId.set(String((x as Record<string, unknown>).id ?? "").trim(), x as Record<string, unknown>);
+  }
+  for (const r of rules) {
+    const src = byId.get(r.id);
+    if (!src) continue;
+    for (const k of ["tone", "writer", "notes"] as const) {
+      const v = src[k];
+      if (typeof v === "string" && v.trim()) r[k] = v.trim();
+    }
+  }
+  return rules;
+}
+
+/** True when a working row says the same as the imported rule — the
+ *  edits have reached the sheet (or were undone by hand). Compared after
+ *  reading both the same way, so spacing and order of writing don't matter. */
+export function sameAsImported(row: SheetRow, imported: Rule): boolean {
+  const { rule } = rowToRule(row);
+  return !!rule && rowToTsv(ruleToRow(rule)) === rowToTsv(ruleToRow(imported));
+}
+
 /** Read a row with the importer's parser: the rule and its warnings. */
 export function rowToRule(row: SheetRow): { rule: Rule | null; warnings: string[] } {
   const r = patternsFromSheets(new Map([[PATTERNS_TAB, [[...SHEET_COLUMNS], SHEET_COLUMNS.map((c) => row[c] ?? "")]]]));

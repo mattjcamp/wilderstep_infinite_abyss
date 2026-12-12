@@ -45,8 +45,6 @@ export const EDITOR_NAV_GROUPS: NavGroup[] = [
       m("dungeons"),
       m("log_events"),
       m("lore"),
-      m("fragments"),
-      m("patterns"),
       m("npcs"),
       m("counters"),
       m("traps"),
@@ -79,8 +77,12 @@ export const EDITOR_NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    label: "Story",
+    entries: [p("story"), p("rules"), m("fragments"), m("patterns")],
+  },
+  {
     label: "Simulations",
-    entries: [p("battle"), p("dungeon"), p("fragments"), p("adventure"), p("story"), p("rules")],
+    entries: [p("battle"), p("dungeon"), p("fragments"), p("adventure")],
   },
 ];
 
@@ -138,9 +140,9 @@ const PAGES: Record<
     href: editorStorySimHref,
   },
   rules: {
-    label: "Rule Board",
+    label: "Story Recipes",
     blurb:
-      "The story rules the Story Board offers as Ideas, as two small boards — what a rule looks for and what it adds — with the sheet row to paste into the Patterns tab.",
+      "The story situations the Story Board offers as Ideas — the card each is built around and what it creates — with the sheet row to paste into the Patterns tab.",
     pathname: "/editor/sim/rules",
     href: editorRulesSimHref,
   },

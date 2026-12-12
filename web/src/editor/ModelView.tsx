@@ -296,6 +296,8 @@ export function ModelView({
   const [categoryFilters, setCategoryFilters] = useState<
     Record<string, string>
   >({});
+  /** Models with `filters` in their def: field → selected value, "" = any. */
+  const [fieldFilters, setFieldFilters] = useState<Record<string, string>>({});
 
   // Load layers + library catalog in parallel. `loadDraft` is async
   // (gzip), so the whole load runs inside an async IIFE rather than
@@ -643,8 +645,23 @@ export function ModelView({
         derived.records.some((r) => encounterDifficultyTier(r["level"]) === d),
       )
     : [];
+  const NONE = "(none)";
+  const fieldValue = (r: Record_, field: string): string => {
+    const v = r[field];
+    return v === undefined || v === null || String(v).trim() === "" ? NONE : String(v).trim();
+  };
+  const fieldFilterValues: [{ field: string; label: string }, string[]][] = (def.filters ?? [])
+    .map((f): [{ field: string; label: string }, string[]] => {
+      const vals = new Set(derived.records.map((r) => fieldValue(r, f.field)));
+      return [f, [...vals].sort((a, b) => (a === NONE ? 1 : b === NONE ? -1 : a.localeCompare(b)))];
+    })
+    .filter(([, vals]) => vals.length > 1);
+  const anyFieldFilter = Object.values(fieldFilters).some(Boolean);
   const visibleRecords: Record_[] = (() => {
     let rows = derived.records;
+    for (const [field, val] of Object.entries(fieldFilters)) {
+      if (val) rows = rows.filter((r) => fieldValue(r, field) === val);
+    }
     const q = query.trim().toLowerCase();
     if (q) {
       rows = rows.filter((r) => recordMatchesQuery(r, def, q));
@@ -749,7 +766,7 @@ export function ModelView({
         canPublish={canExport && publishAvailable === true && derived.isDraft}
         publishing={publishing}
         onAdd={
-          def.collectionKey === null
+          def.collectionKey === null || def.readOnlyNote
             ? undefined
             : () => {
                 setCreating(true);
@@ -762,6 +779,12 @@ export function ModelView({
         onPublish={onPublish}
       />
       {derived.isDraft ? <DraftBanner /> : null}
+      {def.readOnlyNote ? (
+        <p className="mt-3 rounded border border-sky-400/30 bg-sky-950/30 px-3 py-2 text-sm text-parchment/85">
+          <span className="mr-1.5 font-semibold text-sky-200">Read only.</span>
+          {def.readOnlyNote.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : <span key={i}>{part}</span>))}
+        </p>
+      ) : null}
 
       {/* Singleton */}
       {def.collectionKey === null ? (
@@ -856,6 +879,36 @@ export function ModelView({
                   ))}
                 </select>
               ) : null}
+              {fieldFilterValues.map(([f, vals]) => {
+                const v = fieldFilters[f.field] ?? "";
+                return (
+                  <select
+                    key={f.field}
+                    value={v}
+                    onChange={(e) => setFieldFilters((prev) => ({ ...prev, [f.field]: e.target.value }))}
+                    title={`Filter by ${f.label}`}
+                    className={`shrink-0 rounded border bg-ink/50 px-2 py-1 text-sm focus:outline-none ${
+                      v ? "border-ember/50 text-parchment" : "border-parchment/20 text-parchment/85"
+                    }`}
+                  >
+                    <option value="">Any {f.label}</option>
+                    {vals.map((x) => (
+                      <option key={x} value={x}>
+                        {x}
+                      </option>
+                    ))}
+                  </select>
+                );
+              })}
+              {anyFieldFilter ? (
+                <button
+                  type="button"
+                  onClick={() => setFieldFilters({})}
+                  className="shrink-0 rounded border border-parchment/20 px-2 py-1 text-[13px] text-parchment/80 hover:bg-ink/40 hover:text-parchment/90"
+                >
+                  Clear filters
+                </button>
+              ) : null}
               {npcCategoryValues.map(([cat, vals]) => {
                 const v = categoryFilters[cat] ?? "";
                 return (
@@ -894,7 +947,7 @@ export function ModelView({
                   Clear tags
                 </button>
               ) : null}
-              {query.trim() || difficultyFilter || tagFilter || anyCategoryFilter ? (
+              {query.trim() || difficultyFilter || tagFilter || anyCategoryFilter || anyFieldFilter ? (
                 <span className="shrink-0 text-[13px] text-parchment/65">
                   {visibleRecords.length} of {derived.records.length}
                 </span>
@@ -1019,6 +1072,7 @@ export function ModelView({
                       def={def}
                       template={template ?? r}
                       existingTags={existingTags}
+                      readOnly={!!def.readOnlyNote}
                     />
                   );
                 };
@@ -1382,6 +1436,7 @@ function Header({
             Discard draft
           </button>
         ) : null}
+        {def.readOnlyNote ? null : (
         <button
           type="button"
           onClick={onExport}
@@ -1395,7 +1450,8 @@ function Header({
         >
           ⬇ Export
         </button>
-        {canPublish ? (
+        )}
+        {canPublish && !def.readOnlyNote ? (
           <button
             type="button"
             onClick={onPublish}
@@ -1637,6 +1693,7 @@ function RowGroup({
   def,
   template,
   existingTags = [],
+  readOnly = false,
 }: {
   record: Record_;
   isOpen: boolean;
@@ -1654,6 +1711,7 @@ function RowGroup({
   def: (typeof MODELS)[ModelKey];
   template: Record_;
   existingTags?: string[];
+  readOnly?: boolean;
 }) {
   return (
     <>
@@ -1709,7 +1767,7 @@ function RowGroup({
             ) : (
               <div>
                 <RecordSummary record={record} />
-                <div className="mt-2 flex items-center gap-2">
+                <div className={readOnly ? "hidden" : "mt-2 flex items-center gap-2"}>
                   <button
                     type="button"
                     onClick={(e) => {

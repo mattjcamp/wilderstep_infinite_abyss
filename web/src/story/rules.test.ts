@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { normalizePatterns } from "./ideas";
 import { deriveStoryGraph, normalizeAnnotations } from "./derive";
-import { newRule, removeRole, renameRole, rowToRule, rowToTsv, ruleFits, ruleFromSelection, ruleProblems, ruleToRow, SHEET_COLUMNS } from "./rules";
+import { importedRules, newRule, removeRole, renameRole, rowToRule, rowToTsv, ruleFits, ruleFromSelection, ruleProblems, ruleToRow, sameAsImported, SHEET_COLUMNS } from "./rules";
 
 const raw = JSON.parse(readFileSync(path.resolve(__dirname, "./__fixtures__/patterns.json"), "utf8"));
 const patterns = normalizePatterns(raw);
@@ -118,5 +118,32 @@ describe("ruleFromSelection", () => {
   it("fits the board it came from only where the story isn't yet", () => {
     const { rule } = ruleFromSelection(["enc:king", "card:theft", "item:skull"], g, new Set());
     expect(ruleFits(rule, g, input).map((f) => f.id)).toEqual([]);
+  });
+});
+
+describe("working copy vs the sheet", () => {
+  const raw = [{
+    id: "P900", name: "Test", shape: "[a] knows [b]",
+    roles: [{ name: "a", kinds: ["person"] }, { name: "b", kinds: ["secret"] }],
+    starts_from: "a", fits_when: [], adds: [{ from: "a", rel: "knows", to: "b" }],
+    prompts: {}, fragments: [], writer: "Matt", tone: "grim", notes: "keep me", status: "Ready",
+  }];
+
+  it("keeps writer, tone and notes from the import so a copied row doesn't blank them", () => {
+    const [r] = importedRules(raw);
+    const row = ruleToRow(r);
+    expect([row.Writer, row.Tone, row.Notes]).toEqual(["Matt", "grim", "keep me"]);
+  });
+
+  it("matches a row that says the same thing, however it's spaced", () => {
+    const [r] = importedRules(raw);
+    const row = { ...ruleToRow(r), Roles: "a:person ;  b: secret", Adds: " a knows b " };
+    expect(sameAsImported(row, r)).toBe(true);
+  });
+
+  it("doesn't match a row with a real change", () => {
+    const [r] = importedRules(raw);
+    expect(sameAsImported({ ...ruleToRow(r), Adds: "a fears b" }, r)).toBe(false);
+    expect(sameAsImported({ ...ruleToRow(r), Notes: "changed" }, r)).toBe(false);
   });
 });

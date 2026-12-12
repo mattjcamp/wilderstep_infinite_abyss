@@ -1,0 +1,13 @@
+{
+  "_comment": "Draft module created in the editor. Export this file and drop it into web/public/modules/new-adventure/module.json.",
+  "id": "new-adventure",
+  "title": "A New Adventure",
+  "description": "A new adventure to test the auto-generation feature",
+  "author": "The Multiverse",
+  "version": "0.1.0",
+  "extends": "adventure-stage",
+  "trailer": "This is a very dramatic description of what is about to come",
+  "soundtrack": [
+    "/audio/Twin Peaks Theme.mp3"
+  ]
+}

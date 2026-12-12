@@ -137,7 +137,7 @@ export function normalizeAnnotations(raw: unknown): StoryAnnotations {
 export function annotationsToFile(a: StoryAnnotations): Record<string, unknown> {
   return {
     _comment:
-      "Story Board annotations: cards and strings drawn by hand on DM Mode → Simulations → Story Board. Card ids are drawn cards (card:…); string endpoints may also be derived cards (npc:…, quest:…, map:…, enc:…, item:…, dungeon:…, lore:…, board:…).",
+      "Story Board annotations: cards and strings drawn by hand on DM Mode → Story → Story Board. Card ids are drawn cards (card:…); string endpoints may also be derived cards (npc:…, quest:…, map:…, enc:…, item:…, dungeon:…, lore:…, board:…).",
     cards: a.cards,
     strings: a.strings,
     ...(a.dismissed?.length ? { dismissed: a.dismissed } : {}),
