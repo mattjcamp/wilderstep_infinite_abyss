@@ -499,6 +499,41 @@ the same board.
    kill step that names `encounter_id` + `dungeon_level` now gets exactly
    that encounter placed on that floor (`requiredEncounters`), for
    hand-written quests too.
+   **Playable rolls built (Dec 2026)** (`web/src/rolled/rollModule.ts`,
+   `people.ts`, `verify.ts`): the Roll button now runs
+   `rollModule` — seat → roll → cast → walk — and a roll is a module you
+   can play from New Game to the end:
+   - **Townsfolk seated.** NPC records with a person sprite that stand on
+     no map (Adventure Stage's six placeholders today) are put on open,
+     reachable town cells before the roll, so they become castable spots.
+   - **Every person is real.** A person card the stage had no townsperson
+     for becomes a new NPC (tagged rolled) on an open town cell, or, when
+     the story says they're a captive, the prisoner on the bottom floor
+     of their captor's dungeon. No person is left only on the board.
+   - **People talk.** Everyone in the story gets dialog written from their
+     strings, in their own voice ("I am Edda. I want The Deep Voice.",
+     "Veyr accuses me."); townsfolk outside the story pass on a rumor
+     about the lair. Authored lines are never replaced.
+   - **The main quest is a chain** (one objective per quest, one
+     storyline): *<Giver>'s Plea* (meet a townsperson the villain wrongs,
+     starts at game start) → *Find <Lair>* (reach floor 1) → *Defeat
+     <Villain>* (kill on the bottom floor; the `main_quest`). Every rolled
+     quest has rewards (XP, gold by dungeon difficulty). Side quests go to
+     a dungeon other than the lair when one is free.
+   - **Playthrough check** (`checkPlayable`): walks the module from the
+     start position along links, then quest by quest (game start, a
+     reachable board or giver, or a finished quest it follows), and checks
+     every step's target exists and can be reached (NPC placed, dungeon
+     entrance on a reachable map, floor in range, encounter with catalog
+     monsters). The roll log ends with the order a party could finish the
+     quests in, or what blocks it. On the real stage, 30 of 30 seeds are
+     playable (`rollModule.test.ts`).
+   - **Clear roll** takes it all back: rolled NPCs removed, rolled names
+     and lines taken off the townsfolk (`rolled_name`, `rolled_dialogs`),
+     and seated cells restored (`npc` is now one of the remembered cell
+     fields).
+   Play it by publishing the module's drafts (the game reads published
+   files only).
 
 Steps 1–3 are the narrative-hole patcher for The Crystal Skull and every module
 after it, even if the generator never ships.

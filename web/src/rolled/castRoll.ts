@@ -21,6 +21,7 @@
 
 import type { DrawnCard, StoryAnnotations, StoryInput } from "../story/derive";
 import { ROLLED_TAG, type RollResult } from "./rollWorld";
+import { dialogFor, townSeats, walkableFromTiles, type Seat, type Walkable } from "./people";
 import type { Stage } from "./stage";
 
 type Rec = Record<string, unknown>;
@@ -40,8 +41,20 @@ export interface CastResult {
   lore: Rec[];
   dungeons: Rec[];
   encounters: Rec[];
+  /** New NPC records (tagged rolled) for people the stage had no
+   *  townsperson for. */
+  npcs: Rec[];
+  /** Changes to the stage's own NPCs, by id (their rolled dialog). */
+  npcEdits: Record<string, Rec>;
   mapEdits: MapEdit[];
   log: string[];
+}
+
+export interface CastOptions {
+  /** Which tiles people can stand on (default: guessed by tile name). */
+  walkable?: Walkable;
+  /** Names the roll gave stage townsfolk (RollResult.npcNames). */
+  npcNames?: Record<string, string>;
 }
 
 function rng(seed: string) {
@@ -65,7 +78,13 @@ const STYLE_LINES: Record<string, string[]> = {
   manor: ["A shuttered house, long abandoned.", "A grand old manor gone to ruin."],
 };
 
-export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed: string): CastResult {
+/** Sprites for people the stage has no townsperson for. */
+const FALLBACK_SPRITES = [
+  "person/person_male_villager_normal.png", "person/person_female_villager_normal.png",
+  "person/person_male_villager_poor.png", "person/person_female_villager_wealthy.png",
+];
+
+export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed: string, opts: CastOptions = {}): CastResult {
   const rand = rng(`${seed}#cast`);
   const pick = <T,>(xs: T[]): T => xs[Math.floor(rand() * xs.length)];
   const log: string[] = [];
@@ -75,6 +94,9 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
   const dungeons: Rec[] = [];
   const encounters: Rec[] = [];
   const mapEdits: MapEdit[] = [];
+  const npcs: Rec[] = [];
+  const npcEdits: Record<string, Rec> = {};
+  const npcNames = { ...roll.npcNames, ...(opts.npcNames ?? {}) };
   const pins = new Set(story.pins ?? []);
 
   /** Replace a drawn card by a real card id everywhere in the story. */
@@ -110,7 +132,18 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
 
   /** A line for a dungeon's entrance placard, from what the story says
    *  about its place (not the pattern's question for the role). */
-  const labelOf = (id: string) => story.cards.find((c) => c.id === id)?.label ?? input.npcs.find((n) => `npc:${str(n.id)}` === id)?.name as string | undefined;
+  const labelOf = (id: string): string | undefined => {
+    const card = story.cards.find((c) => c.id === id)?.label;
+    if (card) return card;
+    if (id.startsWith("npc:")) {
+      const nid = id.slice(4);
+      return npcNames[nid] || str(npcs.find((n) => n.id === nid)?.name) || str(input.npcs.find((n) => str(n.id) === nid)?.name) || undefined;
+    }
+    const rid = id.slice(id.indexOf(":") + 1);
+    if (id.startsWith("dungeon:")) return str(dungeons.find((d) => d.id === rid)?.name) || undefined;
+    if (id.startsWith("enc:")) return str(encounters.find((e) => e.id === rid)?.name) || undefined;
+    return undefined;
+  };
   const placeLine = (place: DrawnCard, isLair: boolean): string => {
     if (isLair && antagonist) return `The lair of ${antagonist.label}.`;
     const lines: string[] = [];
@@ -191,7 +224,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     for (let n = 2; input.encounters.some((e) => str(e.id) === id) || encounters.some((e) => e.id === id); n++) id = `${slug(card.label)}_${n}`;
     // weight 0: never rolled as a random fight, only where a quest puts it.
     const rec: Rec = {
-      id, name: card.label, description: card.note ?? "", area: "dungeon", theme: from.theme ?? "", tags: [ROLLED_TAG],
+      id, name: card.label, description: card.note && !card.note.trim().endsWith("?") ? card.note.trim() : "", area: "dungeon", theme: from.theme ?? "", tags: [ROLLED_TAG],
       level: from.level ?? 1, weight: 0, monster_party_tile: from.monster_party_tile ?? "", monsters: [...(from.monsters as unknown[])],
       custom_map: "", darkness: false,
     };
@@ -202,6 +235,46 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
   };
   const antagonistEnc = antagonist ? makeEncounter(antagonist, true) : null;
   for (const c of [...story.cards]) if (c.kind === "creature") makeEncounter(c, false);
+
+  // ── People the stage had no townsperson for → new NPCs ────────────
+  // A captive is held in the dungeon of their captor (the lair, for the
+  // antagonist); everyone else gets an open cell in town.
+  const townRec = input.maps.find((m) => str(m.id) === town?.id);
+  const walkable = opts.walkable ?? walkableFromTiles();
+  const placedAt = new Map<string, Seat>(stage.npcSpots.map((n) => [`npc:${n.npcId}`, { map: n.map, col: n.col, row: n.row }]));
+  const drawnPeople = story.cards.filter((c) => c.kind === "person");
+  const seats = townRec && drawnPeople.length ? townSeats(townRec, walkable, rand, drawnPeople.length) : [];
+  const sprites = [...new Set(input.npcs.map((n) => str(n.sprite)).filter((sp) => /(^|\/)person\//.test(sp) && !/_musician_/.test(sp)))];
+  for (const person of drawnPeople) {
+    let id = `rolled_${slug(person.label)}`;
+    for (let n = 2; input.npcs.some((x) => str(x.id) === id) || npcs.some((x) => x.id === id); n++) id = `rolled_${slug(person.label)}_${n}`;
+    const rec: Rec = { id, name: person.label, sprite: pick(sprites.length ? sprites : FALLBACK_SPRITES), counter: null, dialogs: [], behavior: "wander", tags: [ROLLED_TAG] };
+    const held = touching(person.id).find((s) => s.from === person.id && s.rel.toLowerCase() === "captive of");
+    const captor = held?.to;
+    const prison = captor?.startsWith("dungeon:")
+      ? dungeons.find((d) => `dungeon:${d.id}` === captor)
+      : captor && (captor === `enc:${str(antagonistEnc?.id)}` || touching(captor).some((s) => other(s, captor) === lair?.id || other(s, captor) === `dungeon:${str(lairDungeon?.id)}`))
+        ? lairDungeon
+        : captor ? dungeons.find((d) => touching(captor).some((s) => other(s, captor) === `dungeon:${d.id}`)) : undefined;
+    if (prison && !prison.prisoner_npc) {
+      prison.prisoner_npc = id;
+      rec.behavior = "still";
+      npcs.push(rec);
+      realize(person, `npc:${id}`);
+      log.push(`${person.label} → held prisoner on the bottom floor of ${str(prison.name)}`);
+      continue;
+    }
+    const seat = seats.shift();
+    if (!seat) {
+      log.push(`${person.label}: no open cell in town; they stay on the board.`);
+      continue;
+    }
+    npcs.push(rec);
+    mapEdits.push({ map: seat.map, col: seat.col, row: seat.row, patch: { npc: id } });
+    placedAt.set(`npc:${id}`, seat);
+    realize(person, `npc:${id}`);
+    log.push(`${person.label} → a new townsperson at ${seat.map} (${seat.col}, ${seat.row})`);
+  }
 
   // ── Objectives ─────────────────────────────────────────────────────
   if (main && antagonistEnc && lairDungeon) {
@@ -219,7 +292,10 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     const qid = `quest:${str(q.id)}`;
     // A dungeon the quest (or its giver) is tied to, else the nearest free one.
     const near = new Set([qid, ...touching(qid).map((s) => other(s, qid))]);
-    const tied = dungeons.find((d) => [...near].some((n) => touching(n).some((s) => other(s, n) === `dungeon:${d.id}`)) || near.has(`dungeon:${d.id}`));
+    const isTied = (d: Rec) => [...near].some((n) => touching(n).some((s) => other(s, n) === `dungeon:${d.id}`)) || near.has(`dungeon:${d.id}`);
+    // The lair belongs to the main quest: a side quest goes there only
+    // when no other dungeon is left.
+    const tied = dungeons.find((d) => d !== lairDungeon && isTied(d));
     const target = tied ?? dungeons.find((d) => !used.has(String(d.id))) ?? dungeons.find((d) => d !== lairDungeon);
     if (!target) {
       log.push(`${str(q.name)}: no dungeon to send the party to; it has no objective yet.`);
@@ -235,7 +311,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
   // ── Captives of the antagonist → the lair's prisoner ──────────────
   if (lairDungeon && antagonistEnc) {
     const captive = story.strings.find((s) => s.rel === "captive of" && s.to === `enc:${antagonistEnc.id}` && s.from.startsWith("npc:"));
-    if (captive) {
+    if (captive && !lairDungeon.prisoner_npc) {
       lairDungeon.prisoner_npc = captive.from.slice(4);
       log.push(`${captive.from.slice(4)} is held prisoner in ${str(lairDungeon.name)}`);
     }
@@ -245,11 +321,62 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
   for (const q of quests) {
     const qid = `quest:${str(q.id)}`;
     const giver = story.strings.find((s) => s.rel === "gives" && s.to === qid && s.from.startsWith("npc:"));
-    const spot = giver ? stage.npcSpots.find((n) => `npc:${n.npcId}` === giver.from) : undefined;
+    const spot = giver ? placedAt.get(giver.from) : undefined;
     if (!spot) continue;
     mapEdits.push({ map: spot.map, col: spot.col, row: spot.row, patch: { quest: q.id } });
     delete q.boards;
     log.push(`${str(q.name)}: given by the townsperson at ${spot.map} (${spot.col}, ${spot.row})`);
+  }
+
+  // ── The main quest as a chain of beats ────────────────────────────
+  // One objective per quest, chained by "starts after": hear the plea
+  // of someone the antagonist wrongs, find the lair, defeat the
+  // antagonist on its bottom floor. All three share a storyline.
+  if (main && lairDungeon && antagonistEnc) {
+    const storyline = str(main.name);
+    main.storyline = storyline;
+    const antKey = `enc:${str(antagonistEnc.id)}`;
+    const antName = str(antagonistEnc.name);
+    const lairName = str(lairDungeon.name);
+    const inStory = (k: string) => story.strings.some((s) => s.from === k || s.to === k);
+    const townSpot = (k: string) => placedAt.get(k)?.map === town?.id;
+    const wronged = touching(antKey).map((s) => other(s, antKey)).filter((k) => k.startsWith("npc:") && townSpot(k));
+    const giverKey = wronged[0] ?? [...placedAt.keys()].find((k) => inStory(k) && townSpot(k)) ?? [...placedAt.keys()].find(townSpot);
+    const giverName = giverKey ? labelOf(giverKey) ?? "a townsperson" : "";
+    const townName = town?.name ?? "town";
+    const beats: Rec[] = [];
+    if (giverKey) {
+      beats.push({
+        id: `${str(main.id)}_plea`, name: `${giverName}'s Plea`, description: str(main.description), tags: [ROLLED_TAG], storyline,
+        start_triggers: [{ kind: "game_start", message: `${giverName} in ${townName} is asking for help.` }],
+        steps: [{
+          id: `${str(main.id)}_plea_step_1`, name: `Hear ${giverName} out`, kind: "meet", npc_id: giverKey.slice(4), ...(town ? { map_id: town.id } : {}),
+          meet_dialog: `${str(main.description)}. ${antName} lairs in ${lairName}, out in the wilds. Please, put an end to this.`,
+        }],
+        rewards: { xp: 25 },
+      });
+      story.strings.push({ id: `s_${str(main.id)}_plea`, from: `quest:${str(main.id)}_plea`, to: giverKey, rel: "meet" });
+    }
+    const prev = beats[0];
+    beats.push({
+      id: `${str(main.id)}_find`, name: `Find ${lairName}`, description: `${antName} lairs in ${lairName}.`, tags: [ROLLED_TAG], storyline,
+      start_triggers: prev ? [{ kind: "quest_done", quest_id: prev.id }] : [{ kind: "game_start", message: `${antName} lairs in ${lairName}.` }],
+      steps: [{ id: `${str(main.id)}_find_step_1`, name: `Enter ${lairName}`, kind: "reach", location_kind: "dungeon", dungeon_id: lairDungeon.id, dungeon_level: 1 }],
+      rewards: { xp: 50 },
+    });
+    story.strings.push({ id: `s_${str(main.id)}_find`, from: `quest:${str(main.id)}_find`, to: `dungeon:${str(lairDungeon.id)}`, rel: "delve into" });
+    main.start_triggers = [{ kind: "quest_done", quest_id: beats[beats.length - 1].id }];
+    main.rewards = { xp: 300, gold: 200 };
+    quests.splice(quests.indexOf(main), 0, ...beats);
+    log.push(`Main story: ${beats.map((b) => str(b.name)).join(" → ")} → ${str(main.name)}`);
+  }
+  // Side quests pay by how deep they send the party.
+  for (const q of quests) {
+    if (q.rewards) continue;
+    const step = (q.steps as Rec[] | undefined)?.[0];
+    const d = dungeons.find((x) => x.id === step?.dungeon_id);
+    const tier = d ? diffs.indexOf(str(d.difficulty)) + 1 : 1;
+    q.rewards = { xp: 60 * Math.max(1, tier), gold: 30 * Math.max(1, tier) };
   }
 
   // ── Lore → a dungeon it's found in, else a free lore spot ─────────
@@ -272,8 +399,33 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     log.push(`${str(l.name)}: on the ${spot.tile ?? "object"} at ${spot.map} (${spot.col}, ${spot.row})`);
   }
 
+  // ── Every cast person speaks to the story ─────────────────────────
+  const people = new Set(story.strings.flatMap((s) => [s.from, s.to]).filter((k) => k.startsWith("npc:")));
+  for (const key of people) {
+    const id = key.slice(4);
+    const name = labelOf(key) ?? id;
+    const dialogs = dialogFor(key, name, story, labelOf);
+    const rec = npcs.find((n) => n.id === id);
+    if (rec) rec.dialogs = dialogs;
+    // A stage townsperson's own lines are kept; a blank placeholder
+    // gets the rolled ones.
+    else if (input.npcs.some((n) => str(n.id) === id && !(Array.isArray(n.dialogs) && n.dialogs.length))) npcEdits[id] = { dialogs };
+  }
+
+  // Townsfolk outside the story still pass on the word about the lair.
+  if (antagonistEnc && lairDungeon) {
+    for (const spot of stage.npcSpots) {
+      const rec = input.npcs.find((n) => str(n.id) === spot.npcId);
+      if (people.has(`npc:${spot.npcId}`) || !rec || (Array.isArray(rec.dialogs) && rec.dialogs.length)) continue;
+      npcEdits[spot.npcId] = { dialogs: [{ id: "rolled_1", title: "Rumor", text: pick([
+        `They say ${str(antagonistEnc.name)} lairs in ${str(lairDungeon.name)}. Keep clear of it.`,
+        `Folk won't go near ${str(lairDungeon.name)} any more. ${str(antagonistEnc.name)} is down there.`,
+      ]) }] };
+    }
+  }
+
   story.pins = [...pins];
-  return { story, quests, lore, dungeons, encounters, mapEdits, log };
+  return { story, quests, lore, dungeons, encounters, npcs, npcEdits, mapEdits, log };
 }
 
 // ── Applying / undoing a roll's map edits ───────────────────────────
@@ -286,7 +438,7 @@ export interface RolledCell {
   prev: Rec;
 }
 
-const CELL_FIELDS = ["dungeon", "quest", "lore", "show_link_placard"] as const;
+const CELL_FIELDS = ["dungeon", "quest", "lore", "show_link_placard", "npc"] as const;
 
 /** The map as it was before any roll: only the cells a roll changed are
  *  put back, so the module's own edits to the map stay. */
