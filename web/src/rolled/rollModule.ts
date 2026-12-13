@@ -17,6 +17,7 @@ import { rollWorld, ROLLED_TAG, type NameFragment, type RollResult } from "./rol
 import { readStage, type Stage } from "./stage";
 import { checkPlayable, type PlayableReport } from "./verify";
 import { layerRng } from "../worldgen/seed";
+import { overviewForStage, type StageOverviewSettings, type StartPosition } from "./stageOverview";
 
 type Rec = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "");
@@ -28,15 +29,23 @@ export interface RollModuleOptions {
   tiles?: readonly Rec[];
   /** Monster ids in the catalog, for the playability check. */
   monsters?: ReadonlySet<string>;
+  /** Generate the overview map from the seed instead of using the
+   *  stage's drawn one. `true` uses the generator's defaults. */
+  overview?: boolean | StageOverviewSettings;
 }
 
 export interface RollModuleResult {
   stage: Stage;
   roll: RollResult;
   cast: CastResult;
-  /** Every map change: townsfolk seated, then the cast's. */
+  /** Every map change: the town's exit sent to a generated overview,
+   *  townsfolk seated, then the cast's. */
   mapEdits: MapEdit[];
   playable: PlayableReport;
+  /** The generated overview, when the roll made one: the map to put in
+   *  place of the stage's (it remembers the drawn grid) and the start
+   *  position to save. */
+  overview?: { map: Rec; start: StartPosition | null };
   /** The roll, the cast and the walk-through, for the roll log. */
   log: string[];
 }
@@ -50,7 +59,26 @@ const applyEdits = (maps: readonly Rec[], edits: MapEdit[]) =>
   });
 
 /** `base` is the stage as it stands before any roll (last roll undone). */
-export function rollModule(base: StoryInput, patterns: StoryPattern[], fragments: NameFragment[], opts: RollModuleOptions): RollModuleResult {
+export function rollModule(stageBase: StoryInput, patterns: StoryPattern[], fragments: NameFragment[], opts: RollModuleOptions): RollModuleResult {
+  // A generated overview replaces the drawn one before anything reads
+  // the stage; the town's way out is sent to the new settlement.
+  let base = stageBase;
+  let overview: RollModuleResult["overview"];
+  const overviewLog: string[] = [];
+  let overviewEdits: MapEdit[] = [];
+  if (opts.overview) {
+    const settings = typeof opts.overview === "object" ? opts.overview : undefined;
+    const g = overviewForStage(stageBase.maps, stageBase.start, opts.seed, { tiles: opts.tiles, settings });
+    if ("problem" in g) overviewLog.push(`Kept the drawn overview: ${g.problem}`);
+    else {
+      overview = { map: g.map, start: g.start };
+      overviewEdits = g.townEdits;
+      const id = str(g.map.id);
+      const maps = applyEdits(stageBase.maps.map((m) => (str(m.id) === id ? g.map : m)), g.townEdits);
+      base = { ...stageBase, maps, start: g.start as StoryInput["start"] };
+      overviewLog.push(...g.log);
+    }
+  }
   const read = (maps: readonly Rec[]) => readStage({ maps: maps as never, npcs: base.npcs as never, questIds: [], start: base.start });
   const walkable = walkableFromTiles(opts.tiles);
 
@@ -67,7 +95,7 @@ export function rollModule(base: StoryInput, patterns: StoryPattern[], fragments
 
   const roll = rollWorld(input, stage, patterns, fragments, { seed: opts.seed, ideas: opts.ideas });
   const cast = castRoll(roll, input, stage, opts.seed, { walkable, npcNames: roll.npcNames });
-  const mapEdits = [...seatEdits, ...cast.mapEdits];
+  const mapEdits = [...overviewEdits, ...seatEdits, ...cast.mapEdits];
 
   const quests = cast.quests;
   const playable = checkPlayable({
@@ -80,6 +108,7 @@ export function rollModule(base: StoryInput, patterns: StoryPattern[], fragments
     monsters: opts.monsters,
   });
   const log = [
+    ...overviewLog,
     ...(seatEdits.length ? [`Seated ${seatEdits.length} townsfolk the stage hadn't placed in ${str(town?.name) || townId}.`] : []),
     ...roll.log,
     "— Cast onto the stage —",
@@ -89,7 +118,7 @@ export function rollModule(base: StoryInput, patterns: StoryPattern[], fragments
       ? [`Playable: ${playable.order.map((id) => str(quests.find((q) => q.id === id)?.name) || id).join(" → ")}`]
       : ["Not playable yet:", ...playable.problems]),
   ];
-  return { stage, roll, cast, mapEdits, playable, log };
+  return { stage, roll, cast, mapEdits, playable, ...(overview ? { overview } : {}), log };
 }
 
 const isRolled = (r: Rec) => Array.isArray(r.tags) && (r.tags as unknown[]).includes(ROLLED_TAG);

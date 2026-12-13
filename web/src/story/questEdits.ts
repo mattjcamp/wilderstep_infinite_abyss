@@ -89,7 +89,24 @@ export async function loadModuleWithDrafts(moduleId: string) {
     const layers = await src.loadModelLayers(moduleId, key);
     m.data[key] = mergeModel(key, layers.inherited, draft);
   }
+  // A roll on a generated overview moves the start (party.json).
+  const party = await loadDraft<Rec>(moduleId, "party");
+  if (party) {
+    const layers = await src.loadModelLayers(moduleId, "party");
+    m.data.party = mergeModel("party", layers.inherited, party);
+  }
   return m;
+}
+
+/** Set (or, with null, drop) the module's own start position in its
+ *  party draft, as the Module Properties dialog does. */
+export async function saveStartPosition(moduleId: string, start: Rec | null): Promise<void> {
+  const draft = await loadDraft<Rec>(moduleId, "party");
+  const own = draft ?? ((await getEditorModuleSource().loadModelLayers(moduleId, "party")).ownFile as Rec | null);
+  const next: Rec = { ...(own ?? {}) };
+  if (start) next.start_position = start;
+  else delete next.start_position;
+  await saveDraft(moduleId, "party", next);
 }
 
 export const loreHasDraft = (moduleId: string): boolean =>

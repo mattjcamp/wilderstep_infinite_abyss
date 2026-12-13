@@ -427,11 +427,18 @@ export interface RolledCell {
   prev: Rec;
 }
 
-const CELL_FIELDS = ["dungeon", "quest", "lore", "show_link_placard", "npc"] as const;
+const CELL_FIELDS = ["dungeon", "quest", "lore", "show_link_placard", "npc", "link"] as const;
 
 /** The map as it was before any roll: only the cells a roll changed are
  *  put back, so the module's own edits to the map stay. */
 export function unrollMap(map: Rec, rolledIds?: ReadonlySet<string>): Rec {
+  // A generated overview (stageOverview.ts) goes back to the drawn grid
+  // whole; the cells a roll changed on it go with it.
+  const drawn = map.rolled_overview as { grid?: unknown } | undefined;
+  if (drawn && Array.isArray(drawn.grid)) {
+    const { rolled_overview: _o, rolled_cells: _c, ...rest } = map;
+    return { ...rest, grid: drawn.grid };
+  }
   // Maps rolled before cells were remembered carry only `rolled: true`.
   // A cast only ever writes into empty spots, so clearing the fields
   // that point at rolled records puts them back.
