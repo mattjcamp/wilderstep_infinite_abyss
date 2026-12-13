@@ -37,6 +37,11 @@ export interface NavGroup {
 const m = (key: ModelKey): NavEntry => ({ kind: "model", key });
 const p = (page: NavPage): NavEntry => ({ kind: "page", page });
 
+/** Models left off the menu on purpose. Still reachable by URL
+ *  (/editor/model?k=…). patterns: the raw Story Situations data —
+ *  edited in Story Situations instead. */
+export const HIDDEN_FROM_NAV: ModelKey[] = ["patterns"];
+
 export const EDITOR_NAV_GROUPS: NavGroup[] = [
   {
     label: "World",
