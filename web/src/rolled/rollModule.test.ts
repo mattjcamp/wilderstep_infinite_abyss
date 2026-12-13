@@ -1,0 +1,221 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { StaticModuleSource } from "../data_model/StaticModuleSource";
+import { normalizeFragments } from "../fragments/types";
+import { storyInputFromModule, type StoryInput } from "../story/derive";
+import { normalizePatterns } from "../story/ideas";
+import { rollMap, unrollMap } from "./castRoll";
+import { dialogFor, townSeats, unplacedTownsfolk } from "./people";
+import { rollModule, rollNpcs, unrollNpcs } from "./rollModule";
+import { ROLLED_TAG } from "./rollWorld";
+import { checkPlayable } from "./verify";
+
+type Rec = Record<string, unknown>;
+const pats = normalizePatterns(JSON.parse(readFileSync(path.resolve(__dirname, "../story/__fixtures__/patterns.json"), "utf8")));
+const premise = normalizePatterns([{
+  id: "P103", name: "Raiders", shape: "[warlord] strikes from [stronghold] in [raids], and [victims] live in fear",
+  roles: [{ name: "warlord", kinds: ["creature"] }, { name: "stronghold", kinds: ["dungeon"] }, { name: "raids", kinds: ["event"] }, { name: "victims", kinds: ["person"] }],
+  starts_from: "", fits_when: [], adds: [{ from: "warlord", rel: "lives in", to: "stronghold" }, { from: "warlord", rel: "caused", to: "raids" }, { from: "victims", rel: "fears", to: "warlord" }],
+  prompts: {}, fragments: [],
+}])[0];
+const patterns = [...pats, premise];
+const frags = [
+  ...["Wenna", "Maren", "Tobin", "Corrin", "Ash", "Brokk", "Hilde", "Osric", "Reed", "Dagna"].map((text) => ({ kind: "name", name_kind: "Person", text })),
+  ...["Saltmere", "Greywater Hollow", "Brinewick"].map((text) => ({ kind: "name", name_kind: "Place", text })),
+];
+
+const grid = (w: number, h: number, put: Record<string, Rec>) =>
+  Array.from({ length: h }, (_, r) => Array.from({ length: w }, (_, c) => ({ id: "grass", ...(put[`${c},${r}`] ?? {}) })));
+/** A tiny stage: an overview with three entrances, and a town whose
+ *  townsfolk are either placed or (unplaced) only records. */
+const stageInput = (placed: boolean): StoryInput => ({
+  start: { map_id: "town", col: 4, row: 4 },
+  maps: [
+    { id: "ov", name: "Overview", tags: ["Overview"], grid: grid(8, 3, { "1,0": { id: "cave_entrance" }, "4,1": { id: "cave_entrance" }, "7,2": { id: "cave_entrance" }, "0,2": { link: { map_id: "town" } } }) },
+    {
+      id: "town", name: "Stonekeep", tags: ["Town"],
+      grid: grid(8, 6, {
+        ...(placed ? { "1,1": { npc: "a" }, "3,1": { npc: "b" }, "5,1": { npc: "c" }, "1,3": { npc: "d" } } : {}),
+        "6,3": { board: "nb" }, "0,0": { id: "object_signpost" }, "7,0": { id: "town_market_stall" }, "4,5": { link: { map_id: "ov" } },
+      }),
+    },
+  ],
+  npcs: [
+    ...["a", "b", "c", "d"].map((id) => ({ id, name: null, sprite: "person/person_male_villager_normal.png", dialogs: [] })),
+    { id: "shop", name: "Olga", sprite: "person/person_female_villager_poor.png", counter: "general" },
+  ],
+  quests: [], items: [],
+  encounters: [
+    { id: "rats", name: "Rats", area: "dungeon", level: 1, monsters: ["rat"], monster_party_tile: "rat" },
+    { id: "ogre", name: "Ogre", area: "dungeon", level: 5, monsters: ["ogre"], monster_party_tile: "ogre" },
+  ],
+  spawns: [], dungeons: [], lore: [],
+});
+const tiles = [{ id: "grass", walkable: true }, { id: "town_market_stall", walkable: false }, { id: "object_signpost", walkable: true }, { id: "cave_entrance", walkable: true }];
+const monsters = new Set(["rat", "ogre"]);
+const seeds = Array.from({ length: 20 }, (_, i) => `seed${i}`);
+
+describe("rollModule on a small stage", () => {
+  const input = stageInput(true);
+  const r = rollModule(input, patterns, frags, { seed: "test", tiles, monsters });
+
+  it("is the same for the same seed", () => {
+    expect(rollModule(input, patterns, frags, { seed: "test", tiles, monsters })).toEqual(r);
+  });
+
+  it("can be played through, every seed", () => {
+    for (const seed of seeds) {
+      const x = rollModule(input, patterns, frags, { seed, tiles, monsters });
+      expect(x.playable.problems, seed).toEqual([]);
+      expect(x.playable.ok, seed).toBe(true);
+    }
+  });
+
+  it("plays the main quest as a chain: a plea, the lair, the villain", () => {
+    const qs = r.cast.quests;
+    const main = qs.find((q) => q.main_quest)!;
+    const plea = qs.find((q) => String(q.id).endsWith("_plea"))!;
+    const find = qs.find((q) => String(q.id).endsWith("_find"))!;
+    expect(plea.start_triggers).toEqual([expect.objectContaining({ kind: "game_start" })]);
+    expect((plea.steps as Rec[])[0]).toMatchObject({ kind: "meet" });
+    expect(find.start_triggers).toEqual([{ kind: "quest_done", quest_id: plea.id }]);
+    expect((find.steps as Rec[])[0]).toMatchObject({ kind: "reach", dungeon_id: (main.steps as Rec[])[0].dungeon_id, dungeon_level: 1 });
+    expect(main.start_triggers).toEqual([{ kind: "quest_done", quest_id: find.id }]);
+    expect(new Set([plea.storyline, find.storyline, main.storyline]).size).toBe(1);
+    expect(r.playable.order.slice(0, 3)).toEqual([plea.id, find.id, main.id]);
+    for (const q of qs) expect(q.rewards).toBeTruthy();
+  });
+
+  it("gives everyone in the story lines from it", () => {
+    const victims = r.cast.story.strings.find((s) => s.rel === "fears")!;
+    const id = victims.from.slice(4);
+    const lines = (r.cast.npcEdits[id]?.dialogs ?? r.cast.npcs.find((n) => n.id === id)?.dialogs) as Array<{ text: string }>;
+    expect(lines[0].text).toMatch(/^I am .+\. I fear /);
+  });
+
+  it("leaves no person only on the board", () => {
+    expect(r.cast.story.cards.some((c) => c.kind === "person")).toBe(false);
+  });
+
+  it("applies to NPC records, and comes off again", () => {
+    const rolled = rollNpcs(input.npcs, r.roll.npcNames, r.cast);
+    expect(rolled.length).toBe(input.npcs.length + r.cast.npcs.length);
+    expect(unrollNpcs(rolled)).toEqual(input.npcs);
+    const maps = input.maps.map((m) => rollMap(m, r.mapEdits.filter((e) => e.map === m.id)));
+    expect(maps.map((m) => unrollMap(m))).toEqual(input.maps);
+  });
+});
+
+describe("rollModule on a stage whose townsfolk stand nowhere", () => {
+  const input = stageInput(false);
+
+  it("seats them in town first, then rolls a playable module", () => {
+    for (const seed of seeds) {
+      const r = rollModule(input, patterns, frags, { seed, tiles, monsters });
+      const seated = r.mapEdits.filter((e) => ["a", "b", "c", "d"].includes(String(e.patch.npc)));
+      expect(seated.length, seed).toBe(4);
+      expect(r.stage.npcSpots.length).toBe(4);
+      expect(r.playable.ok, `${seed}: ${r.playable.problems.join("; ")}`).toBe(true);
+    }
+  });
+});
+
+describe("people", () => {
+  const town = stageInput(true).maps[1];
+  it("seats people on open, reachable cells, apart from each other", () => {
+    let n = 0;
+    const seats = townSeats(town, (id) => id !== "town_market_stall", () => ((n = (n * 9301 + 49297) % 233280) / 233280), 5);
+    expect(seats).toHaveLength(5);
+    const g = town.grid as Rec[][];
+    for (const s of seats) {
+      const cell = g[s.row][s.col];
+      expect(cell.npc ?? cell.board ?? cell.link).toBeUndefined();
+      expect(String(cell.id)).toBe("grass");
+    }
+  });
+  it("finds townsfolk who are only records, not shopkeepers", () => {
+    const m = stageInput(false);
+    expect(unplacedTownsfolk(m.maps, m.npcs).map((n) => n.id)).toEqual(["a", "b", "c", "d"]);
+  });
+  it("speaks in the person's own voice", () => {
+    const story = { cards: [{ id: "card:x", kind: "power" as const, label: "the Tide" }], strings: [
+      { id: "1", from: "npc:a", to: "card:x", rel: "fears" },
+      { id: "2", from: "npc:b", to: "npc:a", rel: "accuses" },
+      { id: "3", from: "npc:a", to: "card:x", rel: "wants destroyed" },
+    ] };
+    const label = (id: string) => ({ "card:x": "the Tide", "npc:b": "Brokk" })[id];
+    expect(dialogFor("npc:a", "Ash", story, label).map((l) => l.text)).toEqual(["I am Ash. I fear the Tide.", "I want the Tide destroyed.", "Brokk accuses me."]);
+  });
+});
+
+describe("checkPlayable", () => {
+  const base = {
+    start: { map_id: "town" },
+    maps: [
+      { id: "town", grid: [[{ id: "g", npc: "a", link: { map_id: "ov" } }, { id: "g", board: "nb" }]] },
+      { id: "ov", grid: [[{ id: "g", dungeon: "d" }, { id: "g" }]] },
+      { id: "far", grid: [[{ id: "g", npc: "lost" }]] },
+    ],
+    npcs: [{ id: "a" }, { id: "lost" }],
+    dungeons: [{ id: "d", levels: [{}, {}] }],
+    encounters: [{ id: "boss", monsters: ["ogre"] }],
+    monsters: new Set(["ogre"]),
+  };
+  const q = (id: string, step: Rec, extra: Rec = {}) => ({ id, name: id, start_triggers: [{ kind: "game_start" }], steps: [step], ...extra });
+
+  it("walks a chain to the main quest", () => {
+    const r = checkPlayable({ ...base, quests: [
+      q("kill", { kind: "kill", encounter_id: "boss", dungeon_id: "d", dungeon_level: 2 }, { main_quest: true, start_triggers: [{ kind: "quest_done", quest_id: "meet" }] }),
+      q("meet", { kind: "meet", npc_id: "a" }),
+      q("side", { kind: "reach", dungeon_id: "d", dungeon_level: 1 }, { start_triggers: [], boards: ["nb"] }),
+    ] });
+    expect(r).toEqual({ ok: true, order: ["meet", "side", "kill"], problems: [] });
+  });
+
+  it("says what's unreachable or missing", () => {
+    const r = checkPlayable({ ...base, quests: [
+      q("meet", { kind: "meet", npc_id: "lost" }),
+      q("kill", { kind: "kill", encounter_id: "boss", dungeon_id: "d", dungeon_level: 3 }, { main_quest: true, start_triggers: [{ kind: "quest_done", quest_id: "meet" }] }),
+      q("odd", { kind: "kill", encounter_id: "nobody", dungeon_id: "d" }),
+    ] });
+    expect(r.ok).toBe(false);
+    expect(r.problems).toEqual([
+      `"meet" meets "lost", who stands nowhere the party can reach.`,
+      `"kill" can never start.`,
+      `"odd" fights a missing encounter "nobody".`,
+    ]);
+  });
+});
+
+// The real stage (Adventure Stage, rolled into A New Adventure): the
+// Phase 2 "done when" — every roll plays through.
+describe("rolling the real stage", () => {
+  const PUB = path.resolve(__dirname, "../../public");
+  const fetchStub = (async (url: string) => {
+    const p = path.join(PUB, String(url).replace(/^.*?\/modules\//, "modules/"));
+    if (!existsSync(p)) return { ok: false, status: 404, json: async () => null };
+    return { ok: true, status: 200, json: async () => JSON.parse(readFileSync(p, "utf8")) };
+  }) as unknown as typeof fetch;
+
+  it("gives a playable module for 30 seeds in a row", async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = fetchStub;
+    try {
+      const m = await new StaticModuleSource(undefined, { preferDrafts: false }).load("new-adventure");
+      const d = m.data as unknown as Record<string, Record<string, Rec[]>>;
+      const data = storyInputFromModule(m.data as never);
+      const pats = normalizePatterns((m.data as unknown as Rec).patterns);
+      const fr = normalizeFragments(d.fragments?.fragments ?? []);
+      const ids = new Set((d.monsters?.monsters ?? []).map((x) => String(x.id)));
+      for (let i = 0; i < 30; i++) {
+        const r = rollModule(data, pats, fr as never, { seed: `real${i}`, tiles: d.map_tiles?.map_tiles, monsters: ids });
+        expect(r.playable.problems, `real${i}`).toEqual([]);
+        expect(r.roll.ok, `real${i}`).toBe(true);
+        for (const q of r.cast.quests) expect(q.tags).toEqual([ROLLED_TAG]);
+      }
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+});

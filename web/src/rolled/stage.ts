@@ -134,6 +134,12 @@ function fixedReason(npc: RawNpc): FixedReason | null {
   return null;
 }
 
+/** A person the roll may recast: not a shopkeeper, animal, monster or
+ *  performer. */
+export function isCastableNpc(npc: RawNpc): boolean {
+  return fixedReason(npc) === null;
+}
+
 function mapKind(m: RawMap): StageMapInfo["kind"] {
   const tags = (m.tags ?? []).map((t) => t.toLowerCase());
   if (tags.includes("overview")) return "overview";
