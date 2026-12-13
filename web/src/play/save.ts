@@ -32,6 +32,7 @@ import {
   type WorldSave,
 } from "./saveTypes";
 import { clearAllDungeonSessions } from "@/sim/dungeon/dungeonSession";
+import { isWorldSeed } from "./worldSeed";
 
 /** True iff a save blob exists in localStorage. Safe to call during
  *  SSR — returns false when window is undefined. */
@@ -336,9 +337,16 @@ function migrate(raw: unknown): WorldSave | null {
   if (!raw || typeof raw !== "object") return null;
   const blob = raw as { schemaVersion?: number };
   switch (blob.schemaVersion) {
-    case 1:
-      // Identity — current schema.
-      return raw as WorldSave;
+    case 1: {
+      // Current schema. A malformed world seed (a hand-edited import)
+      // is dropped; the next dungeon entry gives the save a fresh one.
+      const save = raw as WorldSave;
+      if (save.world !== undefined && !isWorldSeed(save.world)) {
+        const { world: _drop, ...rest } = save;
+        return rest;
+      }
+      return save;
+    }
     default:
       return null;
   }
