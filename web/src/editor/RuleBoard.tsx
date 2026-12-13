@@ -227,7 +227,7 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
     <div className="p-4">
       <datalist id="rule-relations">{SUGGESTED_RELATIONS.map((r) => <option key={r} value={r} />)}</datalist>
       <header className="max-w-4xl">
-        <h1 className="font-display text-3xl text-parchment">Story Recipes</h1>
+        <h1 className="font-display text-3xl text-parchment">Story Situations</h1>
         <p className="mt-1 text-sm text-parchment/80">
           Story situations — the reusable patterns the Story Board offers as Ideas, like &ldquo;a frightened witness who knows
           a secret&rdquo;. Each is a small cast of <b>roles</b>, the card it&apos;s <b>built around</b>, and <b>what it creates</b>

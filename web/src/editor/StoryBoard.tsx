@@ -715,7 +715,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
               })}
             </ul>
           ) : (
-            <p className="mt-2 text-parchment/60">No pattern fits anywhere right now. More rows in the Patterns tab (or Story Recipes) give it more to offer.</p>
+            <p className="mt-2 text-parchment/60">No pattern fits anywhere right now. More rows in the Patterns tab (or Story Situations) give it more to offer.</p>
           )}
           <p className="mt-2 flex flex-wrap gap-3 text-[12px] text-parchment/55">
             {ranked.length > suggestShown && (
@@ -822,7 +822,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
             {picked.length} picked: {picked.map((id) => label(id)).join(", ")}
           </span>
           <span className="flex-1" />
-          <button className={btn} disabled={picked.length < 2} onClick={makeRule} title="Turn these cards and the strings between them into a draft situation in Story Recipes">
+          <button className={btn} disabled={picked.length < 2} onClick={makeRule} title="Turn these cards and the strings between them into a draft situation in Story Situations">
             Make situation
           </button>
           <button className={btn} onClick={() => setPicked([])}>Clear</button>

@@ -24,7 +24,7 @@ function RulePage() {
             {moduleId}
           </Link>
           <span className="mx-1">/</span>
-          <span className="text-parchment/80">Story Recipes</span>
+          <span className="text-parchment/80">Story Situations</span>
         </nav>
         <RuleBoard moduleId={moduleId} initialRule={initialRule} />
       </div>

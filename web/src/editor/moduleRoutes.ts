@@ -105,6 +105,11 @@ export function editorRulesSimHref(moduleId: string): string {
   return `/editor/sim/rules?m=${encodeModuleId(moduleId)}`;
 }
 
+/** Story Recipes (stub) — `/editor/sim/recipes?m=<id>`. */
+export function editorRecipesSimHref(moduleId: string): string {
+  return `/editor/sim/recipes?m=${encodeModuleId(moduleId)}`;
+}
+
 /** Story board — `/editor/sim/story?m=<id>`. */
 export function editorStorySimHref(moduleId: string): string {
   return `/editor/sim/story?m=${encodeModuleId(moduleId)}`;

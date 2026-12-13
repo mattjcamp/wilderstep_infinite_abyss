@@ -4,7 +4,7 @@
     {
       "id": "P001",
       "name": "Sacred theft",
-      "shape": "[villain] took [sacred thing] from [holy place], which caused [curse]",
+      "shape": "[villain] took [relic] from [shrine], causing [curse]",
       "roles": [
         {
           "name": "villain",
@@ -14,13 +14,13 @@
           ]
         },
         {
-          "name": "sacred thing",
+          "name": "relic",
           "kinds": [
             "item"
           ]
         },
         {
-          "name": "holy place",
+          "name": "shrine",
           "kinds": [
             "place"
           ]
@@ -57,23 +57,28 @@
         {
           "from": "theft",
           "rel": "took",
-          "to": "sacred thing"
+          "to": "relic"
         },
         {
           "from": "theft",
           "rel": "took from",
-          "to": "holy place"
+          "to": "shrine"
         },
         {
           "from": "theft",
           "rel": "caused",
           "to": "curse"
+        },
+        {
+          "from": "villain",
+          "rel": "holds",
+          "to": "relic"
         }
       ],
       "prompts": {
-        "sacred thing": "What did they take?",
-        "holy place": "Where was it kept?",
-        "curse": "What went wrong once it was gone?"
+        "relic": "What was taken?",
+        "shrine": "Where was it kept?",
+        "curse": "What went wrong?"
       },
       "fragments": [
         {
@@ -82,14 +87,212 @@
           "type": "Theft"
         }
       ],
-      "writer": "Matt",
+      "writer": "ChatGPT",
       "status": "Ready",
-      "notes": "From The Crystal Skull"
+      "notes": "Propp: villainy; original P001; review graph predicates and conditions before use."
+    },
+    {
+      "id": "P202",
+      "name": "Forbidden knowledge",
+      "shape": "[seeker] discovered [secret] at [site], attracting [guardian]",
+      "roles": [
+        {
+          "name": "seeker",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "secret",
+          "kinds": [
+            "secret"
+          ]
+        },
+        {
+          "name": "site",
+          "kinds": [
+            "place"
+          ]
+        },
+        {
+          "name": "guardian",
+          "kinds": [
+            "person",
+            "creature"
+          ]
+        },
+        {
+          "name": "discovery",
+          "kinds": [
+            "event"
+          ]
+        }
+      ],
+      "starts_from": "seeker",
+      "fits_when": [
+        {
+          "check": "lacks",
+          "arg": "known secret"
+        }
+      ],
+      "adds": [
+        {
+          "from": "seeker",
+          "rel": "caused",
+          "to": "discovery"
+        },
+        {
+          "from": "discovery",
+          "rel": "took from",
+          "to": "site"
+        },
+        {
+          "from": "seeker",
+          "rel": "knows",
+          "to": "secret"
+        },
+        {
+          "from": "guardian",
+          "rel": "wants",
+          "to": "secret"
+        }
+      ],
+      "prompts": {
+        "secret": "What should remain hidden?",
+        "site": "Where was it learned?",
+        "guardian": "Who wants it concealed?"
+      },
+      "fragments": [],
+      "writer": "ChatGPT",
+      "status": "Ready",
+      "notes": "Propp: interdiction and violation; review graph predicates and conditions before use."
+    },
+    {
+      "id": "P203",
+      "name": "Broken promise",
+      "shape": "[breaker] broke a promise to [victim], causing [harm]",
+      "roles": [
+        {
+          "name": "breaker",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "victim",
+          "kinds": [
+            "person",
+            "faction"
+          ]
+        },
+        {
+          "name": "breach",
+          "kinds": [
+            "event"
+          ]
+        },
+        {
+          "name": "harm",
+          "kinds": [
+            "event"
+          ]
+        }
+      ],
+      "starts_from": "breaker",
+      "fits_when": [
+        {
+          "check": "lacks",
+          "arg": "caused"
+        }
+      ],
+      "adds": [
+        {
+          "from": "breaker",
+          "rel": "caused",
+          "to": "breach"
+        },
+        {
+          "from": "breach",
+          "rel": "caused",
+          "to": "harm"
+        },
+        {
+          "from": "victim",
+          "rel": "fears",
+          "to": "breaker"
+        }
+      ],
+      "prompts": {
+        "victim": "Who was promised something?",
+        "breach": "What promise was broken?",
+        "harm": "What followed?"
+      },
+      "fragments": [
+        {
+          "role": "breach",
+          "kind": "history"
+        }
+      ],
+      "writer": "ChatGPT",
+      "status": "Ready",
+      "notes": "Polti: fatal imprudence; betrayal motif; review graph predicates and conditions before use."
+    },
+    {
+      "id": "P204",
+      "name": "Hidden identity",
+      "shape": "[person] conceals [secret] about their identity from [ally]",
+      "roles": [
+        {
+          "name": "person",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "secret",
+          "kinds": [
+            "secret"
+          ]
+        },
+        {
+          "name": "ally",
+          "kinds": [
+            "person"
+          ]
+        }
+      ],
+      "starts_from": "person",
+      "fits_when": [
+        {
+          "check": "lacks",
+          "arg": "known secret"
+        }
+      ],
+      "adds": [
+        {
+          "from": "person",
+          "rel": "knows",
+          "to": "secret"
+        },
+        {
+          "from": "ally",
+          "rel": "knows",
+          "to": "person"
+        }
+      ],
+      "prompts": {
+        "secret": "Who are they really?",
+        "ally": "Who trusts them?"
+      },
+      "fragments": [],
+      "writer": "ChatGPT",
+      "status": "Ready",
+      "notes": "Propp: unrecognized arrival; recognition; review graph predicates and conditions before use."
     },
     {
       "id": "P002",
-      "name": "Captive who knows",
-      "shape": "[captive] is held by [villain] and knows [secret]; freeing them opens [next quest]",
+      "name": "Imprisoned witness",
+      "shape": "[captive] is held by [villain] and knows [secret]",
       "roles": [
         {
           "name": "captive",
@@ -114,12 +317,6 @@
         },
         {
           "name": "rescue",
-          "kinds": [
-            "quest"
-          ]
-        },
-        {
-          "name": "next quest",
           "kinds": [
             "quest"
           ]
@@ -149,17 +346,12 @@
           "from": "rescue",
           "rel": "meet",
           "to": "captive"
-        },
-        {
-          "from": "rescue",
-          "rel": "unlocks",
-          "to": "next quest"
         }
       ],
       "prompts": {
+        "villain": "Who holds them?",
         "secret": "What do they know?",
-        "rescue": "What is the rescue called?",
-        "next quest": "Which quest needs what they know?"
+        "rescue": "How might they be freed?"
       },
       "fragments": [
         {
@@ -168,20 +360,775 @@
           "type": "Thanks"
         }
       ],
-      "writer": "Matt",
+      "writer": "ChatGPT",
       "status": "Ready",
-      "notes": "From The Crystal Skull"
+      "notes": "Polti: abduction; adapted P002; review graph predicates and conditions before use."
+    },
+    {
+      "id": "P206",
+      "name": "Unpaid debt",
+      "shape": "[debtor] owes [payment] to [creditor], who demands [favor]",
+      "roles": [
+        {
+          "name": "debtor",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "creditor",
+          "kinds": [
+            "person",
+            "faction"
+          ]
+        },
+        {
+          "name": "payment",
+          "kinds": [
+            "item"
+          ]
+        },
+        {
+          "name": "favor",
+          "kinds": [
+            "quest"
+          ]
+        }
+      ],
+      "starts_from": "debtor",
+      "fits_when": [
+        {
+          "check": "lacks",
+          "arg": "debt"
+        }
+      ],
+      "adds": [
+        {
+          "from": "creditor",
+          "rel": "wants",
+          "to": "payment"
+        },
+        {
+          "from": "debtor",
+          "rel": "fears",
+          "to": "creditor"
+        },
+        {
+          "from": "creditor",
+          "rel": "gives",
+          "to": "favor"
+        }
+      ],
+      "prompts": {
+        "creditor": "Who is owed?",
+        "payment": "What is owed?",
+        "favor": "What is demanded instead?"
+      },
+      "fragments": [],
+      "writer": "ChatGPT",
+      "status": "Ready",
+      "notes": "Polti: obtaining; supplication; review graph predicates and conditions before use."
+    },
+    {
+      "id": "P102",
+      "name": "Ancient evil",
+      "shape": "[order] sealed [power] beneath [site]; [cult] wants it free",
+      "roles": [
+        {
+          "name": "order",
+          "kinds": [
+            "faction"
+          ]
+        },
+        {
+          "name": "power",
+          "kinds": [
+            "power",
+            "creature"
+          ]
+        },
+        {
+          "name": "site",
+          "kinds": [
+            "dungeon",
+            "place"
+          ]
+        },
+        {
+          "name": "sealing",
+          "kinds": [
+            "event"
+          ]
+        },
+        {
+          "name": "cult",
+          "kinds": [
+            "faction",
+            "person"
+          ]
+        }
+      ],
+      "starts_from": "",
+      "fits_when": [],
+      "adds": [
+        {
+          "from": "order",
+          "rel": "caused",
+          "to": "sealing"
+        },
+        {
+          "from": "sealing",
+          "rel": "hides",
+          "to": "power"
+        },
+        {
+          "from": "power",
+          "rel": "lives in",
+          "to": "site"
+        },
+        {
+          "from": "cult",
+          "rel": "wants",
+          "to": "power"
+        },
+        {
+          "from": "cult",
+          "rel": "wants destroyed",
+          "to": "sealing"
+        }
+      ],
+      "prompts": {
+        "order": "Who sealed it?",
+        "power": "What lies within?",
+        "site": "Where?",
+        "cult": "Who wants it freed?"
+      },
+      "fragments": [
+        {
+          "role": "sealing",
+          "kind": "history"
+        }
+      ],
+      "writer": "ChatGPT",
+      "status": "Ready",
+      "notes": "Propp: villainy; adapted P102; review graph predicates and conditions before use."
+    },
+    {
+      "id": "P208",
+      "name": "Rival claimants",
+      "shape": "[claimant] and [rival] both want [prize]",
+      "roles": [
+        {
+          "name": "claimant",
+          "kinds": [
+            "person",
+            "faction"
+          ]
+        },
+        {
+          "name": "rival",
+          "kinds": [
+            "person",
+            "faction"
+          ]
+        },
+        {
+          "name": "prize",
+          "kinds": [
+            "item",
+            "place"
+          ]
+        }
+      ],
+      "starts_from": "claimant",
+      "fits_when": [
+        {
+          "check": "has",
+          "arg": "desired object or place"
+        }
+      ],
+      "adds": [
+        {
+          "from": "claimant",
+          "rel": "wants",
+          "to": "prize"
+        },
+        {
+          "from": "rival",
+          "rel": "wants",
+          "to": "prize"
+        }
+      ],
+      "prompts": {
+        "rival": "Who else claims it?",
+        "prize": "What do both want?"
+      },
+      "fragments": [],
+      "writer": "ChatGPT",
+      "status": "Ready",
+      "notes": "Polti: rivalry; obtaining; review graph predicates and conditions before use."
+    },
+    {
+      "id": "P209",
+      "name": "Betrayed ally",
+      "shape": "[traitor] betrayed [ally], causing [loss]",
+      "roles": [
+        {
+          "name": "traitor",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "ally",
+          "kinds": [
+            "person",
+            "faction"
+          ]
+        },
+        {
+          "name": "betrayal",
+          "kinds": [
+            "event"
+          ]
+        },
+        {
+          "name": "loss",
+          "kinds": [
+            "event"
+          ]
+        }
+      ],
+      "starts_from": "traitor",
+      "fits_when": [
+        {
+          "check": "has",
+          "arg": "ally"
+        }
+      ],
+      "adds": [
+        {
+          "from": "traitor",
+          "rel": "caused",
+          "to": "betrayal"
+        },
+        {
+          "from": "betrayal",
+          "rel": "caused",
+          "to": "loss"
+        },
+        {
+          "from": "ally",
+          "rel": "fears",
+          "to": "traitor"
+        }
+      ],
+      "prompts": {
+        "ally": "Who trusted them?",
+        "betrayal": "How was trust broken?",
+        "loss": "What was lost?"
+      },
+      "fragments": [
+        {
+          "role": "betrayal",
+          "kind": "history"
+        }
+      ],
+      "writer": "ChatGPT",
+      "status": "Ready",
+      "notes": "Propp: trickery; Polti: revenge; review graph predicates and conditions before use."
+    },
+    {
+      "id": "P210",
+      "name": "Missing person",
+      "shape": "[missing] vanished near [site]; [seeker] wants to find them",
+      "roles": [
+        {
+          "name": "missing",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "site",
+          "kinds": [
+            "place",
+            "dungeon"
+          ]
+        },
+        {
+          "name": "disappearance",
+          "kinds": [
+            "event"
+          ]
+        },
+        {
+          "name": "seeker",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "search",
+          "kinds": [
+            "quest"
+          ]
+        }
+      ],
+      "starts_from": "missing",
+      "fits_when": [
+        {
+          "check": "in no quest"
+        }
+      ],
+      "adds": [
+        {
+          "from": "disappearance",
+          "rel": "took from",
+          "to": "site"
+        },
+        {
+          "from": "seeker",
+          "rel": "wants",
+          "to": "missing"
+        },
+        {
+          "from": "seeker",
+          "rel": "gives",
+          "to": "search"
+        },
+        {
+          "from": "search",
+          "rel": "meet",
+          "to": "missing"
+        }
+      ],
+      "prompts": {
+        "site": "Where were they last seen?",
+        "seeker": "Who misses them?",
+        "search": "What is the search called?"
+      },
+      "fragments": [
+        {
+          "role": "disappearance",
+          "kind": "history"
+        }
+      ],
+      "writer": "ChatGPT",
+      "status": "Ready",
+      "notes": "Propp: absentation; Polti: recovery; review graph predicates and conditions before use."
+    },
+    {
+      "id": "P211",
+      "name": "Dangerous inheritance",
+      "shape": "[heir] received [heirloom], which caused [curse]",
+      "roles": [
+        {
+          "name": "heir",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "heirloom",
+          "kinds": [
+            "item"
+          ]
+        },
+        {
+          "name": "inheritance",
+          "kinds": [
+            "event"
+          ]
+        },
+        {
+          "name": "curse",
+          "kinds": [
+            "event"
+          ]
+        }
+      ],
+      "starts_from": "heir",
+      "fits_when": [
+        {
+          "check": "lacks",
+          "arg": "caused"
+        }
+      ],
+      "adds": [
+        {
+          "from": "heir",
+          "rel": "holds",
+          "to": "heirloom"
+        },
+        {
+          "from": "inheritance",
+          "rel": "took",
+          "to": "heirloom"
+        },
+        {
+          "from": "inheritance",
+          "rel": "caused",
+          "to": "curse"
+        }
+      ],
+      "prompts": {
+        "heirloom": "What was inherited?",
+        "curse": "What danger came with it?"
+      },
+      "fragments": [
+        {
+          "role": "inheritance",
+          "kind": "history"
+        }
+      ],
+      "writer": "ChatGPT",
+      "status": "Ready",
+      "notes": "Folklore motif: cursed object; review graph predicates and conditions before use."
+    },
+    {
+      "id": "P212",
+      "name": "Desperate bargain",
+      "shape": "[petitioner] sought [boon] from [patron] in exchange for [price]",
+      "roles": [
+        {
+          "name": "petitioner",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "patron",
+          "kinds": [
+            "person",
+            "creature",
+            "power"
+          ]
+        },
+        {
+          "name": "boon",
+          "kinds": [
+            "item",
+            "power"
+          ]
+        },
+        {
+          "name": "price",
+          "kinds": [
+            "item"
+          ]
+        },
+        {
+          "name": "bargain",
+          "kinds": [
+            "event"
+          ]
+        }
+      ],
+      "starts_from": "petitioner",
+      "fits_when": [
+        {
+          "check": "has",
+          "arg": "unmet desire"
+        }
+      ],
+      "adds": [
+        {
+          "from": "petitioner",
+          "rel": "wants",
+          "to": "boon"
+        },
+        {
+          "from": "patron",
+          "rel": "wants",
+          "to": "price"
+        },
+        {
+          "from": "petitioner",
+          "rel": "caused",
+          "to": "bargain"
+        }
+      ],
+      "prompts": {
+        "patron": "Who offered help?",
+        "boon": "What was promised?",
+        "price": "What must be paid?"
+      },
+      "fragments": [
+        {
+          "role": "bargain",
+          "kind": "history"
+        }
+      ],
+      "writer": "ChatGPT",
+      "status": "Ready",
+      "notes": "Polti: supplication; folklore bargain motif; review graph predicates and conditions before use."
+    },
+    {
+      "id": "P213",
+      "name": "Forbidden love",
+      "shape": "[lover] loves [beloved], but [authority] opposes their union",
+      "roles": [
+        {
+          "name": "lover",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "beloved",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "authority",
+          "kinds": [
+            "person",
+            "faction"
+          ]
+        }
+      ],
+      "starts_from": "lover",
+      "fits_when": [
+        {
+          "check": "has",
+          "arg": "relationship"
+        }
+      ],
+      "adds": [
+        {
+          "from": "lover",
+          "rel": "loves",
+          "to": "beloved"
+        },
+        {
+          "from": "authority",
+          "rel": "opposes",
+          "to": "lover"
+        },
+        {
+          "from": "authority",
+          "rel": "opposes",
+          "to": "beloved"
+        }
+      ],
+      "prompts": {
+        "beloved": "Who do they love?",
+        "authority": "Who objects and why?"
+      },
+      "fragments": [],
+      "writer": "ChatGPT",
+      "status": "Ready",
+      "notes": "Polti: obstacles to love; review graph predicates and conditions before use."
+    },
+    {
+      "id": "P214",
+      "name": "False accusation",
+      "shape": "[accuser] blames [innocent] for [crime] committed by [culprit]",
+      "roles": [
+        {
+          "name": "accuser",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "innocent",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "crime",
+          "kinds": [
+            "event"
+          ]
+        },
+        {
+          "name": "culprit",
+          "kinds": [
+            "person",
+            "creature"
+          ]
+        }
+      ],
+      "starts_from": "crime",
+      "fits_when": [
+        {
+          "check": "has",
+          "arg": "culprit"
+        },
+        {
+          "check": "lacks",
+          "arg": "accused"
+        }
+      ],
+      "adds": [
+        {
+          "from": "culprit",
+          "rel": "caused",
+          "to": "crime"
+        },
+        {
+          "from": "accuser",
+          "rel": "accuses",
+          "to": "innocent"
+        },
+        {
+          "from": "innocent",
+          "rel": "accused of",
+          "to": "crime"
+        }
+      ],
+      "prompts": {
+        "accuser": "Who makes the claim?",
+        "innocent": "Who is blamed?",
+        "culprit": "Who really did it?"
+      },
+      "fragments": [],
+      "writer": "ChatGPT",
+      "status": "Ready",
+      "notes": "Polti: erroneous judgment; Propp: unfounded claims; review graph predicates and conditions before use."
+    },
+    {
+      "id": "P215",
+      "name": "Unintended consequences",
+      "shape": "[actor] attempted [deed], which caused [harm]",
+      "roles": [
+        {
+          "name": "actor",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "deed",
+          "kinds": [
+            "event"
+          ]
+        },
+        {
+          "name": "harm",
+          "kinds": [
+            "event"
+          ]
+        }
+      ],
+      "starts_from": "actor",
+      "fits_when": [
+        {
+          "check": "lacks",
+          "arg": "caused"
+        }
+      ],
+      "adds": [
+        {
+          "from": "actor",
+          "rel": "caused",
+          "to": "deed"
+        },
+        {
+          "from": "deed",
+          "rel": "caused",
+          "to": "harm"
+        }
+      ],
+      "prompts": {
+        "deed": "What were they trying to accomplish?",
+        "harm": "What went wrong?"
+      },
+      "fragments": [
+        {
+          "role": "deed",
+          "kind": "history"
+        }
+      ],
+      "writer": "ChatGPT",
+      "status": "Ready",
+      "notes": "Polti: fatal imprudence; review graph predicates and conditions before use."
+    },
+    {
+      "id": "P216",
+      "name": "Corrupted protector",
+      "shape": "[protector] once guarded [ward], but [corruption] made them a threat",
+      "roles": [
+        {
+          "name": "protector",
+          "kinds": [
+            "person",
+            "creature"
+          ]
+        },
+        {
+          "name": "ward",
+          "kinds": [
+            "person",
+            "place",
+            "faction"
+          ]
+        },
+        {
+          "name": "corruption",
+          "kinds": [
+            "event"
+          ]
+        }
+      ],
+      "starts_from": "protector",
+      "fits_when": [
+        {
+          "check": "has",
+          "arg": "protected ward"
+        }
+      ],
+      "adds": [
+        {
+          "from": "protector",
+          "rel": "protects",
+          "to": "ward"
+        },
+        {
+          "from": "corruption",
+          "rel": "caused",
+          "to": "protector"
+        },
+        {
+          "from": "ward",
+          "rel": "fears",
+          "to": "protector"
+        }
+      ],
+      "prompts": {
+        "ward": "Who or what was protected?",
+        "corruption": "What changed the protector?"
+      },
+      "fragments": [
+        {
+          "role": "corruption",
+          "kind": "history"
+        }
+      ],
+      "writer": "ChatGPT",
+      "status": "Ready",
+      "notes": "Propp: villainy; corrupted guardian motif; review graph predicates and conditions before use."
     },
     {
       "id": "P003",
-      "name": "Lore tells the past",
-      "shape": "[lore] near [place] tells of [event]",
+      "name": "Buried secret",
+      "shape": "[keeper] conceals [event] recorded in [lore] near [site]",
       "roles": [
+        {
+          "name": "keeper",
+          "kinds": [
+            "person",
+            "faction"
+          ]
+        },
         {
           "name": "event",
           "kinds": [
-            "event",
-            "secret"
+            "event"
           ]
         },
         {
@@ -191,7 +1138,7 @@
           ]
         },
         {
-          "name": "place",
+          "name": "site",
           "kinds": [
             "place"
           ]
@@ -205,14 +1152,25 @@
       ],
       "adds": [
         {
+          "from": "keeper",
+          "rel": "hides",
+          "to": "event"
+        },
+        {
           "from": "lore",
           "rel": "tells of",
           "to": "event"
+        },
+        {
+          "from": "lore",
+          "rel": "lives in",
+          "to": "site"
         }
       ],
       "prompts": {
-        "lore": "What is it (book, letter, inscription)?",
-        "place": "Where will the party find it?"
+        "keeper": "Who wants it forgotten?",
+        "lore": "What records it?",
+        "site": "Where is the record?"
       },
       "fragments": [
         {
@@ -220,130 +1178,222 @@
           "kind": "lore"
         }
       ],
-      "writer": "Matt",
+      "writer": "ChatGPT",
       "status": "Ready",
-      "notes": "From The Crystal Skull"
+      "notes": "Propp: recognition; adapted P003; review graph predicates and conditions before use."
     },
     {
-      "id": "P004",
-      "name": "The villain's voice",
-      "shape": "[lieutenant] speaks for [villain], who rarely appears; [quest] brings them face to face first",
+      "id": "P218",
+      "name": "Mistaken enemy",
+      "shape": "[victim] fears [suspect], but [culprit] caused [harm]",
       "roles": [
         {
-          "name": "villain",
+          "name": "victim",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "suspect",
           "kinds": [
             "person",
             "creature"
           ]
         },
         {
-          "name": "lieutenant",
+          "name": "culprit",
           "kinds": [
             "person",
             "creature"
           ]
         },
         {
-          "name": "quest",
+          "name": "harm",
           "kinds": [
-            "quest"
+            "event"
           ]
         }
       ],
-      "starts_from": "villain",
+      "starts_from": "harm",
       "fits_when": [
         {
-          "check": "main villain"
-        },
-        {
-          "check": "one quest"
+          "check": "has",
+          "arg": "culprit"
         }
       ],
       "adds": [
         {
-          "from": "lieutenant",
-          "rel": "serves",
-          "to": "villain"
+          "from": "culprit",
+          "rel": "caused",
+          "to": "harm"
         },
         {
-          "from": "quest",
-          "rel": "defeat",
-          "to": "lieutenant"
+          "from": "victim",
+          "rel": "fears",
+          "to": "suspect"
+        },
+        {
+          "from": "victim",
+          "rel": "accuses",
+          "to": "suspect"
         }
       ],
       "prompts": {
-        "lieutenant": "Who speaks for them?",
-        "quest": "Where does the party meet them?"
+        "victim": "Who suffered?",
+        "suspect": "Who seems responsible?",
+        "culprit": "Who actually caused it?"
       },
       "fragments": [],
-      "writer": "Matt",
+      "writer": "ChatGPT",
       "status": "Ready",
-      "notes": "From The Crystal Skull"
+      "notes": "Polti: erroneous judgment; review graph predicates and conditions before use."
     },
     {
-      "id": "P005",
-      "name": "Gatekeeper giver",
-      "shape": "[giver] holds back [quest] until [earlier quest] is done, and points to [helper]",
+      "id": "P219",
+      "name": "Revenge",
+      "shape": "[avenger] seeks retribution against [culprit] for [wrong]",
       "roles": [
         {
-          "name": "quest",
+          "name": "avenger",
+          "kinds": [
+            "person",
+            "faction"
+          ]
+        },
+        {
+          "name": "culprit",
+          "kinds": [
+            "person",
+            "creature"
+          ]
+        },
+        {
+          "name": "wrong",
+          "kinds": [
+            "event"
+          ]
+        },
+        {
+          "name": "revenge",
           "kinds": [
             "quest"
-          ]
-        },
-        {
-          "name": "giver",
-          "kinds": [
-            "person"
-          ]
-        },
-        {
-          "name": "earlier quest",
-          "kinds": [
-            "quest"
-          ]
-        },
-        {
-          "name": "helper",
-          "kinds": [
-            "person"
           ]
         }
       ],
-      "starts_from": "quest",
+      "starts_from": "wrong",
       "fits_when": [
         {
-          "check": "gated, no locked line"
+          "check": "has",
+          "arg": "culprit"
         }
       ],
       "adds": [
         {
-          "from": "giver",
-          "rel": "knows",
-          "to": "helper"
+          "from": "culprit",
+          "rel": "caused",
+          "to": "wrong"
         },
         {
-          "set": "locked line"
+          "from": "avenger",
+          "rel": "wants defeated",
+          "to": "culprit"
+        },
+        {
+          "from": "avenger",
+          "rel": "gives",
+          "to": "revenge"
+        },
+        {
+          "from": "revenge",
+          "rel": "defeat",
+          "to": "culprit"
         }
       ],
       "prompts": {
-        "locked line": "What does the giver say until then?"
+        "avenger": "Who seeks revenge?",
+        "culprit": "Who wronged them?",
+        "revenge": "What do they demand?"
       },
-      "fragments": [
+      "fragments": [],
+      "writer": "ChatGPT",
+      "status": "Ready",
+      "notes": "Polti: crime pursued by vengeance; review graph predicates and conditions before use."
+    },
+    {
+      "id": "P220",
+      "name": "Impossible choice",
+      "shape": "[decider] must choose between saving [first] and saving [second]",
+      "roles": [
         {
-          "role": "giver",
-          "kind": "dialog",
-          "type": "Refusal"
+          "name": "decider",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "first",
+          "kinds": [
+            "person",
+            "place"
+          ]
+        },
+        {
+          "name": "second",
+          "kinds": [
+            "person",
+            "place"
+          ]
+        },
+        {
+          "name": "crisis",
+          "kinds": [
+            "event"
+          ]
         }
       ],
-      "writer": "Matt",
+      "starts_from": "decider",
+      "fits_when": [
+        {
+          "check": "has",
+          "arg": "two competing obligations"
+        }
+      ],
+      "adds": [
+        {
+          "from": "decider",
+          "rel": "wants",
+          "to": "first"
+        },
+        {
+          "from": "decider",
+          "rel": "wants",
+          "to": "second"
+        },
+        {
+          "from": "crisis",
+          "rel": "threatens",
+          "to": "first"
+        },
+        {
+          "from": "crisis",
+          "rel": "threatens",
+          "to": "second"
+        }
+      ],
+      "prompts": {
+        "first": "What might be lost?",
+        "second": "What else is at stake?",
+        "crisis": "Why can only one be saved?"
+      },
+      "fragments": [],
+      "writer": "ChatGPT",
       "status": "Ready",
-      "notes": "From The Crystal Skull"
+      "notes": "Polti: necessity of sacrifice; review graph predicates and conditions before use."
     },
     {
       "id": "P006",
       "name": "Frightened witness",
-      "shape": "[witness] fears [villain] and knows [secret]; they ask the party for [favor]",
+      "shape": "[witness] fears [villain] and knows [secret]; they ask for [favor]",
       "roles": [
         {
           "name": "witness",
@@ -386,6 +1436,11 @@
       "adds": [
         {
           "from": "witness",
+          "rel": "fears",
+          "to": "villain"
+        },
+        {
+          "from": "witness",
           "rel": "knows",
           "to": "secret"
         },
@@ -396,8 +1451,9 @@
         }
       ],
       "prompts": {
+        "villain": "Who frightens them?",
         "secret": "What did they see?",
-        "favor": "What do they ask the party to do?"
+        "favor": "What do they ask?"
       },
       "fragments": [
         {
@@ -406,303 +1462,9 @@
           "type": "Rumor"
         }
       ],
-      "writer": "Matt",
+      "writer": "ChatGPT",
       "status": "Ready",
-      "notes": "From Cercie, a hole in The Crystal Skull"
-    },
-    {
-      "id": "P101",
-      "name": "Stolen relic",
-      "shape": "In [theft], [villain] stole [relic] from [shrine], and [curse] followed",
-      "roles": [
-        {
-          "name": "villain",
-          "kinds": [
-            "creature",
-            "person"
-          ]
-        },
-        {
-          "name": "relic",
-          "kinds": [
-            "item"
-          ]
-        },
-        {
-          "name": "shrine",
-          "kinds": [
-            "place"
-          ]
-        },
-        {
-          "name": "theft",
-          "kinds": [
-            "event"
-          ]
-        },
-        {
-          "name": "curse",
-          "kinds": [
-            "event"
-          ]
-        }
-      ],
-      "starts_from": "",
-      "fits_when": [],
-      "adds": [
-        {
-          "from": "villain",
-          "rel": "caused",
-          "to": "theft"
-        },
-        {
-          "from": "theft",
-          "rel": "took",
-          "to": "relic"
-        },
-        {
-          "from": "theft",
-          "rel": "took from",
-          "to": "shrine"
-        },
-        {
-          "from": "theft",
-          "rel": "caused",
-          "to": "curse"
-        },
-        {
-          "from": "villain",
-          "rel": "holds",
-          "to": "relic"
-        }
-      ],
-      "prompts": {
-        "villain": "Who took it?",
-        "relic": "What was taken?",
-        "shrine": "Where was it kept?",
-        "curse": "What went wrong once it was gone?"
-      },
-      "fragments": [
-        {
-          "role": "theft",
-          "kind": "history",
-          "type": "Theft"
-        }
-      ],
-      "writer": "Matt",
-      "status": "Draft",
-      "notes": "Premise. Generalized from The Crystal Skull"
-    },
-    {
-      "id": "P102",
-      "name": "Sealed evil stirs",
-      "shape": "Long ago [order] sealed [power] beneath [site] in [sealing]; now [cult] wants it free",
-      "roles": [
-        {
-          "name": "cult",
-          "kinds": [
-            "faction",
-            "person"
-          ]
-        },
-        {
-          "name": "power",
-          "kinds": [
-            "power",
-            "creature"
-          ]
-        },
-        {
-          "name": "site",
-          "kinds": [
-            "dungeon",
-            "place"
-          ]
-        },
-        {
-          "name": "sealing",
-          "kinds": [
-            "event"
-          ]
-        },
-        {
-          "name": "order",
-          "kinds": [
-            "faction"
-          ]
-        }
-      ],
-      "starts_from": "",
-      "fits_when": [],
-      "adds": [
-        {
-          "from": "order",
-          "rel": "caused",
-          "to": "sealing"
-        },
-        {
-          "from": "sealing",
-          "rel": "hides",
-          "to": "power"
-        },
-        {
-          "from": "power",
-          "rel": "lives in",
-          "to": "site"
-        },
-        {
-          "from": "cult",
-          "rel": "wants",
-          "to": "power"
-        },
-        {
-          "from": "cult",
-          "rel": "wants destroyed",
-          "to": "sealing"
-        }
-      ],
-      "prompts": {
-        "cult": "Who wants it free?",
-        "power": "What was sealed away?",
-        "site": "Where is it sealed?",
-        "order": "Who sealed it?"
-      },
-      "fragments": [
-        {
-          "role": "sealing",
-          "kind": "history"
-        }
-      ],
-      "writer": "Matt",
-      "status": "Draft",
-      "notes": "Premise"
-    },
-    {
-      "id": "P103",
-      "name": "Raiders from the hills",
-      "shape": "[warlord] strikes from [stronghold] in [raids], and [victims] live in fear",
-      "roles": [
-        {
-          "name": "warlord",
-          "kinds": [
-            "creature",
-            "person"
-          ]
-        },
-        {
-          "name": "stronghold",
-          "kinds": [
-            "dungeon",
-            "place"
-          ]
-        },
-        {
-          "name": "raids",
-          "kinds": [
-            "event"
-          ]
-        },
-        {
-          "name": "victims",
-          "kinds": [
-            "person",
-            "faction"
-          ]
-        }
-      ],
-      "starts_from": "",
-      "fits_when": [],
-      "adds": [
-        {
-          "from": "warlord",
-          "rel": "lives in",
-          "to": "stronghold"
-        },
-        {
-          "from": "warlord",
-          "rel": "caused",
-          "to": "raids"
-        },
-        {
-          "from": "victims",
-          "rel": "fears",
-          "to": "warlord"
-        },
-        {
-          "from": "raids",
-          "rel": "took from",
-          "to": "victims"
-        }
-      ],
-      "prompts": {
-        "warlord": "Who leads the raids?",
-        "stronghold": "Where do they strike from?",
-        "victims": "Who suffers most?"
-      },
-      "fragments": [
-        {
-          "role": "raids",
-          "kind": "history"
-        }
-      ],
-      "writer": "Matt",
-      "status": "Draft",
-      "notes": "Premise. The Orc King's shape, generalized"
-    },
-    {
-      "id": "P104",
-      "name": "Frightened victim",
-      "shape": "[person] was attacked by [monster] and knows [secret]; they ask the party for [help]",
-      "roles": [
-        {
-          "name": "witness",
-          "kinds": [
-            "person"
-          ]
-        },
-        {
-          "name": "villain",
-          "kinds": [
-            "person",
-            "creature"
-          ]
-        },
-        {
-          "name": "secret",
-          "kinds": [
-            "secret",
-            "place",
-            "item"
-          ]
-        },
-        {
-          "name": "favor",
-          "kinds": [
-            "quest"
-          ]
-        }
-      ],
-      "starts_from": "victim",
-      "fits_when": [
-        {
-          "check": "in no quest"
-        }
-      ],
-      "adds": [],
-      "prompts": {
-        "secret": "What did they see?",
-        "favor": "What do they ask the party to do?"
-      },
-      "fragments": [
-        {
-          "role": "witness",
-          "kind": "dialog",
-          "type": "Rumor"
-        }
-      ],
-      "writer": "Matt",
-      "status": "Ready",
-      "notes": "Premise"
+      "notes": "Propp: reconnaissance; retained P006; review graph predicates and conditions before use."
     }
   ]
 }

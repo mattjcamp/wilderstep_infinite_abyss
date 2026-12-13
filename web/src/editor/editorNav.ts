@@ -19,10 +19,11 @@ import {
   editorSoundtrackHref,
   editorSpritesHref,
   editorRulesSimHref,
+  editorRecipesSimHref,
   editorStorySimHref,
 } from "./moduleRoutes";
 
-export type NavPage = "sprites" | "soundtrack" | "battle" | "dungeon" | "fragments" | "adventure" | "story" | "rules";
+export type NavPage = "sprites" | "soundtrack" | "battle" | "dungeon" | "fragments" | "adventure" | "story" | "rules" | "recipes";
 
 export type NavEntry =
   | { kind: "model"; key: ModelKey }
@@ -78,7 +79,7 @@ export const EDITOR_NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "Story",
-    entries: [p("story"), p("rules"), m("fragments"), m("patterns")],
+    entries: [m("fragments"), p("rules"), p("recipes"), p("story")],
   },
   {
     label: "Simulations",
@@ -135,16 +136,23 @@ const PAGES: Record<
   story: {
     label: "Story Board",
     blurb:
-      "This module's story as a corkboard, read from its data: quests, the people, places and things they involve, separate story threads, and the holes.",
+      "Explore the characters, events and relationships that make up your current story. Write storylines yourself, or roll them from recipes.",
     pathname: "/editor/sim/story",
     href: editorStorySimHref,
   },
   rules: {
-    label: "Story Recipes",
+    label: "Story Situations",
     blurb:
-      "The story situations the Story Board offers as Ideas — the card each is built around and what it creates — with the sheet row to paste into the Patterns tab.",
+      "Define small, reusable story situations that can become part of many different adventures.",
     pathname: "/editor/sim/rules",
     href: editorRulesSimHref,
+  },
+  recipes: {
+    label: "Story Recipes",
+    blurb:
+      "Combine story situations to create reusable frameworks for adventures. (Not built yet.)",
+    pathname: "/editor/sim/recipes",
+    href: editorRecipesSimHref,
   },
 };
 

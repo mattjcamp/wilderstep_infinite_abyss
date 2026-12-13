@@ -585,12 +585,12 @@ const DEFS: Record<ModelKey, ModelDef> = {
   },
   fragments: {
     key: "fragments",
-    label: "Fragments",
+    label: "Story Details",
     fileName: "fragments.json",
     collectionKey: "fragments",
     docKey: "fragment",
     blurb:
-      "Hand-written pieces the game combines (dialog, history, lore, names…) — imported from the Fragment Library spreadsheet with `npm run import-fragments`",
+      "Create the names, dialogue, rumors and descriptions that bring your world to life.",
     columns: [
       { field: "kind", label: "Kind" },
       { field: "text", label: "Text" },
@@ -602,18 +602,18 @@ const DEFS: Record<ModelKey, ModelDef> = {
       { field: "tone", label: "tone" },
     ],
     readOnlyNote:
-      "Fragments come from the Fragment Library spreadsheet. Edit them there, then run `npm run import-fragments` — changes made here would be overwritten by the next import.",
+      "Story Details come from the Fragment Library spreadsheet. Edit them there, then run `npm run import-fragments` — changes made here would be overwritten by the next import.",
   },
   patterns: {
     key: "patterns",
-    label: "Story Recipe Data",
+    label: "Story Situation Data",
     fileName: "patterns.json",
     collectionKey: "patterns",
     docKey: "pattern",
     blurb:
-      "The Story Recipes as raw imported records (a sacred theft, a captive who knows) — from the Fragment Library spreadsheet's Patterns tab via `npm run import-fragments`. Edit them in Story Recipes.",
+      "The Story Situations as raw imported records (a sacred theft, a captive who knows) — from the Fragment Library spreadsheet's Patterns tab via `npm run import-fragments`. Edit them in Story Situations.",
     readOnlyNote:
-      "Story Recipes come from the Fragment Library spreadsheet's Patterns tab. Work on them in Story Recipes (it gives you the row to paste into the sheet), then run `npm run import-fragments`.",
+      "Story Situations come from the Fragment Library spreadsheet's Patterns tab. Work on them in Story Situations (it gives you the row to paste into the sheet), then run `npm run import-fragments`.",
     columns: [
       { field: "name", label: "Name" },
       { field: "shape", label: "Shape" },
@@ -665,8 +665,8 @@ const SINGULAR_LABELS: Record<ModelKey, string> = {
   lore: "Lore",
   fx: "FX",
   npcs: "NPC",
-  fragments: "Fragment",
-  patterns: "Story Recipe",
+  fragments: "Story Detail",
+  patterns: "Story Situation",
 };
 
 /** Singular label for a model ("Effect"), falling back to the plural
