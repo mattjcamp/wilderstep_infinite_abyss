@@ -22,6 +22,7 @@
 import type { DrawnCard, StoryAnnotations, StoryInput } from "../story/derive";
 import { ROLLED_TAG, type RollResult } from "./rollWorld";
 import type { Stage } from "./stage";
+import { layerRng } from "../worldgen/seed";
 
 type Rec = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "");
@@ -44,18 +45,6 @@ export interface CastResult {
   log: string[];
 }
 
-function rng(seed: string) {
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
-  let a = h >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 const STYLES = ["dungeon", "dungeon", "cavern", "cavern", "deep_ones_hall", "manor"];
 /** Placard lines for a dungeon the story says nothing about, by look. */
 const STYLE_LINES: Record<string, string[]> = {
@@ -66,7 +55,7 @@ const STYLE_LINES: Record<string, string[]> = {
 };
 
 export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed: string): CastResult {
-  const rand = rng(`${seed}#cast`);
+  const rand = layerRng(seed, "cast");
   const pick = <T,>(xs: T[]): T => xs[Math.floor(rand() * xs.length)];
   const log: string[] = [];
   const story: StoryAnnotations = { ...roll.story, cards: [...roll.story.cards], strings: roll.story.strings.map((s) => ({ ...s })) };

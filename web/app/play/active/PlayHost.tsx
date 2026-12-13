@@ -127,6 +127,7 @@ import {
   serialiseDungeonLevels,
   writeFloorMutations,
 } from "@/sim/dungeon/dungeonSession";
+import { dungeonRunSeed, ensureWorldSeed } from "@/play/worldSeed";
 import { applyPitFall, pitFallReport, type PitFallLine } from "@/play/pitFall";
 import { PlayPitFallOverlay } from "@/play/PitFallOverlay";
 import { reconcilePartyEffects } from "@/play/partyEffects";
@@ -7173,10 +7174,22 @@ export function PlayHost() {
           return next.length > MAX_LOG ? next.slice(next.length - MAX_LOG) : next;
         });
       }
+      // A new run's seed comes from the save's world seed, so the same
+      // world seed rebuilds the same dungeons. Saves from before world
+      // seeds get one here; saveCurrent() below writes it.
+      const ensured = ensureWorldSeed(save);
+      if (ensured.added) {
+        save = ensured.save;
+        saveRef.current = save;
+      }
       const persisted = save.dungeons?.[instanceId];
       const seed = persisted
         ? persisted.seed
-        : Math.floor(Math.random() * 0x7fffffff);
+        : dungeonRunSeed(
+            ensured.world,
+            instanceId,
+            respawn.kind === "reclaimed" ? clockRef.current : undefined,
+          );
       // Encounter table + monster-difficulty lookup let the
       // generator populate rooms with combat. Without them the
       // floor is empty and every dungeon feels the same.

@@ -41,6 +41,7 @@ import type {
   SavedPartyState,
   WorldSave,
 } from "@/play/saveTypes";
+import { newWorld } from "@/worldgen/seed";
 
 interface PartyDraft {
   moduleId: string;
@@ -465,6 +466,7 @@ async function assembleInitialSave(
     schemaVersion: 1,
     savedAt: new Date().toISOString(),
     moduleId,
+    world: newWorld(),
     clockMinutes: initialClock.totalMinutes,
     startClockMinutes: initialClock.totalMinutes,
     party: savedParty,
