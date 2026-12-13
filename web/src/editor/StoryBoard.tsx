@@ -647,7 +647,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
           <p className="mt-1 text-[12px] text-parchment/65">
             Stage: {stage.maps.map((m) => m.name).join(" + ")} · {stage.dungeonSites.length} dungeon sites ·{" "}
             {stage.npcSpots.length} townsfolk · {stage.loreSpots.length} lore spots · {stage.boards.length} notice board(s).
-            A roll starts from a premise (a pattern with no Starts from), adds a main quest to defeat its antagonist,
+            A roll starts from a story opening (a situation with no starting point), adds a main quest to defeat its villain,
             then applies the best-ranked Ideas, casting townsfolk for people. It writes quests, lore, the townsfolk&apos;s
             names and story.json into this module&apos;s drafts, then casts it onto the stage: dungeons on the
             dungeon sites (the antagonist&apos;s lair farthest out, its fight on the bottom floor), objectives for every
@@ -814,7 +814,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
       </div>
 
       <p className="mt-2 text-[12px] text-parchment/55">
-        Shift-click cards to pick them for a situation; the first one picked is the card it's built around.
+        Shift-click cards to pick them for a situation; the first one picked is its starting point.
       </p>
       {picked.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-2 rounded border border-emerald-400/40 bg-emerald-950/30 px-3 py-1.5 text-sm">

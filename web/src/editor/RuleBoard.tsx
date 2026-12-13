@@ -66,7 +66,7 @@ function AddsBoard({ rule, selected, onSelect }: { rule: Rule; selected: string 
   );
   const strings = rule.adds.filter((a): a is { from: string; rel: string; to: string } => "rel" in a);
   return (
-    <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ maxWidth: W }} role="img" aria-label="What the situation creates">
+    <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ maxWidth: W }} role="img" aria-label="The situation's cast and connections">
       <defs>
         <marker id="rb-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0,0 L10,5 L0,10 z" fill="#e8c25a" />
@@ -106,7 +106,7 @@ function AddsBoard({ rule, selected, onSelect }: { rule: Rule; selected: string 
               [{r.name.length > 16 ? `${r.name.slice(0, 15)}…` : r.name}]
             </text>
             <text x={p.x} y={p.y + 12} fill="#f6efd6" fillOpacity={0.6} fontSize={10.5} textAnchor="middle">
-              {start ? "found · " : "new or picked · "}
+              {start ? "existing · " : "new or existing · "}
               {(r.kinds.join("/") || "no kind").slice(0, 22)}
             </text>
           </g>
@@ -119,9 +119,9 @@ function AddsBoard({ rule, selected, onSelect }: { rule: Rule; selected: string 
 /** What the boards call a sheet column, where it differs. */
 const FRIENDLY: Partial<Record<SheetColumn, string>> = {
   Shape: "Reusable structure",
-  "Starts from": "Built around",
-  "Fits when": "Only when",
-  Adds: "What it creates",
+  "Starts from": "Starting point",
+  "Fits when": "When to use",
+  Adds: "Cast and connections",
 };
 
 export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initialRule?: string | null }) {
@@ -321,18 +321,18 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
             ) : (
               <div className="flex flex-wrap items-start gap-4">
                 <section className="w-64 rounded border border-parchment/15 bg-ink/30 p-3 text-sm">
-                  <p className="text-[12px] uppercase tracking-wide text-parchment/55">Built around <span className="normal-case tracking-normal text-parchment/35">(Starts from)</span></p>
+                  <p className="text-[12px] uppercase tracking-wide text-parchment/55">Starting point <span className="normal-case tracking-normal text-parchment/35">(Starts from)</span></p>
                   {isPremise(rule) ? (
                     <div className="mt-2 rounded border-2 border-dashed border-sky-400/50 px-2 py-1.5">
-                      <p className="font-semibold text-sky-100">No starting card — a premise</p>
+                      <p className="font-semibold text-sky-100">Story opening</p>
                       <p className="text-[12px] text-parchment/65">
-                        A premise isn&apos;t offered on a card. It&apos;s the opening situation &ldquo;Roll a world&rdquo; starts from, on an
+                        A story opening isn&apos;t offered on a card. It&apos;s where &ldquo;Roll a world&rdquo; starts, on an
                         empty board. Its first role{rule.roles[0] ? <> (<b>[{rule.roles[0].name}]</b>)</> : null} becomes the main villain,
                         and the main quest is to defeat it.
                       </p>
                       {rule.roles.length > 0 && (
                         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                          <span className="text-[12px] text-parchment/65">Make it an Idea again, built around:</span>
+                          <span className="text-[12px] text-parchment/65">Make it an Idea again, starting from:</span>
                           {rule.roles.map((r) => (
                             <button key={r.name} className={small} title={`Offer this rule on a card that can play [${r.name}]`}
                               onClick={() => edit((x) => ({ ...x, starts_from: r.name }))}>[{r.name}]</button>
@@ -346,23 +346,23 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
                       <p className="text-[12px] text-parchment/65">a card that is a {startRole.kinds.join(" or ") || "—"}</p>
                     </div>
                   ) : (
-                    <p className="mt-2 text-ember">Pick a starting role (click a card, then “Build around this”).</p>
+                    <p className="mt-2 text-ember">Pick a starting point (click a card, then “Make this the starting point”).</p>
                   )}
                   {!isPremise(rule) && (
                     <button className={`${small} mt-2`}
-                      title="A premise isn't offered on a card: it's the opening situation a rolled world starts from. Its first role becomes the main villain."
-                      onClick={() => edit((r) => ({ ...r, starts_from: "" }))}>Use as a world premise instead</button>
+                      title="A story opening isn't offered on a card: it's where a rolled world starts. Its first role becomes the main villain."
+                      onClick={() => edit((r) => ({ ...r, starts_from: "" }))}>Use as a story opening</button>
                   )}
-                  <p className="mt-3 text-[12px] text-parchment/60">only when… <span className="text-parchment/35">(Fits when)</span></p>
+                  <p className="mt-3 text-[12px] text-parchment/60">When to use <span className="text-parchment/35">(Fits when)</span></p>
                   <ul className="mt-1 space-y-1">
                     {rule.fits_when.map((c, i) => (
                       <li key={i} className="flex items-center gap-1 rounded bg-parchment/10 px-2 py-0.5 text-parchment/90">
                         <span className="flex-1">{c.arg ? `${c.check} “${c.arg}”` : c.check}</span>
-                        <button className="text-parchment/50 hover:text-ember" title="Remove this check"
+                        <button className="text-parchment/50 hover:text-ember" title="Remove this condition"
                           onClick={() => edit((r) => ({ ...r, fits_when: r.fits_when.filter((_, j) => j !== i) }))}>×</button>
                       </li>
                     ))}
-                    {!rule.fits_when.length && <li className="text-parchment/50">(no checks — any card of that kind)</li>}
+                    {!rule.fits_when.length && <li className="text-parchment/50">(no conditions — any card of that kind)</li>}
                   </ul>
                   <div className="mt-2 flex flex-wrap gap-1">
                     <select className={`${input} py-0.5 text-[12px]`} value={newCheck.check} onChange={(e) => setNewCheck({ check: e.target.value, arg: "" })}>
@@ -374,14 +374,14 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
                     )}
                     <button className={small} disabled={RULE_CHECKS[newCheck.check] && !newCheck.arg.trim()}
                       onClick={() => edit((r) => ({ ...r, fits_when: [...r.fits_when, RULE_CHECKS[newCheck.check] ? { check: newCheck.check, arg: newCheck.arg.trim().toLowerCase() } : { check: newCheck.check }] }))}>
-                      Add check
+                      Add condition
                     </button>
                   </div>
                 </section>
 
                 <section className="min-w-[340px] flex-1 basis-[440px] rounded border border-parchment/15 bg-ink/30 p-3 text-sm">
-                  <p className="text-[12px] uppercase tracking-wide text-parchment/55">What it creates <span className="normal-case tracking-normal text-parchment/35">(Adds)</span></p>
-                  <p className="text-[12px] text-parchment/50">Red: the card it&apos;s built around. Dashed: new cards, or ones the writer picks. Click a card to edit it.</p>
+                  <p className="text-[12px] uppercase tracking-wide text-parchment/55">Cast and connections <span className="normal-case tracking-normal text-parchment/35">(Adds)</span></p>
+                  <p className="text-[12px] text-parchment/50">Red: the starting point, an existing card. Dashed: new cards, or existing ones the writer picks. Click a card to edit it.</p>
                   <AddsBoard rule={rule} selected={role} onSelect={setRole} />
                   {rule.adds.some((a) => "set" in a) && (
                     <p className="text-[12px] text-parchment/70">Also sets: {rule.adds.flatMap((a) => ("set" in a ? [a.set] : [])).join(", ")}</p>
@@ -413,7 +413,7 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
                           return { ...r, prompts };
                         })} />
                       <div className="flex gap-1.5">
-                        <button className={small} disabled={rule.starts_from === sel.name} onClick={() => edit((r) => ({ ...r, starts_from: sel.name }))}>Build around this</button>
+                        <button className={small} disabled={rule.starts_from === sel.name} onClick={() => edit((r) => ({ ...r, starts_from: sel.name }))}>Make this the starting point</button>
                         <button className={`${small} hover:text-ember`} onClick={() => { edit((r) => removeRole(r, sel.name)); setRole(null); }}>Remove role</button>
                       </div>
                       <p className="pt-1 text-[12px] text-parchment/60">Strings on it:</p>
@@ -427,7 +427,7 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
                       </ul>
                     </div>
                   ) : (
-                    <p className="text-parchment/60">Click a card under What it creates to edit its role.</p>
+                    <p className="text-parchment/60">Click a card under Cast and connections to edit its role.</p>
                   )}
 
                   <div className="space-y-1.5 border-t border-parchment/10 pt-3">
@@ -499,7 +499,7 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
 
             {rule && isPremise(rule) && (
               <div className="rounded border border-sky-400/25 bg-sky-950/20 p-3 text-sm text-parchment/80">
-                A premise isn&apos;t offered as an Idea; it&apos;s used when rolling a world. To change which role is the villain,
+                A story opening isn&apos;t offered as an Idea; it&apos;s used when rolling a world. To change which role is the villain,
                 move it to the front of Roles.
               </div>
             )}
