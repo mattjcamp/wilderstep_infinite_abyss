@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { normalizePatterns } from "./ideas";
 import { deriveStoryGraph, normalizeAnnotations } from "./derive";
-import { importedRules, newRule, removeRole, renameRole, rowToRule, rowToTsv, ruleFits, ruleFromSelection, ruleProblems, ruleToRow, sameAsImported, SHEET_COLUMNS } from "./rules";
+import { exampleFor, importedRules, newRule, removeRole, renameRole, rowToRule, rowToTsv, ruleFits, ruleFromSelection, ruleProblems, ruleToRow, sameAsImported, SHEET_COLUMNS } from "./rules";
 
 const raw = JSON.parse(readFileSync(path.resolve(__dirname, "./__fixtures__/patterns.json"), "utf8"));
 const patterns = normalizePatterns(raw);
@@ -145,5 +145,32 @@ describe("working copy vs the sheet", () => {
     const [r] = importedRules(raw);
     expect(sameAsImported({ ...ruleToRow(r), Adds: "a fears b" }, r)).toBe(false);
     expect(sameAsImported({ ...ruleToRow(r), Notes: "changed" }, r)).toBe(false);
+  });
+});
+
+describe("exampleFor", () => {
+  const rule = {
+    id: "P1", name: "Forbidden knowledge", shape: "[seeker] discovered [secret] at [site], attracting [guardian]",
+    roles: [
+      { name: "seeker", kinds: ["person"] }, { name: "secret", kinds: ["secret"] },
+      { name: "site", kinds: ["place"] }, { name: "guardian", kinds: ["person", "creature"] },
+    ],
+    starts_from: "seeker", fits_when: [], adds: [], prompts: {}, fragments: [],
+  };
+  it("fills roles from board cards, each card once, with stand-ins for the rest", () => {
+    const nodes = [
+      { id: "a", kind: "person", label: "Gareth" },
+      { id: "b", kind: "place", label: "the Orc Caves" },
+    ];
+    const ex = exampleFor(rule as never, nodes, 0);
+    expect(ex.text).toMatch(/^Gareth discovered .+ at the Orc Caves, attracting .+\.$/);
+    expect(ex.fromBoard).toBe(2);
+    expect(ex.roles).toBe(4);
+    expect(ex.text).not.toMatch(/\[/);
+  });
+  it("works with an empty board", () => {
+    const ex = exampleFor(rule as never, [], 3);
+    expect(ex.fromBoard).toBe(0);
+    expect(ex.text).not.toMatch(/\[/);
   });
 });

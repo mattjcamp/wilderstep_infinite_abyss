@@ -27,19 +27,20 @@ export const RULE_FRAGMENT_KINDS = FRAGMENT_KINDS as string[];
 
 /** The Patterns tab's columns, in the sheet's order. */
 export const SHEET_COLUMNS = [
-  "ID", "Name", "Shape", "Roles", "Starts from", "Fits when", "Adds", "Prompts", "Fragments", "Theme", "Tone", "Writer", "Status", "Notes",
+  "ID", "Name", "Description", "Shape", "Roles", "Starts from", "Fits when", "Adds", "Prompts", "Fragments", "Theme", "Tone", "Writer", "Status", "Notes",
 ] as const;
 export type SheetColumn = (typeof SHEET_COLUMNS)[number];
 export type SheetRow = Record<SheetColumn, string>;
 
-/** A pattern as it was imported may carry tone and notes too. */
-type Rule = StoryPattern & { tone?: string; writer?: string; notes?: string };
+/** A pattern as it was imported may carry a description, tone and notes too. */
+type Rule = StoryPattern & { description?: string; tone?: string; writer?: string; notes?: string };
 
 /** The sheet row a pattern came from (or would come from). */
 export function ruleToRow(p: Rule): SheetRow {
   return {
     ID: p.id,
     Name: p.name,
+    Description: p.description ?? "",
     Shape: p.shape,
     Roles: p.roles.map((r) => `${r.name}: ${r.kinds.join(", ")}`).join("; "),
     "Starts from": p.starts_from,
@@ -67,7 +68,7 @@ export function importedRules(raw: unknown): Rule[] {
   for (const r of rules) {
     const src = byId.get(r.id);
     if (!src) continue;
-    for (const k of ["tone", "writer", "notes"] as const) {
+    for (const k of ["description", "tone", "writer", "notes"] as const) {
       const v = src[k];
       if (typeof v === "string" && v.trim()) r[k] = v.trim();
     }
@@ -90,7 +91,7 @@ export function rowToRule(row: SheetRow): { rule: Rule | null; warnings: string[
   const warnings = (r.warnings as string[]).map((w) => w.replace(/^Patterns row 2 \([^)]*\): |^Patterns row 2: /, ""));
   if (!raw) return { rule: null, warnings: warnings.length ? warnings : ["Give the rule a name or a shape."] };
   const [rule] = normalizePatterns([{ ...raw, status: raw.status === "Cut" ? "" : raw.status }]) as Rule[];
-  for (const k of ["tone", "writer", "notes"] as const) if (typeof raw[k] === "string") rule[k] = raw[k] as string;
+  for (const k of ["description", "tone", "writer", "notes"] as const) if (typeof raw[k] === "string") rule[k] = raw[k] as string;
   if (raw.status === "Cut" || String(raw.status ?? "").toLowerCase() === "cut") rule.status = "Cut";
   return { rule, warnings };
 }
@@ -140,6 +141,62 @@ export function ruleFits(p: StoryPattern, graph: StoryGraph, input: StoryInput):
     const idea = ideasFor(n.id, [p], graph, input)[0];
     return idea ? [{ id: n.id, label: n.label, closesHole: idea.closes.length > 0 }] : [];
   });
+}
+
+/** Stand-ins for a role when the board has no card of its kind. */
+const SAMPLES: Record<string, string[]> = {
+  person: ["a scholar", "a merchant", "the village elder", "a young squire", "a wandering priest"],
+  creature: ["a forgotten spirit", "a hungry wyrm", "a pack of wolves", "an old troll"],
+  item: ["a silver amulet", "a cracked crown", "a sealed letter", "a jeweled dagger"],
+  place: ["a ruined temple", "the old mill", "a moonlit grove", "the harbor"],
+  dungeon: ["the sunken crypt", "a goblin warren", "the collapsed mine"],
+  lore: ["an old prophecy", "a forbidden chronicle", "a drinking song"],
+  quest: ["the search for the lost heir", "the hunt for the beast"],
+  event: ["the night of the eclipse", "the great fire", "a royal wedding"],
+  secret: ["an ancient ritual", "a hidden bloodline", "a buried treasure"],
+  faction: ["the Ashen Order", "the thieves' guild", "the river clans"],
+  power: ["a pact with the dark", "a dragon's blessing", "a cursed gift"],
+};
+
+/** A worked example of a rule: its shape with each [role] filled by a
+ *  card of the right kind from the board (different cards, picked by
+ *  `seed`), or a stand-in when the board has none. `fromBoard` counts
+ *  the roles the board filled. */
+export function exampleFor(
+  p: StoryPattern,
+  nodes: ReadonlyArray<{ id: string; kind: string; label: string }>,
+  seed = 0,
+): { text: string; fromBoard: number; roles: number } {
+  let s = (seed * 2654435761 + p.id.length * 97 + 1) >>> 0;
+  const rand = (n: number) => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return n ? s % n : 0;
+  };
+  const used = new Set<string>();
+  const filled = new Map<string, string>();
+  let fromBoard = 0;
+  const fill = (name: string): string => {
+    const hit = filled.get(name);
+    if (hit) return hit;
+    const kinds = p.roles.find((r) => r.name === name)?.kinds ?? [];
+    const pool = nodes.filter((n) => kinds.includes(n.kind) && n.label && !used.has(n.id));
+    let out: string;
+    if (pool.length) {
+      const n = pool[rand(pool.length)];
+      used.add(n.id);
+      out = n.label;
+      fromBoard++;
+    } else {
+      const samples = kinds.flatMap((k) => SAMPLES[k] ?? []).filter((x) => !used.has(`sample:${x}`));
+      out = samples.length ? samples[rand(samples.length)] : `a ${name}`;
+      used.add(`sample:${out}`);
+    }
+    filled.set(name, out);
+    return out;
+  };
+  let text = p.shape.replace(/\[([^\]]+)\]/g, (_, name: string) => fill(name.trim())).trim();
+  if (text) text = text[0].toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? "" : ".");
+  return { text, fromBoard, roles: filled.size };
 }
 
 /** A blank rule to start from. */

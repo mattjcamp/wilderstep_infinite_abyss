@@ -48,6 +48,7 @@ export const FRAGMENT_KINDS = ["history", "plot", "twist", "npc", "dialog", "lor
 const COLS = {
   id: "id",
   name: "name",
+  description: "description",
   shape: "shape",
   roles: "roles",
   "starts from": "starts_from",
@@ -212,7 +213,7 @@ export function patternsFromSheets(sheets) {
       prompts,
       fragments,
     };
-    for (const k of ["theme", "tone", "writer", "status", "notes"]) if (raw[k]) rec[k] = raw[k];
+    for (const k of ["description", "theme", "tone", "writer", "status", "notes"]) if (raw[k]) rec[k] = raw[k];
     out.patterns.push(rec);
     if (raw.status === "Ready") out.ready++;
   }

@@ -31,6 +31,7 @@ import {
   RULE_SETS,
   isPremise,
   ruleFits,
+  exampleFor,
   ruleProblems,
   ruleToRow,
   sameAsImported,
@@ -43,7 +44,7 @@ import { KIND_STYLE } from "./StoryBoard";
 const input = "rounded border border-parchment/20 bg-ink/60 px-2 py-1 text-parchment placeholder:text-parchment/40";
 const btn = "rounded border border-parchment/30 px-2 py-1 text-parchment hover:bg-ink/60 disabled:opacity-40";
 const small = "rounded border border-parchment/25 px-1.5 py-0.5 text-[12px] text-parchment hover:bg-ink/60 disabled:opacity-40";
-const LONG: SheetColumn[] = ["Shape", "Roles", "Fits when", "Adds", "Prompts", "Fragments", "Notes"];
+const LONG: SheetColumn[] = ["Description", "Shape", "Roles", "Fits when", "Adds", "Prompts", "Fragments", "Notes"];
 
 type Rule = StoryPattern;
 const styleOf = (kinds: string[]) => KIND_STYLE[(kinds[0] ?? "event") as StoryNodeKind] ?? KIND_STYLE.event;
@@ -117,7 +118,7 @@ function AddsBoard({ rule, selected, onSelect }: { rule: Rule; selected: string 
 
 /** What the boards call a sheet column, where it differs. */
 const FRIENDLY: Partial<Record<SheetColumn, string>> = {
-  Shape: "Summary",
+  Shape: "Reusable structure",
   "Starts from": "Built around",
   "Fits when": "Only when",
   Adds: "What it creates",
@@ -168,6 +169,11 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
   const row: SheetRow | null = current ? (work[current] ?? (importedById.get(current) ? ruleToRow(importedById.get(current)!) : null)) : null;
   const parsed = useMemo(() => (row ? rowToRule(row) : null), [row]);
   const rule = parsed?.rule ?? null;
+  const [exampleSeed, setExampleSeed] = useState(0);
+  const example = useMemo(
+    () => (rule ? exampleFor(rule, graphData?.graph.nodes ?? [], exampleSeed) : null),
+    [rule, graphData, exampleSeed],
+  );
   const fits = useMemo(() => (rule && graphData ? ruleFits(rule, graphData.graph, graphData.input) : []), [rule, graphData]);
 
   useEffect(() => {
@@ -229,9 +235,14 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
       <header className="max-w-4xl">
         <h1 className="font-display text-3xl text-parchment">Story Situations</h1>
         <p className="mt-1 text-sm text-parchment/80">
-          Story situations — the reusable patterns the Story Board offers as Ideas, like &ldquo;a frightened witness who knows
-          a secret&rdquo;. Each is a small cast of <b>roles</b>, the card it&apos;s <b>built around</b>, and <b>what it creates</b>
-          around that card. Edit on the boards or in the sheet row below; both stay in step. The Fragment Library&apos;s Patterns tab is the source: copy the row into the sheet (replacing the row with
+          Define small, reusable situations that can become part of many different adventures. Combine them into Story
+          Recipes or use them to develop an existing story.
+        </p>
+        <p className="mt-1 text-sm text-parchment/80">
+          For example, a stolen relic, a frightened witness or a dangerous bargain.
+        </p>
+        <p className="mt-2 text-xs text-parchment/55">
+          Edit on the boards or in the sheet row below; both stay in step. The Fragment Library&apos;s Patterns tab is the source: copy the row into the sheet (replacing the row with
           the same ID), then run <code>npm run import-fragments</code>. Edits here are kept in this browser until then.
         </p>
       </header>
@@ -276,7 +287,34 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
               <button className={btn} onClick={() => void copyRow()} disabled={!rule}>{copied ? "Copied — paste it in the Patterns tab" : "Copy sheet row"}</button>
               {edited && <button className={btn} onClick={discard}>{importedById.has(current!) ? "Undo my edits" : "Delete"}</button>}
             </div>
-            {rule && <p className="text-parchment/85"><span className="mr-1.5 text-[12px] uppercase tracking-wide text-parchment/45">Summary</span>{rule.shape.replace(/\[([^\]]+)\]/g, "[$1]") || <i>No shape yet.</i>}</p>}
+            {rule && (
+              <div className="divide-y divide-parchment/15 rounded border border-parchment/15 bg-ink/30">
+                <p className="px-4 py-3 text-base text-parchment/90">
+                  {rule.description || <i className="text-parchment/50">No description yet — add one in the Description column.</i>}
+                </p>
+                {example?.text && (
+                  <div className="px-4 py-3">
+                    <p className="flex items-center gap-2 text-[12px] text-parchment/55">
+                      Example
+                      <span className="text-parchment/35">
+                        {example.fromBoard === example.roles
+                          ? `from ${moduleId}'s board`
+                          : example.fromBoard
+                            ? `from ${moduleId}'s board, with stand-ins where it has nothing to fit`
+                            : "stand-ins — the board has nothing to fit"}
+                      </span>
+                      <span className="flex-1" />
+                      <button className={small} onClick={() => setExampleSeed((n) => n + 1)}>Show another</button>
+                    </p>
+                    <p className="mt-1 text-parchment/85">{example.text}</p>
+                  </div>
+                )}
+                <div className="px-4 py-3">
+                  <p className="text-[12px] text-parchment/55">Reusable structure</p>
+                  <p className="mt-1 text-amber-100/70">{rule.shape || <i>No shape yet.</i>}</p>
+                </div>
+              </div>
+            )}
 
             {!rule ? (
               <p className="rounded border border-ember/40 p-3 text-ember">This row doesn&apos;t read as a situation yet — fix it in the sheet row below.</p>
