@@ -19,6 +19,8 @@
  * migration step.
  */
 
+import type { WorldSeed } from "@/worldgen/seed";
+
 /** Schema version stamped into every save. Bump on breaking changes
  *  to the WorldSave shape and add a migration in `loadWorld`. */
 export const SAVE_SCHEMA_VERSION = 1;
@@ -397,6 +399,12 @@ export interface WorldSave {
   /** Module id this save belongs to. Save is locked to one module —
    *  starting a new game in a different module overwrites. */
   moduleId: string;
+  /** The world seed this playthrough's generated content draws from,
+   *  with the generator version that used it (see `worldgen/seed`).
+   *  Dungeon layouts derive their seeds from it, so the same seed and
+   *  version rebuild the same dungeons. Set on New Game; older saves get
+   *  one the first time the party enters a dungeon. */
+  world?: WorldSeed;
   /** Game clock — total elapsed in-world minutes since the module's
    *  epoch (year 1, Jan 1 SUN 12:00 AM). Advanced MINUTES_PER_STEP
    *  per successful party step. Seeded from the module's

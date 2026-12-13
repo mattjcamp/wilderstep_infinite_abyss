@@ -42,6 +42,7 @@ import { ROLLED_TAG } from "@/rolled/rollWorld";
 import { rollMap, unrollMap } from "@/rolled/castRoll";
 import { rollModule, rollNpcs, unrollNpcs } from "@/rolled/rollModule";
 import { unplacedTownsfolk } from "@/rolled/people";
+import { newWorldSeed } from "@/worldgen/seed";
 import { fillShape } from "@/story/ideas";
 import { StoryPrompts } from "./StoryPrompts";
 import { isDone, planTextWrite, promptsFor, promptsToMarkdown, writingPrompts, type GiverWhich, type WritingPrompt } from "@/story/prompts";
@@ -132,7 +133,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
   const [showGhosts, setShowGhosts] = useState(true);
   const [openIdea, setOpenIdea] = useState<RankedIdea | null>(null);
   // World roll (step 7): seed, how many ideas after the premise, last log.
-  const [rollSeed, setRollSeed] = useState(() => Math.random().toString(36).slice(2, 7));
+  const [rollSeed, setRollSeed] = useState(() => newWorldSeed());
   const [rollIdeas, setRollIdeas] = useState(4);
   const [rollLog, setRollLog] = useState<{ ok: boolean; lines: string[] } | null>(null);
 
@@ -678,7 +679,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
             <label className="flex items-center gap-1 text-parchment/75">
               Seed <input className={`${input} w-24 py-0.5 font-mono`} value={rollSeed} onChange={(e) => setRollSeed(e.target.value.trim())} />
             </label>
-            <button className={btn} onClick={() => setRollSeed(Math.random().toString(36).slice(2, 7))}>New seed</button>
+            <button className={btn} onClick={() => setRollSeed(newWorldSeed())}>New seed</button>
             <label className="flex items-center gap-1 text-parchment/75">
               Ideas <input type="number" min={0} max={10} className={`${input} w-14 py-0.5`} value={rollIdeas}
                 onChange={(e) => setRollIdeas(Math.max(0, Math.min(10, Number(e.target.value) || 0)))} />

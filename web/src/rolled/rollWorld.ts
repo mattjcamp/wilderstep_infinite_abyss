@@ -15,6 +15,7 @@ import { deriveStoryGraph, DRAWN_KINDS, type DrawnCard, type StoryAnnotations, t
 import { planIdea, type IdeaForm, type StoryPattern } from "../story/ideas";
 import { rankIdeas } from "../story/rankIdeas";
 import type { Stage } from "./stage";
+import { layerRng } from "../worldgen/seed";
 
 type Rec = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "");
@@ -45,25 +46,6 @@ export interface RollResult {
   ok: boolean;
 }
 
-// ── Seeded randomness ───────────────────────────────────────────────
-function hash(s: string): number {
-  let h = 1779033703 ^ s.length;
-  for (let i = 0; i < s.length; i++) {
-    h = Math.imul(h ^ s.charCodeAt(i), 3432918353);
-    h = (h << 13) | (h >>> 19);
-  }
-  return h >>> 0;
-}
-function rng(seed: string) {
-  let a = hash(seed);
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 const slug = (s: string) => s.toLowerCase().replace(/^the\s+/, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "x";
 const title = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -82,7 +64,7 @@ export function rollWorld(
   fragments: NameFragment[],
   opts: RollOptions,
 ): RollResult {
-  const rand = rng(opts.seed);
+  const rand = layerRng(opts.seed, "roll");
   const pick = <T,>(xs: T[]): T => xs[Math.floor(rand() * xs.length)];
   const log: string[] = [];
   // A roll starts from the stage alone: it never reads or edits quests
