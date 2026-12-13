@@ -223,7 +223,10 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     return rec;
   };
   const antagonistEnc = antagonist ? makeEncounter(antagonist, true) : null;
-  for (const c of [...story.cards]) if (c.kind === "creature") makeEncounter(c, false);
+  // Creatures, and anyone a quest sets out to defeat (a culprit, a
+  // bandit chief, a rival band), are fights rather than townsfolk.
+  const defeated = new Set(story.strings.filter((s) => s.rel.toLowerCase() === "defeat" && s.from.startsWith("quest:")).map((s) => s.to));
+  for (const c of [...story.cards]) if (c.kind === "creature" || (defeated.has(c.id) && (c.kind === "person" || c.kind === "faction"))) makeEncounter(c, false);
 
   // ── People the stage had no townsperson for → new NPCs ────────────
   // A captive is held in the dungeon of their captor (the lair, for the
@@ -234,17 +237,20 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
   const drawnPeople = story.cards.filter((c) => c.kind === "person");
   const seats = townRec && drawnPeople.length ? townSeats(townRec, walkable, rand, drawnPeople.length) : [];
   const sprites = [...new Set(input.npcs.map((n) => str(n.sprite)).filter((sp) => /(^|\/)person\//.test(sp) && !/_musician_/.test(sp)))];
+  /** The dungeon a person is held captive in: their captor's (the
+   *  lair, for the antagonist), or one they're held in directly. */
+  const prisonFor = (personId: string): Rec | undefined => {
+    const captor = touching(personId).find((s) => s.from === personId && s.rel.toLowerCase() === "captive of")?.to;
+    if (!captor) return undefined;
+    if (captor.startsWith("dungeon:")) return dungeons.find((d) => `dungeon:${d.id}` === captor);
+    if (captor === `enc:${str(antagonistEnc?.id)}` || touching(captor).some((s) => other(s, captor) === lair?.id || other(s, captor) === `dungeon:${str(lairDungeon?.id)}`)) return lairDungeon;
+    return dungeons.find((d) => touching(captor).some((s) => other(s, captor) === `dungeon:${d.id}`));
+  };
   for (const person of drawnPeople) {
     let id = `rolled_${slug(person.label)}`;
     for (let n = 2; input.npcs.some((x) => str(x.id) === id) || npcs.some((x) => x.id === id); n++) id = `rolled_${slug(person.label)}_${n}`;
     const rec: Rec = { id, name: person.label, sprite: pick(sprites.length ? sprites : FALLBACK_SPRITES), counter: null, dialogs: [], behavior: "wander", tags: [ROLLED_TAG] };
-    const held = touching(person.id).find((s) => s.from === person.id && s.rel.toLowerCase() === "captive of");
-    const captor = held?.to;
-    const prison = captor?.startsWith("dungeon:")
-      ? dungeons.find((d) => `dungeon:${d.id}` === captor)
-      : captor && (captor === `enc:${str(antagonistEnc?.id)}` || touching(captor).some((s) => other(s, captor) === lair?.id || other(s, captor) === `dungeon:${str(lairDungeon?.id)}`))
-        ? lairDungeon
-        : captor ? dungeons.find((d) => touching(captor).some((s) => other(s, captor) === `dungeon:${d.id}`)) : undefined;
+    const prison = prisonFor(person.id);
     if (prison && !prison.prisoner_npc) {
       prison.prisoner_npc = id;
       rec.behavior = "still";
@@ -265,6 +271,17 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     log.push(`${person.label} → a new townsperson at ${seat.map} (${seat.col}, ${seat.row})`);
   }
 
+  // Townsfolk the story says are held captive leave town for their
+  // captor's dungeon, as its prisoner.
+  for (const [key, seat] of [...placedAt]) {
+    const prison = prisonFor(key);
+    if (!prison || prison.prisoner_npc || seat.map !== town?.id) continue;
+    prison.prisoner_npc = key.slice(4);
+    mapEdits.push({ map: seat.map, col: seat.col, row: seat.row, patch: { npc: null } });
+    placedAt.delete(key);
+    log.push(`${labelOf(key) ?? key.slice(4)} → taken from town, held prisoner on the bottom floor of ${str(prison.name)}`);
+  }
+
   // ── Objectives ─────────────────────────────────────────────────────
   if (main && antagonistEnc && lairDungeon) {
     const levels = (lairDungeon.levels as unknown[]).length;
@@ -276,10 +293,45 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     log.push(`Main quest: defeat ${str(antagonistEnc.name)} on floor ${levels} of ${str(lairDungeon.name)}`);
   }
   const used = new Set(lairDungeon ? [lairDungeon.id] : []);
+  const prisonOf = (npcKey: string) => dungeons.find((d) => `npc:${str(d.prisoner_npc)}` === npcKey);
+  const foesTaken = new Set(antagonistEnc ? [`enc:${str(antagonistEnc.id)}`] : []);
   for (const q of quests) {
+    const first = (q.steps as Rec[] | undefined)?.[0];
+    // An idea that already set a meeting with someone now held prisoner
+    // is a rescue.
+    if (q !== main && first?.kind === "meet" && (q.steps as Rec[]).length === 1 && prisonOf(`npc:${str(first.npc_id)}`)) {
+      const who = labelOf(`npc:${str(first.npc_id)}`) ?? str(first.npc_id);
+      const prison = prisonOf(`npc:${str(first.npc_id)}`)!;
+      q.name = `Rescue ${who}`;
+      q.steps = [{ ...first, name: `Free ${who} from ${str(prison.name)}`, description: `${who} is held on the lowest floor of ${str(prison.name)}.` }];
+      used.add(String(prison.id));
+      log.push(`${str(q.name)}: free them on the bottom floor of ${str(prison.name)}`);
+      continue;
+    }
     if (q === main || (Array.isArray(q.steps) && (q.steps as unknown[]).length)) continue;
     const qid = `quest:${str(q.id)}`;
-    // A dungeon the quest (or its giver) is tied to, else the nearest free one.
+    const aim = (rel: string, prefix: string) => story.strings.find((s) => s.from === qid && s.rel.toLowerCase() === rel && s.to.startsWith(prefix))?.to;
+    // Each foe is one quest's fight: a second quest after the same one
+    // delves instead.
+    const foe = [aim("defeat", "enc:")].find((f) => f && !foesTaken.has(f));
+    if (foe) foesTaken.add(foe);
+    const sought = aim("meet", "npc:") ?? aim("defeat", "npc:");
+    // Someone to find: a prisoner is rescued in their dungeon, anyone
+    // else is met where they stand.
+    if (sought && placedAt.has(sought) || (sought && prisonOf(sought))) {
+      const who = labelOf(sought) ?? sought.slice(4);
+      const prison = prisonOf(sought);
+      const confront = !!aim("defeat", "npc:");
+      q.name = prison ? `Rescue ${who}` : confront ? `Confront ${who}` : `Find ${who}`;
+      q.steps = [{
+        id: `${str(q.id)}_step_1`, name: prison ? `Free ${who} from ${str(prison.name)}` : `${confront ? "Confront" : "Find"} ${who}`, kind: "meet", npc_id: sought.slice(4),
+        ...(prison ? { description: `${who} is held on the lowest floor of ${str(prison.name)}.` } : {}),
+      }];
+      if (prison) used.add(String(prison.id));
+      log.push(`${str(q.name)}: ${prison ? `free them on the bottom floor of ${str(prison.name)}` : "meet them in town"}`);
+      continue;
+    }
+    // A dungeon the quest (its giver, its foe) is tied to, else the nearest free one.
     const near = new Set([qid, ...touching(qid).map((s) => other(s, qid))]);
     const isTied = (d: Rec) => [...near].some((n) => touching(n).some((s) => other(s, n) === `dungeon:${d.id}`)) || near.has(`dungeon:${d.id}`);
     // The lair belongs to the main quest: a side quest goes there only
@@ -292,6 +344,20 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     }
     used.add(String(target.id));
     const levels = (target.levels as unknown[]).length;
+    const enc = foe ? encounters.find((e) => `enc:${str(e.id)}` === foe) : undefined;
+    if (enc) {
+      // A fight that waits on the bottom floor, like the villain's.
+      q.name = `Defeat ${str(enc.name)}`;
+      q.steps = [{
+        id: `${str(q.id)}_step_1`, name: `Defeat ${str(enc.name)}`, kind: "kill", encounter_id: enc.id, count: 1,
+        location_kind: "dungeon", dungeon_id: target.id, dungeon_level: levels,
+        description: `${str(enc.name)} waits on the lowest floor of ${str(target.name)}.`,
+      }];
+      if (!isTied(target)) story.strings.push({ id: `s_${str(q.id)}_lives`, from: foe as string, to: `dungeon:${target.id}`, rel: "lives in" });
+      log.push(`${str(q.name)}: on floor ${levels} of ${str(target.name)}`);
+      continue;
+    }
+    q.name = `Delve into ${str(target.name)}`;
     q.steps = [{ id: `${str(q.id)}_step_1`, name: `Reach the bottom of ${str(target.name)}`, kind: "reach", dungeon_id: target.id, dungeon_level: levels }];
     story.strings.push({ id: `s_${str(q.id)}_reach`, from: qid, to: `dungeon:${target.id}`, rel: "delve into" });
     log.push(`${str(q.name)}: reach the bottom of ${str(target.name)}`);
@@ -307,11 +373,21 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
   }
 
   // ── Quest givers → their townsperson's cell ───────────────────────
+  const givenAt = new Map<string, string>();
   for (const q of quests) {
     const qid = `quest:${str(q.id)}`;
     const giver = story.strings.find((s) => s.rel === "gives" && s.to === qid && s.from.startsWith("npc:"));
     const spot = giver ? placedAt.get(giver.from) : undefined;
     if (!spot) continue;
+    // One cell gives one quest: a giver's second goes on the notice
+    // board, or opens once their first is done.
+    const first = givenAt.get(`${spot.map}:${spot.col}:${spot.row}`);
+    if (first) {
+      if (!Array.isArray(q.boards) || !q.boards.length) q.start_triggers = [{ kind: "quest_done", quest_id: first }];
+      log.push(`${str(q.name)}: ${Array.isArray(q.boards) && q.boards.length ? "on the notice board" : "opens after their first quest"} (its giver already offers one)`);
+      continue;
+    }
+    givenAt.set(`${spot.map}:${spot.col}:${spot.row}`, str(q.id));
     mapEdits.push({ map: spot.map, col: spot.col, row: spot.row, patch: { quest: q.id } });
     delete q.boards;
     log.push(`${str(q.name)}: given by the townsperson at ${spot.map} (${spot.col}, ${spot.row})`);

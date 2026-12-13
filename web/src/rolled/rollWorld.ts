@@ -185,6 +185,9 @@ export function rollWorld(
     const chosen = ranked.find((r) => (x -= r.score + 10) < 0) ?? ranked[0];
     const p = chosen.idea.pattern;
     const form: IdeaForm = { roles: {}, text: {} };
+    // The starting card is in the story now: never cast them again for
+    // another role of the same idea.
+    claim(chosen.idea.anchor);
     for (const r of p.roles) {
       if (r.name === p.starts_from) continue;
       const pre = chosen.idea.prefill[r.name];

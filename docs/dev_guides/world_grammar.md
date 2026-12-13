@@ -534,6 +534,21 @@ the same board.
      fields).
    Play it by publishing the module's drafts (the game reads published
    files only).
+   **Varied side quests (Dec 2026).** Side quests now get an objective
+   from the pattern that made them instead of always "reach the bottom of
+   a dungeon": a quest that *defeats* someone fights them on the bottom
+   floor of their dungeon (people and factions a quest defeats become
+   encounters, not townsfolk), one that *meets* a captive is a rescue
+   (a captive townsperson leaves town to be the prisoner of their
+   captor's dungeon), one that meets anyone else is a meeting in town.
+   Each is renamed for its objective ("Defeat The Beast", "Rescue
+   Brokk", "Confront Reed"). A giver offers one quest from their cell;
+   a second goes on the notice board or opens after the first. Eight
+   new side-quest patterns (P221–P228:
+   `resources/fragments/patterns-side-quests-to-paste.tsv`) start from
+   cards a roll already has (a dungeon, a creature, an item, an event).
+   Over 100 seeds on the real stage: 176 side quests, 71 fights, 52
+   rescues, 52 meetings, all 100 playable.
 
 Steps 1–3 are the narrative-hole patcher for The Crystal Skull and every module
 after it, even if the generator never ships.
