@@ -31,7 +31,7 @@ import {
 } from "@/story/derive";
 import { CARD_H, CARD_W, COL_GAP, COLUMNS, layoutBoard, MARGIN, stringPath, visibleNodes } from "@/story/layout";
 import { MENTIONS, suggestStrings, type StorySuggestion } from "@/story/suggest";
-import { editDraftRecords, loadModuleWithDrafts, loreHasDraft, questIdOf, questsHaveDraft, setQuestRequirement, UNLOCKS } from "@/story/questEdits";
+import { editDraftRecords, loadModuleWithDrafts, loreHasDraft, questIdOf, questsHaveDraft, saveStartPosition, setQuestRequirement, UNLOCKS } from "@/story/questEdits";
 import { findLoreSpot, ideasFor, normalizePatterns, type IdeaPlan, type StoryIdea, type StoryPattern } from "@/story/ideas";
 import { normalizeFragments, type Fragment } from "@/fragments/types";
 import { StoryIdeas } from "./StoryIdeas";
@@ -135,6 +135,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
   // World roll (step 7): seed, how many ideas after the premise, last log.
   const [rollSeed, setRollSeed] = useState(() => newWorldSeed());
   const [rollIdeas, setRollIdeas] = useState(4);
+  const [rollOverview, setRollOverview] = useState(false);
   const [rollLog, setRollLog] = useState<{ ok: boolean; lines: string[] } | null>(null);
 
   useEffect(() => {
@@ -188,8 +189,16 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
   // town, so they count toward the stage's people.
   const seatable = useMemo(() => (data ? unplacedTownsfolk(data.maps, data.npcs).length : 0), [data]);
   const rollProblems = useMemo(
-    () => (stage ? stage.problems.filter((p) => !(/castable NPC/.test(p.message) && stage.npcSpots.length + seatable >= 3)) : []),
-    [stage, seatable],
+    () =>
+      stage
+        ? stage.problems.filter(
+            (p) =>
+              !(/castable NPC/.test(p.message) && stage.npcSpots.length + seatable >= 3) &&
+              // A generated overview brings its own dungeon sites.
+              !(rollOverview && /dungeon entrance/.test(p.message)),
+          )
+        : [],
+    [stage, seatable, rollOverview],
   );
   const ranked = useMemo(
     () => (data && graph ? rankIdeas(patterns, graph, data, new Set((story.dismissed ?? []).filter(isIdeaKey))) : []),
@@ -448,24 +457,37 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
       // lore taken out, and only the cells a roll changed put back, so
       // this module's own map edits stay.
       const rolledIds = new Set([...data.dungeons, ...data.quests, ...data.lore, ...data.npcs].filter(isRolled).map((r) => String(r.id)));
+      // A last roll on a generated overview moved the start: the stage's
+      // own start is the one it remembered.
+      const lastOverview = data.maps.map((m) => m.rolled_overview as { start?: typeof data.start } | undefined).find(Boolean);
+      const stageStart = lastOverview ? (lastOverview.start ?? null) : data.start;
       const base = {
         ...data,
+        start: stageStart,
         maps: data.maps.map((m) => unrollMap(m, rolledIds)),
         npcs: unrollNpcs(data.npcs),
         lore: data.lore.filter((l) => !isRolled(l)),
         dungeons: data.dungeons.filter((d) => !isRolled(d)),
         encounters: data.encounters.filter((e) => !isRolled(e)),
       };
-      const rolled = clear ? null : rollModule(base, patterns, fragments as never, { seed: rollSeed, ideas: rollIdeas, tiles, monsters: monsterIds });
+      const rolled = clear ? null : rollModule(base, patterns, fragments as never, { seed: rollSeed, ideas: rollIdeas, tiles, monsters: monsterIds, overview: rollOverview });
       const cast = rolled?.cast ?? null;
       await editDraftRecords(moduleId, "quests", (qs) => [...qs.filter((q) => !isRolled(q)), ...(cast?.quests ?? [])]);
       await editDraftRecords(moduleId, "lore", (ls) => [...ls.filter((l) => !isRolled(l)), ...(cast?.lore ?? [])]);
       await editDraftRecords(moduleId, "dungeons", (ds) => [...ds.filter((d) => !isRolled(d)), ...(cast?.dungeons ?? [])]);
       await editDraftRecords(moduleId, "encounters", (es) => [...es.filter((e) => !isRolled(e)), ...(cast?.encounters ?? [])]);
       // Maps: undo the last roll's cells, then this roll's (remembered).
+      // A generated overview takes the drawn one's place first.
+      const genMap = rolled?.overview?.map;
       await editDraftRecords(moduleId, "maps", (ms) =>
-        ms.map((m) => rollMap(unrollMap(m, rolledIds), rolled?.mapEdits.filter((e) => e.map === String(m.id)) ?? [])),
+        ms.map((m) => {
+          const stageMap = unrollMap(m, rolledIds);
+          const map = genMap && String(genMap.id) === String(m.id) ? genMap : stageMap;
+          return rollMap(map, rolled?.mapEdits.filter((e) => e.map === String(m.id)) ?? []);
+        }),
       );
+      const nextStart = rolled?.overview ? rolled.overview.start : stageStart;
+      if (lastOverview || rolled?.overview) await saveStartPosition(moduleId, (nextStart as Record<string, unknown> | null) ?? null);
       await editDraftRecords(moduleId, "npcs", (ns) => {
         const clean = unrollNpcs(ns);
         return rolled ? rollNpcs(clean, rolled.roll.npcNames, rolled.cast) : clean;
@@ -668,7 +690,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
             townsperson&apos;s plea, find the lair, defeat the villain); people the stage has no townsperson for become new
             townsfolk (or the lair&apos;s prisoner), everyone in the story gets lines from it, and the roll is walked from
             the start to check it can be played through. Publish the drafts to play it. Your own quests are left alone;
-            Clear roll puts the stage back.
+            Clear roll puts the stage back. Tick Generate overview to roll onto a new overview map made from the seed.
           </p>
           {rollProblems.length > 0 && (
             <ul className="mt-1 list-disc pl-5 text-[12px] text-amber-200">
@@ -683,6 +705,9 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
             <label className="flex items-center gap-1 text-parchment/75">
               Ideas <input type="number" min={0} max={10} className={`${input} w-14 py-0.5`} value={rollIdeas}
                 onChange={(e) => setRollIdeas(Math.max(0, Math.min(10, Number(e.target.value) || 0)))} />
+            </label>
+            <label className="flex items-center gap-1 text-parchment/75" title="Replace the overview map with one generated from the seed (Clear roll puts the drawn one back)">
+              <input type="checkbox" checked={rollOverview} onChange={(e) => setRollOverview(e.target.checked)} /> Generate overview
             </label>
             <button className={btn} disabled={busy || !rollSeed || rollProblems.length > 0} onClick={() => void roll()}>
               {busy ? "Rolling…" : "Roll"}

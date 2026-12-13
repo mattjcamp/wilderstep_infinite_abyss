@@ -218,4 +218,63 @@ describe("rolling the real stage", () => {
       globalThis.fetch = real;
     }
   });
+
+  it("rolls a playable module onto a generated overview, and clears back to the drawn one", async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = fetchStub;
+    try {
+      const m = await new StaticModuleSource(undefined, { preferDrafts: false }).load("new-adventure");
+      const d = m.data as unknown as Record<string, Record<string, Rec[]>>;
+      const data = storyInputFromModule(m.data as never);
+      const pats = normalizePatterns((m.data as unknown as Rec).patterns);
+      const fr = normalizeFragments(d.fragments?.fragments ?? []);
+      const ids = new Set((d.monsters?.monsters ?? []).map((x) => String(x.id)));
+      const drawn = data.maps.find((x) => x.id === "overview") as Rec;
+      for (let i = 0; i < 20; i++) {
+        const seed = `gen${i}`;
+        const r = rollModule(data, pats, fr as never, { seed, tiles: d.map_tiles?.map_tiles, monsters: ids, overview: true });
+        expect(r.playable.problems, seed).toEqual([]);
+        expect(r.roll.ok, seed).toBe(true);
+        const ov = r.overview!.map;
+        expect(ov.grid, seed).not.toEqual(drawn.grid);
+        expect([ov.width, ov.height]).toEqual([drawn.width, drawn.height]);
+        // Every dungeon the cast made sits on the generated map.
+        expect(r.stage.dungeonSites.length, seed).toBeGreaterThanOrEqual(2);
+        expect(r.stage.dungeonSites.every((s) => s.map === "overview")).toBe(true);
+        // The start is beside the town, which the town gate lands on.
+        const start = r.overview!.start as { map_id: string; col: number; row: number };
+        expect(start.map_id).toBe("overview");
+        const gate = r.mapEdits.find((e) => e.map === "stonekeep" && e.patch.link)!;
+        const at = gate.patch.link as { x: number; y: number };
+        expect(Math.abs(at.x - start.col) + Math.abs(at.y - start.row)).toBe(1);
+        expect(((ov.grid as Rec[][])[at.y][at.x].link as Rec).map_id).toBe("stonekeep");
+        // Applied the way the Story Board does, then cleared.
+        const maps = data.maps.map((x) => rollMap(x.id === "overview" ? ov : x, r.mapEdits.filter((e) => e.map === x.id)));
+        const cleared = maps.map((x) => unrollMap(x));
+        expect(cleared).toEqual(data.maps);
+        expect((ov.rolled_overview as Rec).start).toEqual(data.start);
+      }
+      // Same seed, same map.
+      const a = rollModule(data, pats, fr as never, { seed: "same", tiles: d.map_tiles?.map_tiles, monsters: ids, overview: true });
+      const b = rollModule(data, pats, fr as never, { seed: "same", tiles: d.map_tiles?.map_tiles, monsters: ids, overview: true });
+      expect(a.overview!.map).toEqual(b.overview!.map);
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+
+  it("keeps the drawn overview, and says why, when the stage has no town", () => {
+    const input = stageInput(true);
+    const noTown = { ...input, maps: input.maps.map((x) => (x.id === "town" ? { ...x, tags: [] } : x)) };
+    const r = rollModule(noTown, patterns, frags, { seed: "x", tiles, monsters, overview: true });
+    expect(r.overview).toBeUndefined();
+    expect(r.log[0]).toMatch(/Kept the drawn overview/);
+  });
+
+  it("leaves a start in town where it is", () => {
+    const input = stageInput(true);
+    const r = rollModule(input, patterns, frags, { seed: "x", tiles, monsters, overview: true });
+    expect(r.overview!.start).toEqual(input.start);
+    expect(r.playable.problems).toEqual([]);
+  });
 });
