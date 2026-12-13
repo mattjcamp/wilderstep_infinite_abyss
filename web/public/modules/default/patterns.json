@@ -1475,6 +1475,665 @@
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Propp: reconnaissance; retained P006; review graph predicates and conditions before use."
+    },
+    {
+      "id": "P221",
+      "name": "Beast at the door",
+      "shape": "[beast] has made [den] its home and threatens [victim], who asks for [hunt]",
+      "roles": [
+        {
+          "name": "victim",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "beast",
+          "kinds": [
+            "creature"
+          ]
+        },
+        {
+          "name": "den",
+          "kinds": [
+            "dungeon",
+            "place"
+          ]
+        },
+        {
+          "name": "hunt",
+          "kinds": [
+            "quest"
+          ]
+        }
+      ],
+      "starts_from": "den",
+      "fits_when": [
+        {
+          "check": "lacks",
+          "arg": "lives in"
+        }
+      ],
+      "adds": [
+        {
+          "from": "beast",
+          "rel": "lives in",
+          "to": "den"
+        },
+        {
+          "from": "beast",
+          "rel": "threatens",
+          "to": "victim"
+        },
+        {
+          "from": "victim",
+          "rel": "fears",
+          "to": "beast"
+        },
+        {
+          "from": "victim",
+          "rel": "gives",
+          "to": "hunt"
+        },
+        {
+          "from": "hunt",
+          "rel": "defeat",
+          "to": "beast"
+        }
+      ],
+      "prompts": {
+        "beast": "What prowls out there?",
+        "den": "Where does it lair?",
+        "hunt": "What is the hunt called?"
+      },
+      "fragments": [],
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Side quest. Drafted by Claude, Dec 2026; review before importing"
+    },
+    {
+      "id": "P222",
+      "name": "Carried off",
+      "shape": "[raider] carried [captive] off to [hideout], and [kin] begs for [rescue]",
+      "roles": [
+        {
+          "name": "kin",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "captive",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "raider",
+          "kinds": [
+            "creature"
+          ]
+        },
+        {
+          "name": "hideout",
+          "kinds": [
+            "dungeon",
+            "place"
+          ]
+        },
+        {
+          "name": "rescue",
+          "kinds": [
+            "quest"
+          ]
+        }
+      ],
+      "starts_from": "raider",
+      "fits_when": [
+        {
+          "check": "lacks",
+          "arg": "captive of"
+        }
+      ],
+      "adds": [
+        {
+          "from": "raider",
+          "rel": "lives in",
+          "to": "hideout"
+        },
+        {
+          "from": "captive",
+          "rel": "captive of",
+          "to": "raider"
+        },
+        {
+          "from": "kin",
+          "rel": "loves",
+          "to": "captive"
+        },
+        {
+          "from": "kin",
+          "rel": "fears",
+          "to": "raider"
+        },
+        {
+          "from": "kin",
+          "rel": "gives",
+          "to": "rescue"
+        },
+        {
+          "from": "rescue",
+          "rel": "meet",
+          "to": "captive"
+        }
+      ],
+      "prompts": {
+        "captive": "Who was taken?",
+        "raider": "Who took them?",
+        "hideout": "Where are they held?"
+      },
+      "fragments": [],
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Side quest. Drafted by Claude, Dec 2026; review before importing"
+    },
+    {
+      "id": "P223",
+      "name": "Guarded hoard",
+      "shape": "[guardian] guards [treasure] deep in [vault], and [seeker] wants it badly enough to ask for [venture]",
+      "roles": [
+        {
+          "name": "seeker",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "treasure",
+          "kinds": [
+            "item"
+          ]
+        },
+        {
+          "name": "guardian",
+          "kinds": [
+            "creature"
+          ]
+        },
+        {
+          "name": "vault",
+          "kinds": [
+            "dungeon",
+            "place"
+          ]
+        },
+        {
+          "name": "venture",
+          "kinds": [
+            "quest"
+          ]
+        }
+      ],
+      "starts_from": "treasure",
+      "fits_when": [
+        {
+          "check": "lacks",
+          "arg": "guards"
+        }
+      ],
+      "adds": [
+        {
+          "from": "guardian",
+          "rel": "guards",
+          "to": "treasure"
+        },
+        {
+          "from": "guardian",
+          "rel": "lives in",
+          "to": "vault"
+        },
+        {
+          "from": "vault",
+          "rel": "hides",
+          "to": "treasure"
+        },
+        {
+          "from": "seeker",
+          "rel": "wants",
+          "to": "treasure"
+        },
+        {
+          "from": "seeker",
+          "rel": "gives",
+          "to": "venture"
+        },
+        {
+          "from": "venture",
+          "rel": "defeat",
+          "to": "guardian"
+        }
+      ],
+      "prompts": {
+        "treasure": "What lies below?",
+        "guardian": "What guards it?",
+        "vault": "Where is it hidden?"
+      },
+      "fragments": [],
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Side quest. Drafted by Claude, Dec 2026; review before importing"
+    },
+    {
+      "id": "P224",
+      "name": "Restless dead",
+      "shape": "[wrong] left [restless dead] stirring in [crypt], and [mourner] asks for [laying to rest]",
+      "roles": [
+        {
+          "name": "wrong",
+          "kinds": [
+            "event"
+          ]
+        },
+        {
+          "name": "restless dead",
+          "kinds": [
+            "creature"
+          ]
+        },
+        {
+          "name": "crypt",
+          "kinds": [
+            "dungeon",
+            "place"
+          ]
+        },
+        {
+          "name": "mourner",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "laying to rest",
+          "kinds": [
+            "quest"
+          ]
+        }
+      ],
+      "starts_from": "wrong",
+      "fits_when": [
+        {
+          "check": "has",
+          "arg": "caused"
+        }
+      ],
+      "adds": [
+        {
+          "from": "wrong",
+          "rel": "caused",
+          "to": "restless dead"
+        },
+        {
+          "from": "restless dead",
+          "rel": "lives in",
+          "to": "crypt"
+        },
+        {
+          "from": "mourner",
+          "rel": "fears",
+          "to": "restless dead"
+        },
+        {
+          "from": "mourner",
+          "rel": "gives",
+          "to": "laying to rest"
+        },
+        {
+          "from": "laying to rest",
+          "rel": "defeat",
+          "to": "restless dead"
+        }
+      ],
+      "prompts": {
+        "restless dead": "What won't lie still?",
+        "crypt": "Where do they walk?",
+        "mourner": "Who lost someone to it?"
+      },
+      "fragments": [],
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Side quest. Drafted by Claude, Dec 2026; review before importing"
+    },
+    {
+      "id": "P225",
+      "name": "Bandit chief",
+      "shape": "[bandit chief] raids from [hideout], and [merchant] posts [bounty]",
+      "roles": [
+        {
+          "name": "hideout",
+          "kinds": [
+            "dungeon"
+          ]
+        },
+        {
+          "name": "bandit chief",
+          "kinds": [
+            "creature"
+          ]
+        },
+        {
+          "name": "merchant",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "bounty",
+          "kinds": [
+            "quest"
+          ]
+        }
+      ],
+      "starts_from": "hideout",
+      "fits_when": [
+        {
+          "check": "lacks",
+          "arg": "threatens"
+        }
+      ],
+      "adds": [
+        {
+          "from": "bandit chief",
+          "rel": "lives in",
+          "to": "hideout"
+        },
+        {
+          "from": "bandit chief",
+          "rel": "threatens",
+          "to": "merchant"
+        },
+        {
+          "from": "merchant",
+          "rel": "fears",
+          "to": "bandit chief"
+        },
+        {
+          "from": "merchant",
+          "rel": "gives",
+          "to": "bounty"
+        },
+        {
+          "from": "bounty",
+          "rel": "defeat",
+          "to": "bandit chief"
+        }
+      ],
+      "prompts": {
+        "bandit chief": "Who leads them?",
+        "hideout": "Where do they strike from?",
+        "merchant": "Who has lost the most?"
+      },
+      "fragments": [],
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Side quest. Drafted by Claude, Dec 2026; review before importing"
+    },
+    {
+      "id": "P226",
+      "name": "Lost expedition",
+      "shape": "[scholar] went looking for [secret] in [ruin] and was taken by [keeper]; [colleague] asks for [search]",
+      "roles": [
+        {
+          "name": "secret",
+          "kinds": [
+            "secret"
+          ]
+        },
+        {
+          "name": "scholar",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "keeper",
+          "kinds": [
+            "creature"
+          ]
+        },
+        {
+          "name": "ruin",
+          "kinds": [
+            "dungeon",
+            "place"
+          ]
+        },
+        {
+          "name": "colleague",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "search",
+          "kinds": [
+            "quest"
+          ]
+        }
+      ],
+      "starts_from": "secret",
+      "fits_when": [
+        {
+          "check": "has",
+          "arg": "knows"
+        }
+      ],
+      "adds": [
+        {
+          "from": "scholar",
+          "rel": "wants",
+          "to": "secret"
+        },
+        {
+          "from": "keeper",
+          "rel": "guards",
+          "to": "secret"
+        },
+        {
+          "from": "keeper",
+          "rel": "lives in",
+          "to": "ruin"
+        },
+        {
+          "from": "scholar",
+          "rel": "captive of",
+          "to": "keeper"
+        },
+        {
+          "from": "colleague",
+          "rel": "loves",
+          "to": "scholar"
+        },
+        {
+          "from": "colleague",
+          "rel": "gives",
+          "to": "search"
+        },
+        {
+          "from": "search",
+          "rel": "meet",
+          "to": "scholar"
+        }
+      ],
+      "prompts": {
+        "scholar": "Who went looking?",
+        "keeper": "What holds them?",
+        "ruin": "Where did they go?"
+      },
+      "fragments": [],
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Side quest. Drafted by Claude, Dec 2026; review before importing"
+    },
+    {
+      "id": "P227",
+      "name": "Haunted ground",
+      "shape": "[spirit] haunts [haunt], and [owner] asks for [cleansing]",
+      "roles": [
+        {
+          "name": "haunt",
+          "kinds": [
+            "dungeon"
+          ]
+        },
+        {
+          "name": "spirit",
+          "kinds": [
+            "creature"
+          ]
+        },
+        {
+          "name": "owner",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "cleansing",
+          "kinds": [
+            "quest"
+          ]
+        }
+      ],
+      "starts_from": "haunt",
+      "fits_when": [
+        {
+          "check": "lacks",
+          "arg": "guards"
+        }
+      ],
+      "adds": [
+        {
+          "from": "spirit",
+          "rel": "lives in",
+          "to": "haunt"
+        },
+        {
+          "from": "spirit",
+          "rel": "guards",
+          "to": "haunt"
+        },
+        {
+          "from": "owner",
+          "rel": "fears",
+          "to": "spirit"
+        },
+        {
+          "from": "owner",
+          "rel": "gives",
+          "to": "cleansing"
+        },
+        {
+          "from": "cleansing",
+          "rel": "defeat",
+          "to": "spirit"
+        }
+      ],
+      "prompts": {
+        "spirit": "What haunts it?",
+        "owner": "Who wants it back?",
+        "cleansing": "What is the job called?"
+      },
+      "fragments": [],
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Side quest. Drafted by Claude, Dec 2026; review before importing"
+    },
+    {
+      "id": "P228",
+      "name": "Stolen goods",
+      "shape": "[thief] stole [goods] from [victim] and fled to [hideout]; [victim] asks for [recovery]",
+      "roles": [
+        {
+          "name": "victim",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "thief",
+          "kinds": [
+            "creature"
+          ]
+        },
+        {
+          "name": "goods",
+          "kinds": [
+            "item"
+          ]
+        },
+        {
+          "name": "hideout",
+          "kinds": [
+            "dungeon",
+            "place"
+          ]
+        },
+        {
+          "name": "recovery",
+          "kinds": [
+            "quest"
+          ]
+        }
+      ],
+      "starts_from": "goods",
+      "fits_when": [
+        {
+          "check": "lacks",
+          "arg": "took"
+        }
+      ],
+      "adds": [
+        {
+          "from": "thief",
+          "rel": "took",
+          "to": "goods"
+        },
+        {
+          "from": "thief",
+          "rel": "lives in",
+          "to": "hideout"
+        },
+        {
+          "from": "victim",
+          "rel": "wants",
+          "to": "goods"
+        },
+        {
+          "from": "victim",
+          "rel": "hates",
+          "to": "thief"
+        },
+        {
+          "from": "victim",
+          "rel": "gives",
+          "to": "recovery"
+        },
+        {
+          "from": "recovery",
+          "rel": "defeat",
+          "to": "thief"
+        }
+      ],
+      "prompts": {
+        "goods": "What was stolen?",
+        "thief": "Who took it?",
+        "hideout": "Where did they flee?"
+      },
+      "fragments": [],
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Side quest. Drafted by Claude, Dec 2026; review before importing"
     }
   ]
 }

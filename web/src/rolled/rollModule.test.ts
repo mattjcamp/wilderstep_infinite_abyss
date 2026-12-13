@@ -5,10 +5,11 @@ import { StaticModuleSource } from "../data_model/StaticModuleSource";
 import { normalizeFragments } from "../fragments/types";
 import { storyInputFromModule, type StoryInput } from "../story/derive";
 import { normalizePatterns } from "../story/ideas";
-import { rollMap, unrollMap } from "./castRoll";
+import { castRoll, rollMap, unrollMap } from "./castRoll";
 import { dialogFor, townSeats, unplacedTownsfolk } from "./people";
 import { rollModule, rollNpcs, unrollNpcs } from "./rollModule";
-import { ROLLED_TAG } from "./rollWorld";
+import { ROLLED_TAG, type RollResult } from "./rollWorld";
+import { readStage } from "./stage";
 import { checkPlayable } from "./verify";
 
 type Rec = Record<string, unknown>;
@@ -121,6 +122,60 @@ describe("rollModule on a stage whose townsfolk stand nowhere", () => {
   });
 });
 
+describe("castRoll side-quest objectives", () => {
+  const input = stageInput(true);
+  const stage = readStage({ maps: input.maps as never, npcs: input.npcs as never, questIds: [], start: input.start });
+  // A hand-made roll: the antagonist and its lair, a beast to hunt, a
+  // townsperson carried off, and one giver with two quests.
+  const roll: RollResult = {
+    seed: "x", premise: "P0", ok: true, log: [], checks: [], lore: [], npcNames: { a: "Ash", b: "Brokk" },
+    quests: [
+      { id: "main", name: "Defeat the Warlord", tags: [ROLLED_TAG], main_quest: true, start_triggers: [{ kind: "game_start" }], steps: [] },
+      { id: "hunt", name: "Hunt: Ash", tags: [ROLLED_TAG], steps: [], boards: ["nb"] },
+      { id: "save", name: "Rescue: Brokk", tags: [ROLLED_TAG], steps: [], boards: ["nb"] },
+    ],
+    story: {
+      cards: [
+        { id: "card:warlord", kind: "creature", label: "The Warlord" },
+        { id: "card:beast", kind: "creature", label: "The Beast" },
+        { id: "card:den", kind: "dungeon", label: "The Den" },
+      ],
+      strings: [
+        { id: "1", from: "quest:main", to: "card:warlord", rel: "defeat" },
+        { id: "2", from: "card:beast", to: "card:den", rel: "lives in" },
+        { id: "3", from: "npc:a", to: "quest:hunt", rel: "gives" },
+        { id: "4", from: "quest:hunt", to: "card:beast", rel: "defeat" },
+        { id: "5", from: "npc:b", to: "card:beast", rel: "captive of" },
+        { id: "6", from: "npc:a", to: "quest:save", rel: "gives" },
+        { id: "7", from: "quest:save", to: "npc:b", rel: "meet" },
+      ],
+    },
+  };
+  const c = castRoll(roll, input, stage, "x");
+  const q = (id: string) => c.quests.find((x) => x.id === id)!;
+
+  it("hunts a foe on the bottom floor of its den", () => {
+    const den = c.dungeons.find((d) => d.name === "The Den")!;
+    expect(q("hunt").name).toBe("Defeat The Beast");
+    expect((q("hunt").steps as Rec[])[0]).toMatchObject({ kind: "kill", dungeon_id: den.id, dungeon_level: (den.levels as unknown[]).length });
+  });
+
+  it("takes a captive out of town into their captor's dungeon, and makes finding them a rescue", () => {
+    const den = c.dungeons.find((d) => d.name === "The Den")!;
+    expect(den.prisoner_npc).toBe("b");
+    expect(c.mapEdits).toContainEqual({ map: "town", col: 3, row: 1, patch: { npc: null } });
+    expect(q("save").name).toBe("Rescue Brokk");
+    expect((q("save").steps as Rec[])[0]).toMatchObject({ kind: "meet", npc_id: "b" });
+  });
+
+  it("gives one quest per giver's cell; the next goes on the board", () => {
+    const onCell = c.mapEdits.filter((e) => e.map === "town" && e.col === 1 && e.row === 1 && "quest" in e.patch);
+    expect(onCell).toHaveLength(1);
+    const other = onCell[0].patch.quest === "hunt" ? q("save") : q("hunt");
+    expect(other.boards).toEqual(["nb"]);
+  });
+});
+
 describe("people", () => {
   const town = stageInput(true).maps[1];
   it("seats people on open, reachable cells, apart from each other", () => {
@@ -198,6 +253,12 @@ describe("rolling the real stage", () => {
     return { ok: true, status: 200, json: async () => JSON.parse(readFileSync(p, "utf8")) };
   }) as unknown as typeof fetch;
 
+  const sideKind = (q: Rec) => {
+    const st = (q.steps as Rec[])[0];
+    return st.kind === "meet" && String(q.name).startsWith("Rescue") ? "rescue" : String(st.kind);
+  };
+  const sideKinds = new Set<string>();
+
   it("gives a playable module for 30 seeds in a row", async () => {
     const real = globalThis.fetch;
     globalThis.fetch = fetchStub;
@@ -213,7 +274,10 @@ describe("rolling the real stage", () => {
         expect(r.playable.problems, `real${i}`).toEqual([]);
         expect(r.roll.ok, `real${i}`).toBe(true);
         for (const q of r.cast.quests) expect(q.tags).toEqual([ROLLED_TAG]);
+        for (const q of r.cast.quests) if (!q.main_quest) sideKinds.add(sideKind(q));
       }
+      // Side quests vary: fights, rescues and meetings, not one shape.
+      expect([...sideKinds].sort()).toEqual(expect.arrayContaining(["kill", "rescue", "meet"]));
     } finally {
       globalThis.fetch = real;
     }
