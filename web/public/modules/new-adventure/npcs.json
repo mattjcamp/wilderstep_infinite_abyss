@@ -1,0 +1,124 @@
+{
+  "npcs": [
+    {
+      "id": "1",
+      "name": "Orvek",
+      "sprite": "person/person_female_cleric.png",
+      "counter": null,
+      "personal_history": null,
+      "dialogs": [
+        {
+          "id": "rolled_1",
+          "title": "Past",
+          "text": "I am Orvek. I caused The Discovery."
+        },
+        {
+          "id": "rolled_2",
+          "title": "Knows",
+          "text": "I know of The Secret."
+        },
+        {
+          "id": "rolled_3",
+          "title": "Wants",
+          "text": "I want The Secret."
+        },
+        {
+          "id": "rolled_4",
+          "title": "Captive",
+          "text": "I was held by Brine Crawler."
+        }
+      ],
+      "behavior": "wander",
+      "rolled_name": true,
+      "rolled_dialogs": true
+    },
+    {
+      "id": "2",
+      "name": "Runa",
+      "sprite": "person/halfling_male.png",
+      "counter": null,
+      "personal_history": null,
+      "dialogs": [
+        {
+          "id": "rolled_1",
+          "title": "Heart",
+          "text": "I am Runa. I love Maren."
+        },
+        {
+          "id": "rolled_2",
+          "title": "Fears",
+          "text": "I fear Brine Crawler."
+        },
+        {
+          "id": "rolled_3",
+          "title": "Rumor",
+          "text": "Brine Crawler guards me."
+        }
+      ],
+      "behavior": "wander",
+      "rolled_name": true,
+      "rolled_dialogs": true
+    },
+    {
+      "id": "4",
+      "name": "Halven",
+      "sprite": "person/person_male_fighter.png",
+      "counter": null,
+      "personal_history": null,
+      "dialogs": [
+        {
+          "id": "rolled_1",
+          "title": "Heart",
+          "text": "I am Halven. I love Orvek."
+        }
+      ],
+      "behavior": "wander",
+      "rolled_name": true,
+      "rolled_dialogs": true
+    },
+    {
+      "id": "5",
+      "name": "Maren",
+      "sprite": "person/elf_female_villager_noble.png",
+      "counter": null,
+      "personal_history": null,
+      "dialogs": [
+        {
+          "id": "rolled_1",
+          "title": "Captive",
+          "text": "I am Maren. I was held by Brine Crawler."
+        },
+        {
+          "id": "rolled_2",
+          "title": "Rumor",
+          "text": "Runa loves me."
+        }
+      ],
+      "behavior": "wander",
+      "rolled_name": true,
+      "rolled_dialogs": true
+    },
+    {
+      "id": "6",
+      "name": "Reed",
+      "sprite": "person/elf_female_villager_wealthy.png",
+      "counter": null,
+      "personal_history": null,
+      "dialogs": [
+        {
+          "id": "rolled_1",
+          "title": "Wants",
+          "text": "I am Reed. I want Brine Crawler."
+        },
+        {
+          "id": "rolled_2",
+          "title": "Wants",
+          "text": "I want The Sealing destroyed."
+        }
+      ],
+      "behavior": "wander",
+      "rolled_name": true,
+      "rolled_dialogs": true
+    }
+  ]
+}

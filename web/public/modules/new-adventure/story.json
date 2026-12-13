@@ -1,0 +1,193 @@
+{
+  "_comment": "Story Board annotations: cards and strings drawn by hand on DM Mode → Story → Story Board. Card ids are drawn cards (card:…); string endpoints may also be derived cards (npc:…, quest:…, map:…, enc:…, item:…, dungeon:…, lore:…, board:…).",
+  "cards": [
+    {
+      "id": "card:sealing",
+      "kind": "event",
+      "label": "The Sealing"
+    },
+    {
+      "id": "card:the_secret",
+      "kind": "secret",
+      "label": "The Secret",
+      "note": "What should remain hidden?"
+    },
+    {
+      "id": "card:the_discovery",
+      "kind": "event",
+      "label": "The Discovery"
+    },
+    {
+      "id": "card:the_corruption",
+      "kind": "event",
+      "label": "The Corruption",
+      "note": "What changed the protector?"
+    }
+  ],
+  "strings": [
+    {
+      "id": "s1",
+      "from": "enc:saltwardens",
+      "to": "card:sealing",
+      "rel": "caused"
+    },
+    {
+      "id": "s2",
+      "from": "card:sealing",
+      "to": "enc:brine_crawler",
+      "rel": "hides"
+    },
+    {
+      "id": "s3",
+      "from": "enc:brine_crawler",
+      "to": "dungeon:brinewick",
+      "rel": "lives in"
+    },
+    {
+      "id": "s4",
+      "from": "npc:6",
+      "to": "enc:brine_crawler",
+      "rel": "wants"
+    },
+    {
+      "id": "s5",
+      "from": "npc:6",
+      "to": "card:sealing",
+      "rel": "wants destroyed"
+    },
+    {
+      "id": "s6",
+      "from": "quest:defeat_saltwardens",
+      "to": "enc:saltwardens",
+      "rel": "defeat"
+    },
+    {
+      "id": "s7",
+      "from": "npc:1",
+      "to": "card:the_discovery",
+      "rel": "caused"
+    },
+    {
+      "id": "s8",
+      "from": "card:the_discovery",
+      "to": "dungeon:embervein_hold",
+      "rel": "took from"
+    },
+    {
+      "id": "s9",
+      "from": "npc:1",
+      "to": "card:the_secret",
+      "rel": "knows"
+    },
+    {
+      "id": "s10",
+      "from": "enc:brine_crawler",
+      "to": "card:the_secret",
+      "rel": "wants"
+    },
+    {
+      "id": "s11",
+      "from": "npc:5",
+      "to": "enc:brine_crawler",
+      "rel": "captive of"
+    },
+    {
+      "id": "s12",
+      "from": "npc:2",
+      "to": "npc:5",
+      "rel": "loves"
+    },
+    {
+      "id": "s13",
+      "from": "npc:2",
+      "to": "enc:brine_crawler",
+      "rel": "fears"
+    },
+    {
+      "id": "s14",
+      "from": "npc:2",
+      "to": "quest:rescue_brine_crawler",
+      "rel": "gives"
+    },
+    {
+      "id": "s15",
+      "from": "npc:1",
+      "to": "card:the_secret",
+      "rel": "wants"
+    },
+    {
+      "id": "s16",
+      "from": "enc:brine_crawler",
+      "to": "card:the_secret",
+      "rel": "guards"
+    },
+    {
+      "id": "s17",
+      "from": "enc:brine_crawler",
+      "to": "dungeon:sunk_steps",
+      "rel": "lives in"
+    },
+    {
+      "id": "s18",
+      "from": "npc:1",
+      "to": "enc:brine_crawler",
+      "rel": "captive of"
+    },
+    {
+      "id": "s19",
+      "from": "npc:4",
+      "to": "npc:1",
+      "rel": "loves"
+    },
+    {
+      "id": "s20",
+      "from": "npc:4",
+      "to": "quest:search_the_secret",
+      "rel": "gives"
+    },
+    {
+      "id": "s21",
+      "from": "enc:brine_crawler",
+      "to": "npc:2",
+      "rel": "guards"
+    },
+    {
+      "id": "s22",
+      "from": "card:the_corruption",
+      "to": "enc:brine_crawler",
+      "rel": "caused"
+    },
+    {
+      "id": "s23_lair",
+      "from": "enc:saltwardens",
+      "to": "dungeon:saltwardens_s_lair",
+      "rel": "lives in"
+    },
+    {
+      "id": "s_defeat_saltwardens_plea",
+      "from": "quest:defeat_saltwardens_plea",
+      "to": "npc:6",
+      "rel": "meet"
+    },
+    {
+      "id": "s_defeat_saltwardens_find",
+      "from": "quest:defeat_saltwardens_find",
+      "to": "dungeon:saltwardens_s_lair",
+      "rel": "delve into"
+    }
+  ],
+  "dismissed": [
+    "idea:P202>npc:1",
+    "idea:P222>card:brine_crawler",
+    "idea:P226>card:the_secret",
+    "idea:P216>card:brine_crawler"
+  ],
+  "pins": [
+    "dungeon:saltwardens_s_lair",
+    "dungeon:brinewick",
+    "dungeon:embervein_hold",
+    "dungeon:sunk_steps",
+    "enc:saltwardens",
+    "enc:brine_crawler"
+  ]
+}

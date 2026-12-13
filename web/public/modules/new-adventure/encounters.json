@@ -1,0 +1,43 @@
+{
+  "encounters": [
+    {
+      "id": "saltwardens",
+      "name": "The Saltwardens",
+      "description": "",
+      "area": "dungeon",
+      "theme": "cryptid",
+      "tags": [
+        "rolled"
+      ],
+      "level": 5,
+      "weight": 0,
+      "monster_party_tile": "monster/werewolf.png",
+      "monsters": [
+        "werewolf",
+        "wolf",
+        "wolf"
+      ],
+      "custom_map": "",
+      "darkness": false
+    },
+    {
+      "id": "brine_crawler",
+      "name": "Brine Crawler",
+      "description": "",
+      "area": "dungeon",
+      "theme": "magical",
+      "tags": [
+        "rolled"
+      ],
+      "level": 3,
+      "weight": 0,
+      "monster_party_tile": "monster/animated_armor.png",
+      "monsters": [
+        "animated_armor",
+        "animated_armor"
+      ],
+      "custom_map": "",
+      "darkness": false
+    }
+  ]
+}
