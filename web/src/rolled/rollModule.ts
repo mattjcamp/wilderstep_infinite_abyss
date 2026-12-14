@@ -94,7 +94,7 @@ export function rollModule(stageBase: StoryInput, patterns: StoryPattern[], frag
   const input: StoryInput = { ...base, maps: seated };
 
   const roll = rollWorld(input, stage, patterns, fragments, { seed: opts.seed, ideas: opts.ideas });
-  const cast = castRoll(roll, input, stage, opts.seed, { walkable, npcNames: roll.npcNames });
+  const cast = castRoll(roll, input, stage, opts.seed, { walkable, npcNames: roll.npcNames, fragments });
   const mapEdits = [...overviewEdits, ...seatEdits, ...cast.mapEdits];
 
   const quests = cast.quests;

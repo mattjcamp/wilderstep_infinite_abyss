@@ -176,6 +176,67 @@ describe("castRoll side-quest objectives", () => {
   });
 });
 
+describe("castRoll: a captor with two captives, and what givers say", () => {
+  const input = stageInput(true);
+  const stage = readStage({ maps: input.maps as never, npcs: input.npcs as never, questIds: [], start: input.start });
+  // As rolled in play: one monster lives in two dungeons and holds two
+  // townsfolk, and an idea named its rescue for the monster.
+  const roll: RollResult = {
+    seed: "x", premise: "P0", ok: true, log: [], checks: [], lore: [], npcNames: { a: "Ash", b: "Brokk", c: "Corrin", d: "Dagna" },
+    quests: [
+      { id: "main", name: "Defeat the Warlord", tags: [ROLLED_TAG], main_quest: true, start_triggers: [{ kind: "game_start" }], steps: [] },
+      { id: "rescue_crawler", name: "Rescue Brine Crawler", tags: [ROLLED_TAG], boards: ["nb"], steps: [{ id: "m1", name: "Meet Brokk", kind: "meet", npc_id: "b" }] },
+      { id: "search", name: "Search: Corrin", tags: [ROLLED_TAG], boards: ["nb"], steps: [{ id: "m2", name: "Meet Corrin", kind: "meet", npc_id: "c" }] },
+    ],
+    story: {
+      cards: [
+        { id: "card:warlord", kind: "creature", label: "The Warlord" },
+        { id: "card:crawler", kind: "creature", label: "Brine Crawler" },
+        { id: "card:steps", kind: "dungeon", label: "The Sunk Steps" },
+        { id: "card:brinewick", kind: "dungeon", label: "Brinewick" },
+      ],
+      strings: [
+        { id: "1", from: "quest:main", to: "card:warlord", rel: "defeat" },
+        { id: "2", from: "card:crawler", to: "card:brinewick", rel: "lives in" },
+        { id: "3", from: "card:crawler", to: "card:steps", rel: "lives in" },
+        { id: "4", from: "npc:c", to: "card:crawler", rel: "captive of" },
+        { id: "5", from: "npc:b", to: "card:crawler", rel: "captive of" },
+        { id: "6", from: "npc:a", to: "npc:b", rel: "loves" },
+        { id: "7", from: "npc:a", to: "quest:rescue_crawler", rel: "gives" },
+        { id: "8", from: "quest:rescue_crawler", to: "npc:b", rel: "meet" },
+        { id: "9", from: "npc:d", to: "quest:search", rel: "gives" },
+        { id: "10", from: "quest:search", to: "npc:c", rel: "meet" },
+      ],
+    },
+  };
+  const plea = { kind: "dialog", text: "They took {npc}. Dragged them down into {place}. Will you?", line_type: "Rescue plea", speaker_role: "Any", mood: "Afraid", status: "Ready" };
+  const c = castRoll(roll, input, stage, "x", { fragments: [plea] });
+  const q = (id: string) => c.quests.find((x) => x.id === id)!;
+
+  it("holds each captive in a different one of the captor's dungeons", () => {
+    const held = c.dungeons.filter((d) => d.prisoner_npc).map((d) => [d.name, d.prisoner_npc]);
+    expect(held.map(([, n]) => n).sort()).toEqual(["b", "c"]);
+    expect(new Set(held.map(([d]) => d)).size).toBe(2);
+  });
+
+  it("names a rescue for the captive, never the captor", () => {
+    expect(q("rescue_crawler").name).toBe("Rescue Brokk");
+    expect(q("search").name).toBe("Rescue Corrin");
+  });
+
+  it("has the giver say who they are, what happened and what they want", () => {
+    const prison = c.dungeons.find((d) => d.prisoner_npc === "b")!;
+    const said = String(q("rescue_crawler").start_dialog);
+    expect(said).toContain("I'm Ash.");
+    expect(said).toContain("Brokk");
+    expect(said).toContain(`They took Brokk. Dragged them down into ${String(prison.name)}. Will you?`);
+    expect(String(q("rescue_crawler").end_dialog)).toContain("Brokk");
+    // No fitting fragment for Dagna's: a built-in line, still filled.
+    expect(String(q("search").start_dialog)).toMatch(/^I'm Dagna\. .*Corrin/);
+    for (const x of c.quests) expect(String(x.start_dialog ?? "")).not.toMatch(/[{}]/);
+  });
+});
+
 describe("people", () => {
   const town = stageInput(true).maps[1];
   it("seats people on open, reachable cells, apart from each other", () => {
@@ -275,6 +336,15 @@ describe("rolling the real stage", () => {
         expect(r.roll.ok, `real${i}`).toBe(true);
         for (const q of r.cast.quests) expect(q.tags).toEqual([ROLLED_TAG]);
         for (const q of r.cast.quests) if (!q.main_quest) sideKinds.add(sideKind(q));
+        // Every quest a townsperson offers comes with their own words,
+        // and a rescue is always of a person.
+        const names = new Set([...r.cast.npcs, ...data.npcs].map((n) => String(n.name)).concat(Object.values(r.roll.npcNames)));
+        for (const e of r.mapEdits.filter((x) => x.patch.quest)) {
+          const q = r.cast.quests.find((x) => x.id === e.patch.quest)!;
+          expect(String(q.start_dialog), `real${i} ${String(q.id)}`).toMatch(/^.*I'm \S/);
+          expect(String(q.start_dialog)).not.toMatch(/[{}]/);
+        }
+        for (const q of r.cast.quests) if (String(q.name).startsWith("Rescue ")) expect(names, `real${i} ${String(q.name)}`).toContain(String(q.name).slice(7));
       }
       // Side quests vary: fights, rescues and meetings, not one shape.
       expect([...sideKinds].sort()).toEqual(expect.arrayContaining(["kill", "rescue", "meet"]));
