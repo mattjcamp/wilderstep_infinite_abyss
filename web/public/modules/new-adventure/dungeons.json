@@ -8,7 +8,7 @@
         "rolled"
       ],
       "style": "manor",
-      "difficulty": "hard",
+      "difficulty": "normal",
       "size": {
         "width": 24,
         "height": 18
@@ -42,8 +42,7 @@
         {
           "id": "saltwardens_s_lair_l3",
           "name": "The Saltwardens's Lair — Level 3",
-          "depth": 3,
-          "difficulty": "boss"
+          "depth": 3
         }
       ]
     },

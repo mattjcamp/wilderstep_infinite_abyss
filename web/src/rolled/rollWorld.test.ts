@@ -91,7 +91,16 @@ describe("castRoll", () => {
     expect(String(lair.description)).toMatch(/^The lair of /);
     for (const d of c.dungeons) expect(String(d.description)).not.toMatch(/\?$/);
     expect(step).toMatchObject({ kind: "kill", location_kind: "dungeon", dungeon_level: 3, count: 1 });
-    expect((lair.levels as Array<Record<string, unknown>>)[2].difficulty).toBe("boss");
+    const enc0 = c.encounters.find((e) => e.id === step.encounter_id)!;
+    expect(enc0).toBeTruthy();
+  });
+
+  it("keeps every rolled dungeon at a starting party's tiers (no hard or boss floors)", () => {
+    expect(lair.difficulty).toBe("normal");
+    for (const d of c.dungeons) {
+      expect(["easy", "normal"]).toContain(d.difficulty);
+      for (const l of d.levels as Array<Record<string, unknown>>) expect(l.difficulty).toBeUndefined();
+    }
     const enc = c.encounters.find((e) => e.id === step.encounter_id)!;
     expect(enc).toMatchObject({ weight: 0, tags: [ROLLED_TAG], monsters: ["ogre"] });
   });
