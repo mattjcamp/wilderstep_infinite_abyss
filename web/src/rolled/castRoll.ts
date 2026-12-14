@@ -21,6 +21,7 @@
 
 import type { DrawnCard, StoryAnnotations, StoryInput } from "../story/derive";
 import { ROLLED_TAG, type RollResult } from "./rollWorld";
+import { questDialog, type DialogFragment, type GiverTie, type QuestSituation } from "./questDialog";
 import { dialogFor, townSeats, walkableFromTiles, type Seat, type Walkable } from "./people";
 import type { Stage } from "./stage";
 import { layerRng } from "../worldgen/seed";
@@ -56,6 +57,8 @@ export interface CastOptions {
   walkable?: Walkable;
   /** Names the roll gave stage townsfolk (RollResult.npcNames). */
   npcNames?: Record<string, string>;
+  /** The fragment library: Dialog lines for what quest givers say. */
+  fragments?: readonly DialogFragment[];
 }
 
 const STYLES = ["dungeon", "dungeon", "cavern", "cavern", "deep_ones_hall", "manor"];
@@ -244,7 +247,10 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     if (!captor) return undefined;
     if (captor.startsWith("dungeon:")) return dungeons.find((d) => `dungeon:${d.id}` === captor);
     if (captor === `enc:${str(antagonistEnc?.id)}` || touching(captor).some((s) => other(s, captor) === lair?.id || other(s, captor) === `dungeon:${str(lairDungeon?.id)}`)) return lairDungeon;
-    return dungeons.find((d) => touching(captor).some((s) => other(s, captor) === `dungeon:${d.id}`));
+    // A captor with more than one dungeon keeps each prisoner in a
+    // different one (a dungeon holds one).
+    const theirs = dungeons.filter((d) => touching(captor).some((s) => other(s, captor) === `dungeon:${d.id}`));
+    return theirs.find((d) => !d.prisoner_npc) ?? theirs[0];
   };
   for (const person of drawnPeople) {
     let id = `rolled_${slug(person.label)}`;
@@ -293,6 +299,8 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     log.push(`Main quest: defeat ${str(antagonistEnc.name)} on floor ${levels} of ${str(lairDungeon.name)}`);
   }
   const used = new Set(lairDungeon ? [lairDungeon.id] : []);
+  /** What kind of ask each side quest is, for its giver's words. */
+  const situation = new Map<Rec, QuestSituation>();
   const prisonOf = (npcKey: string) => dungeons.find((d) => `npc:${str(d.prisoner_npc)}` === npcKey);
   const foesTaken = new Set(antagonistEnc ? [`enc:${str(antagonistEnc.id)}`] : []);
   for (const q of quests) {
@@ -305,7 +313,18 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
       q.name = `Rescue ${who}`;
       q.steps = [{ ...first, name: `Free ${who} from ${str(prison.name)}`, description: `${who} is held on the lowest floor of ${str(prison.name)}.` }];
       used.add(String(prison.id));
+      situation.set(q, "rescue");
       log.push(`${str(q.name)}: free them on the bottom floor of ${str(prison.name)}`);
+      continue;
+    }
+    // A meeting with someone who stands in town is a search, named for
+    // them (not for whoever the idea started from: "Rescue <monster>").
+    if (q !== main && first?.kind === "meet" && (q.steps as Rec[]).length === 1 && placedAt.has(`npc:${str(first.npc_id)}`)) {
+      const who = labelOf(`npc:${str(first.npc_id)}`) ?? str(first.npc_id);
+      q.name = `Find ${who}`;
+      q.steps = [{ ...first, name: `Find ${who}` }];
+      situation.set(q, "find");
+      log.push(`${str(q.name)}: meet them in town`);
       continue;
     }
     if (q === main || (Array.isArray(q.steps) && (q.steps as unknown[]).length)) continue;
@@ -328,6 +347,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
         ...(prison ? { description: `${who} is held on the lowest floor of ${str(prison.name)}.` } : {}),
       }];
       if (prison) used.add(String(prison.id));
+      situation.set(q, prison ? "rescue" : confront ? "confront" : "find");
       log.push(`${str(q.name)}: ${prison ? `free them on the bottom floor of ${str(prison.name)}` : "meet them in town"}`);
       continue;
     }
@@ -353,6 +373,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
         location_kind: "dungeon", dungeon_id: target.id, dungeon_level: levels,
         description: `${str(enc.name)} waits on the lowest floor of ${str(target.name)}.`,
       }];
+      situation.set(q, "hunt");
       if (!isTied(target)) story.strings.push({ id: `s_${str(q.id)}_lives`, from: foe as string, to: `dungeon:${target.id}`, rel: "lives in" });
       log.push(`${str(q.name)}: on floor ${levels} of ${str(target.name)}`);
       continue;
@@ -360,6 +381,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     q.name = `Delve into ${str(target.name)}`;
     q.steps = [{ id: `${str(q.id)}_step_1`, name: `Reach the bottom of ${str(target.name)}`, kind: "reach", dungeon_id: target.id, dungeon_level: levels }];
     story.strings.push({ id: `s_${str(q.id)}_reach`, from: qid, to: `dungeon:${target.id}`, rel: "delve into" });
+    situation.set(q, "delve");
     log.push(`${str(q.name)}: reach the bottom of ${str(target.name)}`);
   }
 
@@ -416,7 +438,6 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
         start_triggers: [{ kind: "game_start", message: `${giverName} in ${townName} is asking for help.` }],
         steps: [{
           id: `${str(main.id)}_plea_step_1`, name: `Hear ${giverName} out`, kind: "meet", npc_id: giverKey.slice(4), ...(town ? { map_id: town.id } : {}),
-          meet_dialog: `${str(main.description)}. ${antName} lairs in ${lairName}, out in the wilds. Please, put an end to this.`,
         }],
         rewards: { xp: 25 },
       });
@@ -435,6 +456,73 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     quests.splice(quests.indexOf(main), 0, ...beats);
     log.push(`Main story: ${beats.map((b) => str(b.name)).join(" → ")} → ${str(main.name)}`);
   }
+  // ── What each quest giver says ────────────────────────────────────
+  // The offer and the thanks, in the giver's voice, from the story
+  // around the quest and the fragment library's Dialog lines.
+  const talkRand = layerRng(seed, "cast", "dialog");
+  const fragments = opts.fragments ?? [];
+  const townName = str(town?.name) || "town";
+  const dungeonName = (id: unknown) => str(dungeons.find((d) => d.id === id)?.name);
+  const tiesOf = (giverKey: string, about: Set<string>): GiverTie[] => {
+    const ties: GiverTie[] = [];
+    for (const s of story.strings.filter((x) => x.from === giverKey)) {
+      const rel = s.rel.toLowerCase();
+      const name = labelOf(s.to);
+      if (!name) continue;
+      const isItem = story.cards.some((c) => c.id === s.to && c.kind === "item");
+      if (rel === "wants" && isItem) ties.push({ rel: "wants", what: name });
+      else if (!about.has(s.to)) continue;
+      else if (rel === "loves" || rel === "fears" || rel === "hates" || rel === "accuses") ties.push({ rel, who: name });
+    }
+    return ties;
+  };
+  for (const q of quests) {
+    const kind = situation.get(q);
+    const qid = `quest:${str(q.id)}`;
+    const giverKey = story.strings.find((s) => s.rel === "gives" && s.to === qid && s.from.startsWith("npc:"))?.from;
+    const giver = giverKey ? labelOf(giverKey) : undefined;
+    if (!kind || !giverKey || !giver) continue;
+    const step = ((q.steps as Rec[] | undefined) ?? [])[0] ?? {};
+    const soughtKey = str(step.npc_id) ? `npc:${str(step.npc_id)}` : undefined;
+    const prison = soughtKey ? prisonOf(soughtKey) : undefined;
+    const placeId = prison?.id ?? step.dungeon_id;
+    const foeKey = step.encounter_id
+      ? `enc:${str(step.encounter_id)}`
+      : soughtKey && prison
+        ? story.strings.find((s) => s.from === soughtKey && s.rel.toLowerCase() === "captive of")?.to
+        : placeId
+          ? story.strings.find((s) => s.to === `dungeon:${str(placeId)}` && s.rel.toLowerCase() === "lives in" && s.from.startsWith("enc:"))?.from
+          : undefined;
+    const item = story.strings
+      .filter((s) => (s.from === giverKey && s.rel.toLowerCase() === "wants") || (s.from === foeKey && /^took$|^holds$|^guards$/.test(s.rel.toLowerCase())))
+      .map((s) => story.cards.find((c) => c.id === s.to && c.kind === "item")?.label)
+      .find(Boolean);
+    const talk = questDialog({
+      situation: kind, giver, town: townName,
+      npc: soughtKey ? labelOf(soughtKey) : undefined,
+      villain: foeKey ? labelOf(foeKey) : undefined,
+      place: placeId ? dungeonName(placeId) : undefined,
+      item,
+      ties: tiesOf(giverKey, new Set([soughtKey, foeKey].filter((k): k is string => !!k))),
+    }, fragments, talkRand);
+    q.start_dialog = talk.start;
+    q.end_dialog = talk.end;
+  }
+  // The main story's opening plea, in the same voice.
+  // (meet_dialog: said when the party finds them.)
+  const pleaQuest = main ? quests.find((q) => q.id === `${str(main.id)}_plea`) : undefined;
+  const pleaStep = (pleaQuest?.steps as Rec[] | undefined)?.[0];
+  if (pleaStep && antagonistEnc && lairDungeon) {
+    const giverKey = `npc:${str(pleaStep.npc_id)}`;
+    const antKey = `enc:${str(antagonistEnc.id)}`;
+    const talk = questDialog({
+      situation: "villain", giver: labelOf(giverKey) ?? "a townsperson", town: townName,
+      villain: str(antagonistEnc.name), place: str(lairDungeon.name),
+      ties: tiesOf(giverKey, new Set([antKey])),
+    }, fragments, talkRand);
+    pleaStep.meet_dialog = talk.start;
+  }
+
   // Side quests pay by how deep they send the party.
   for (const q of quests) {
     if (q.rewards) continue;
