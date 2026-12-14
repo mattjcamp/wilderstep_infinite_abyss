@@ -1,3 +1,4 @@
+ID	Line	Line type	Speaker role	Mood	Theme	Writer	Status	Notes
 D056	They took {npc}. Dragged them down into {place}, and nobody here will go after them. Will you?	Rescue plea	Any	Afraid	Any	Claude	Ready	Quest giver's offer (rolled quests)
 D057	{npc} went missing three nights ago. Now I hear {villain} keeps prisoners at the bottom of {place}. Please, bring them home.	Rescue plea	Any	Grieving	Any	Claude	Ready	Quest giver's offer (rolled quests)
 D058	I've begged the watch, I've begged everyone. {npc} is down in {place}, alive, I know it. Get them out of there.	Rescue plea	Any	Afraid	Any	Claude	Ready	Quest giver's offer (rolled quests)
