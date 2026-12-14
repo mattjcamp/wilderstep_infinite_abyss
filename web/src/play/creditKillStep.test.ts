@@ -129,7 +129,7 @@ describe("creditKillSteps", () => {
     expect(res.changed).toBe(false);
   });
 
-  it("skips quests that are not accepted or already turned in", () => {
+  it("counts a placed fight quietly for a quest not taken yet, skips turned-in quests", () => {
     const notAccepted = creditKillSteps(
       { ...freshFields(), acceptedQuests: [] },
       { encounterId: "rat_swarm", monsters: ["giant_rat"] },
@@ -137,7 +137,18 @@ describe("creditKillSteps", () => {
       [ratsQuest],
       "shop_cavern",
     );
-    expect(notAccepted.changed).toBe(false);
+    // Recorded (questDoneEarly.ts), flagged so the host shows nothing.
+    expect(notAccepted.changed).toBe(true);
+    expect(notAccepted.credited.every((c) => c.beforeTaken)).toBe(true);
+    // A legacy monster-id match doesn't count before the quest is taken.
+    const byMonster = creditKillSteps(
+      { ...freshFields(), acceptedQuests: [] },
+      { encounterId: null, monsters: ["giant_rat"] },
+      null,
+      [{ ...ratsQuest, steps: [{ ...ratsQuest.steps[0], encounter_id: undefined, params: { monster_id: "giant_rat" } }] }],
+      "shop_cavern",
+    );
+    expect(byMonster.changed).toBe(false);
     const turnedIn = creditKillSteps(
       { ...freshFields(), turnedInQuests: ["rats"] },
       { encounterId: "rat_swarm", monsters: ["giant_rat"] },

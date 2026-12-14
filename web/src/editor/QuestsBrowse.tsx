@@ -248,6 +248,9 @@ interface QuestRecord {
   start_dialog?: string;
   /** What the giver says at the turn-in. */
   end_dialog?: string;
+  /** Optional line for when the party already did the job before
+   *  taking it; else "already done?" plus the end dialog. */
+  done_dialog?: string;
   /** Optional line after turn-in; else the giver NPC's own dialog. */
   post_dialog?: string;
   /** Optional line before it's offered (a quest it `requires` isn't
@@ -1841,12 +1844,17 @@ function StepsGrid({
 // ── Quest Giver editor ──────────────────────────────────────────────
 
 const DIALOG_FIELDS: Array<{
-  key: "start_dialog" | "end_dialog" | "post_dialog" | "locked_dialog";
+  key: "start_dialog" | "end_dialog" | "done_dialog" | "post_dialog" | "locked_dialog";
   label: string;
   placeholder: string;
 }> = [
   { key: "start_dialog", label: "Start dialog", placeholder: "Greetings, traveler…" },
   { key: "end_dialog", label: "End dialog", placeholder: "You did it! Take this for your trouble." },
+  {
+    key: "done_dialog",
+    label: "Done before asked (optional)",
+    placeholder: "Blank: “You've already done it? Before I even asked?” and then the end dialog.",
+  },
   {
     key: "post_dialog",
     label: "After turn-in (optional)",

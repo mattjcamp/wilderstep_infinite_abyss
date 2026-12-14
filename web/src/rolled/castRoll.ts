@@ -511,6 +511,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     }, fragments, talkRand);
     q.start_dialog = talk.start;
     q.end_dialog = talk.end;
+    q.done_dialog = talk.done;
   }
   // The main story's opening plea, in the same voice.
   // (meet_dialog: said when the party finds them.)
