@@ -6,8 +6,5 @@
   "author": "The Multiverse",
   "version": "0.1.0",
   "extends": "adventure-stage",
-  "trailer": "This is a very dramatic description of what is about to come",
-  "soundtrack": [
-    "/audio/Twin Peaks Theme.mp3"
-  ]
+  "trailer": "This is a very dramatic description of what is about to come"
 }

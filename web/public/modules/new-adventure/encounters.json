@@ -1,40 +1,59 @@
 {
   "encounters": [
     {
-      "id": "saltwardens",
-      "name": "The Saltwardens",
+      "id": "hollow_net",
+      "name": "The Hollow Net",
       "description": "",
       "area": "dungeon",
-      "theme": "cryptid",
+      "theme": "elemental",
       "tags": [
         "rolled"
       ],
       "level": 5,
       "weight": 0,
-      "monster_party_tile": "monster/werewolf.png",
+      "monster_party_tile": "monster/water_elemental.png",
       "monsters": [
-        "werewolf",
-        "wolf",
-        "wolf"
+        "water_elemental"
       ],
       "custom_map": "",
       "darkness": false
     },
     {
-      "id": "brine_crawler",
-      "name": "Brine Crawler",
+      "id": "ash",
+      "name": "Ash",
       "description": "",
       "area": "dungeon",
-      "theme": "magical",
+      "theme": "undead",
       "tags": [
         "rolled"
       ],
-      "level": 3,
+      "level": 2,
       "weight": 0,
-      "monster_party_tile": "monster/animated_armor.png",
+      "monster_party_tile": "monster/zombie.png",
       "monsters": [
-        "animated_armor",
-        "animated_armor"
+        "zombie",
+        "zombie",
+        "zombie"
+      ],
+      "custom_map": "",
+      "darkness": false
+    },
+    {
+      "id": "orvek",
+      "name": "Orvek",
+      "description": "",
+      "area": "dungeon",
+      "theme": "undead",
+      "tags": [
+        "rolled"
+      ],
+      "level": 2,
+      "weight": 0,
+      "monster_party_tile": "monster/zombie.png",
+      "monsters": [
+        "zombie",
+        "zombie",
+        "zombie"
       ],
       "custom_map": "",
       "darkness": false

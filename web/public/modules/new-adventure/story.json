@@ -16,178 +16,178 @@
       "id": "card:the_discovery",
       "kind": "event",
       "label": "The Discovery"
-    },
-    {
-      "id": "card:the_corruption",
-      "kind": "event",
-      "label": "The Corruption",
-      "note": "What changed the protector?"
     }
   ],
   "strings": [
     {
       "id": "s1",
-      "from": "enc:saltwardens",
+      "from": "enc:hollow_net",
       "to": "card:sealing",
       "rel": "caused"
     },
     {
       "id": "s2",
       "from": "card:sealing",
-      "to": "enc:brine_crawler",
+      "to": "enc:ash",
       "rel": "hides"
     },
     {
       "id": "s3",
-      "from": "enc:brine_crawler",
-      "to": "dungeon:brinewick",
+      "from": "enc:ash",
+      "to": "dungeon:willowglass",
       "rel": "lives in"
     },
     {
       "id": "s4",
-      "from": "npc:6",
-      "to": "enc:brine_crawler",
+      "from": "npc:2",
+      "to": "enc:ash",
       "rel": "wants"
     },
     {
       "id": "s5",
-      "from": "npc:6",
+      "from": "npc:2",
       "to": "card:sealing",
       "rel": "wants destroyed"
     },
     {
       "id": "s6",
-      "from": "quest:defeat_saltwardens",
-      "to": "enc:saltwardens",
+      "from": "quest:defeat_hollow_net",
+      "to": "enc:hollow_net",
       "rel": "defeat"
     },
     {
       "id": "s7",
-      "from": "npc:1",
-      "to": "card:the_discovery",
-      "rel": "caused"
-    },
-    {
-      "id": "s8",
-      "from": "card:the_discovery",
-      "to": "dungeon:embervein_hold",
-      "rel": "took from"
-    },
-    {
-      "id": "s9",
-      "from": "npc:1",
-      "to": "card:the_secret",
-      "rel": "knows"
-    },
-    {
-      "id": "s10",
-      "from": "enc:brine_crawler",
-      "to": "card:the_secret",
-      "rel": "wants"
-    },
-    {
-      "id": "s11",
       "from": "npc:5",
-      "to": "enc:brine_crawler",
+      "to": "enc:ash",
       "rel": "captive of"
     },
     {
-      "id": "s12",
-      "from": "npc:2",
+      "id": "s8",
+      "from": "npc:1",
       "to": "npc:5",
       "rel": "loves"
     },
     {
-      "id": "s13",
-      "from": "npc:2",
-      "to": "enc:brine_crawler",
+      "id": "s9",
+      "from": "npc:1",
+      "to": "enc:ash",
       "rel": "fears"
     },
     {
-      "id": "s14",
-      "from": "npc:2",
-      "to": "quest:rescue_brine_crawler",
+      "id": "s10",
+      "from": "npc:1",
+      "to": "quest:rescue_ash",
       "rel": "gives"
     },
     {
+      "id": "s11",
+      "from": "enc:ash",
+      "to": "npc:4",
+      "rel": "threatens"
+    },
+    {
+      "id": "s12",
+      "from": "npc:4",
+      "to": "enc:ash",
+      "rel": "fears"
+    },
+    {
+      "id": "s13",
+      "from": "npc:4",
+      "to": "quest:bounty_willowglass",
+      "rel": "gives"
+    },
+    {
+      "id": "s14",
+      "from": "quest:bounty_willowglass",
+      "to": "enc:ash",
+      "rel": "defeat"
+    },
+    {
       "id": "s15",
-      "from": "npc:1",
+      "from": "npc:2",
+      "to": "card:the_discovery",
+      "rel": "caused"
+    },
+    {
+      "id": "s16",
+      "from": "card:the_discovery",
+      "to": "dungeon:sunk_steps",
+      "rel": "took from"
+    },
+    {
+      "id": "s17",
+      "from": "npc:2",
+      "to": "card:the_secret",
+      "rel": "knows"
+    },
+    {
+      "id": "s18",
+      "from": "npc:6",
       "to": "card:the_secret",
       "rel": "wants"
     },
     {
-      "id": "s16",
-      "from": "enc:brine_crawler",
-      "to": "card:the_secret",
-      "rel": "guards"
+      "id": "s19",
+      "from": "enc:orvek",
+      "to": "card:sealing",
+      "rel": "caused"
     },
     {
-      "id": "s17",
-      "from": "enc:brine_crawler",
+      "id": "s20",
+      "from": "enc:hollow_net",
+      "to": "enc:orvek",
+      "rel": "hates"
+    },
+    {
+      "id": "s21",
+      "from": "enc:hollow_net",
+      "to": "quest:revenge_the_sealing",
+      "rel": "gives"
+    },
+    {
+      "id": "s22",
+      "from": "quest:revenge_the_sealing",
+      "to": "enc:orvek",
+      "rel": "defeat"
+    },
+    {
+      "id": "s23_lair",
+      "from": "enc:hollow_net",
+      "to": "dungeon:hollow_net_s_lair",
+      "rel": "lives in"
+    },
+    {
+      "id": "s_revenge_the_sealing_lives",
+      "from": "enc:orvek",
       "to": "dungeon:sunk_steps",
       "rel": "lives in"
     },
     {
-      "id": "s18",
-      "from": "npc:1",
-      "to": "enc:brine_crawler",
-      "rel": "captive of"
-    },
-    {
-      "id": "s19",
-      "from": "npc:4",
-      "to": "npc:1",
-      "rel": "loves"
-    },
-    {
-      "id": "s20",
-      "from": "npc:4",
-      "to": "quest:search_the_secret",
-      "rel": "gives"
-    },
-    {
-      "id": "s21",
-      "from": "enc:brine_crawler",
+      "id": "s_defeat_hollow_net_plea",
+      "from": "quest:defeat_hollow_net_plea",
       "to": "npc:2",
-      "rel": "guards"
-    },
-    {
-      "id": "s22",
-      "from": "card:the_corruption",
-      "to": "enc:brine_crawler",
-      "rel": "caused"
-    },
-    {
-      "id": "s23_lair",
-      "from": "enc:saltwardens",
-      "to": "dungeon:saltwardens_s_lair",
-      "rel": "lives in"
-    },
-    {
-      "id": "s_defeat_saltwardens_plea",
-      "from": "quest:defeat_saltwardens_plea",
-      "to": "npc:6",
       "rel": "meet"
     },
     {
-      "id": "s_defeat_saltwardens_find",
-      "from": "quest:defeat_saltwardens_find",
-      "to": "dungeon:saltwardens_s_lair",
+      "id": "s_defeat_hollow_net_find",
+      "from": "quest:defeat_hollow_net_find",
+      "to": "dungeon:hollow_net_s_lair",
       "rel": "delve into"
     }
   ],
   "dismissed": [
-    "idea:P202>npc:1",
-    "idea:P222>card:brine_crawler",
-    "idea:P226>card:the_secret",
-    "idea:P216>card:brine_crawler"
+    "idea:P222>card:ash",
+    "idea:P225>card:willowglass",
+    "idea:P202>npc:2",
+    "idea:P219>card:sealing"
   ],
   "pins": [
-    "dungeon:saltwardens_s_lair",
-    "dungeon:brinewick",
-    "dungeon:embervein_hold",
+    "dungeon:hollow_net_s_lair",
+    "dungeon:willowglass",
     "dungeon:sunk_steps",
-    "enc:saltwardens",
-    "enc:brine_crawler"
+    "enc:hollow_net",
+    "enc:ash",
+    "enc:orvek"
   ]
 }

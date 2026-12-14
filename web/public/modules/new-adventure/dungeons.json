@@ -1,13 +1,13 @@
 {
   "dungeons": [
     {
-      "id": "saltwardens_s_lair",
-      "name": "The Saltwardens's Lair",
-      "description": "The lair of The Saltwardens.",
+      "id": "hollow_net_s_lair",
+      "name": "The Hollow Net's Lair",
+      "description": "The lair of The Hollow Net.",
       "tags": [
         "rolled"
       ],
-      "style": "manor",
+      "style": "cavern",
       "difficulty": "normal",
       "size": {
         "width": 24,
@@ -30,30 +30,30 @@
       "bottom_exit": "opening",
       "levels": [
         {
-          "id": "saltwardens_s_lair_l1",
-          "name": "The Saltwardens's Lair — Level 1",
+          "id": "hollow_net_s_lair_l1",
+          "name": "The Hollow Net's Lair — Level 1",
           "depth": 1
         },
         {
-          "id": "saltwardens_s_lair_l2",
-          "name": "The Saltwardens's Lair — Level 2",
+          "id": "hollow_net_s_lair_l2",
+          "name": "The Hollow Net's Lair — Level 2",
           "depth": 2
         },
         {
-          "id": "saltwardens_s_lair_l3",
-          "name": "The Saltwardens's Lair — Level 3",
+          "id": "hollow_net_s_lair_l3",
+          "name": "The Hollow Net's Lair — Level 3",
           "depth": 3
         }
       ]
     },
     {
-      "id": "brinewick",
-      "name": "Brinewick",
-      "description": "Brine Crawler dwells here.",
+      "id": "willowglass",
+      "name": "Willowglass",
+      "description": "Ash dwells here.",
       "tags": [
         "rolled"
       ],
-      "style": "deep_ones_hall",
+      "style": "cavern",
       "difficulty": "easy",
       "size": {
         "width": 24,
@@ -76,68 +76,27 @@
       "bottom_exit": "opening",
       "levels": [
         {
-          "id": "brinewick_l1",
-          "name": "Brinewick — Level 1",
+          "id": "willowglass_l1",
+          "name": "Willowglass — Level 1",
           "depth": 1
         },
         {
-          "id": "brinewick_l2",
-          "name": "Brinewick — Level 2",
+          "id": "willowglass_l2",
+          "name": "Willowglass — Level 2",
           "depth": 2
         }
       ],
-      "prisoner_npc": "1"
-    },
-    {
-      "id": "embervein_hold",
-      "name": "Embervein Hold",
-      "description": "Something was taken from here.",
-      "tags": [
-        "rolled"
-      ],
-      "style": "deep_ones_hall",
-      "difficulty": "easy",
-      "size": {
-        "width": 24,
-        "height": 18
-      },
-      "torch_density": 0.15,
-      "locked_doors": 0.1,
-      "doors": 0.6,
-      "pits": 0.1,
-      "pit_falls": true,
-      "traps": 0.3,
-      "objects": 0.25,
-      "floor_variety": 0.3,
-      "wall_decor": 0.3,
-      "room_roles": 0.4,
-      "loot": {
-        "chest_item": "treasure_chest",
-        "chest_frequency": 0.25
-      },
-      "bottom_exit": "opening",
-      "levels": [
-        {
-          "id": "embervein_hold_l1",
-          "name": "Embervein Hold — Level 1",
-          "depth": 1
-        },
-        {
-          "id": "embervein_hold_l2",
-          "name": "Embervein Hold — Level 2",
-          "depth": 2
-        }
-      ]
+      "prisoner_npc": "5"
     },
     {
       "id": "sunk_steps",
       "name": "The Sunk Steps",
-      "description": "Brine Crawler dwells here.",
+      "description": "Something was taken from here.",
       "tags": [
         "rolled"
       ],
-      "style": "dungeon",
-      "difficulty": "normal",
+      "style": "cavern",
+      "difficulty": "easy",
       "size": {
         "width": 24,
         "height": 18

@@ -1,27 +1,27 @@
 {
   "quests": [
     {
-      "id": "defeat_saltwardens_plea",
-      "name": "Reed's Plea",
-      "description": "The Saltwardens sealed Brine Crawler beneath Brinewick; Reed wants it free",
+      "id": "defeat_hollow_net_plea",
+      "name": "Thalen's Plea",
+      "description": "The Hollow Net sealed Ash beneath Willowglass; Thalen wants it free",
       "tags": [
         "rolled"
       ],
-      "storyline": "Defeat The Saltwardens",
+      "storyline": "Defeat The Hollow Net",
       "start_triggers": [
         {
           "kind": "game_start",
-          "message": "Reed in Stonekeep is asking for help."
+          "message": "Thalen in Stonekeep is asking for help."
         }
       ],
       "steps": [
         {
-          "id": "defeat_saltwardens_plea_step_1",
-          "name": "Hear Reed out",
+          "id": "defeat_hollow_net_plea_step_1",
+          "name": "Hear Thalen out",
           "kind": "meet",
-          "npc_id": "6",
+          "npc_id": "2",
           "map_id": "stonekeep",
-          "meet_dialog": "The Saltwardens sealed Brine Crawler beneath Brinewick; Reed wants it free. The Saltwardens lairs in The Saltwardens's Lair, out in the wilds. Please, put an end to this."
+          "meet_dialog": "I'm Thalen. We can't go on like this. Somebody has to stop The Hollow Net, and the trail leads to The Hollow Net's Lair."
         }
       ],
       "rewards": {
@@ -29,26 +29,26 @@
       }
     },
     {
-      "id": "defeat_saltwardens_find",
-      "name": "Find The Saltwardens's Lair",
-      "description": "The Saltwardens lairs in The Saltwardens's Lair.",
+      "id": "defeat_hollow_net_find",
+      "name": "Find The Hollow Net's Lair",
+      "description": "The Hollow Net lairs in The Hollow Net's Lair.",
       "tags": [
         "rolled"
       ],
-      "storyline": "Defeat The Saltwardens",
+      "storyline": "Defeat The Hollow Net",
       "start_triggers": [
         {
           "kind": "quest_done",
-          "quest_id": "defeat_saltwardens_plea"
+          "quest_id": "defeat_hollow_net_plea"
         }
       ],
       "steps": [
         {
-          "id": "defeat_saltwardens_find_step_1",
-          "name": "Enter The Saltwardens's Lair",
+          "id": "defeat_hollow_net_find_step_1",
+          "name": "Enter The Hollow Net's Lair",
           "kind": "reach",
           "location_kind": "dungeon",
-          "dungeon_id": "saltwardens_s_lair",
+          "dungeon_id": "hollow_net_s_lair",
           "dungeon_level": 1
         }
       ],
@@ -57,9 +57,9 @@
       }
     },
     {
-      "id": "defeat_saltwardens",
-      "name": "Defeat The Saltwardens",
-      "description": "The Saltwardens sealed Brine Crawler beneath Brinewick; Reed wants it free",
+      "id": "defeat_hollow_net",
+      "name": "Defeat The Hollow Net",
+      "description": "The Hollow Net sealed Ash beneath Willowglass; Thalen wants it free",
       "tags": [
         "rolled"
       ],
@@ -67,66 +67,101 @@
       "start_triggers": [
         {
           "kind": "quest_done",
-          "quest_id": "defeat_saltwardens_find"
+          "quest_id": "defeat_hollow_net_find"
         }
       ],
       "steps": [
         {
-          "id": "defeat_saltwardens_step_1",
-          "name": "Defeat The Saltwardens",
+          "id": "defeat_hollow_net_step_1",
+          "name": "Defeat The Hollow Net",
           "kind": "kill",
-          "encounter_id": "saltwardens",
+          "encounter_id": "hollow_net",
           "count": 1,
           "location_kind": "dungeon",
-          "dungeon_id": "saltwardens_s_lair",
+          "dungeon_id": "hollow_net_s_lair",
           "dungeon_level": 3,
-          "description": "The Saltwardens waits on the lowest floor of The Saltwardens's Lair."
+          "description": "The Hollow Net waits on the lowest floor of The Hollow Net's Lair."
         }
       ],
-      "storyline": "Defeat The Saltwardens",
+      "storyline": "Defeat The Hollow Net",
       "rewards": {
         "xp": 300,
         "gold": 200
       }
     },
     {
-      "id": "rescue_brine_crawler",
-      "name": "Rescue Brine Crawler",
+      "id": "rescue_ash",
+      "name": "Rescue Hilde",
       "description": "",
       "tags": [
         "rolled"
       ],
       "steps": [
         {
-          "id": "rescue_brine_crawler_meet_5",
-          "name": "Find Maren",
+          "id": "rescue_ash_meet_5",
+          "name": "Free Hilde from Willowglass",
           "kind": "meet",
-          "npc_id": "5"
+          "npc_id": "5",
+          "description": "Hilde is held on the lowest floor of Willowglass."
         }
       ],
-      "start_dialog": "",
+      "start_dialog": "How fares thee? I'm Halven. I'd give anything to see Hilde safe. If Hilde is still breathing, it's somewhere in the dark of Willowglass. I can pay a little. I'd give more if I had it.",
+      "end_dialog": "You brought Hilde back to me. I'll never be able to repay you.",
       "rewards": {
         "xp": 60,
         "gold": 30
       }
     },
     {
-      "id": "search_the_secret",
-      "name": "Rescue Orvek",
+      "id": "bounty_willowglass",
+      "name": "Defeat Ash",
       "description": "",
       "tags": [
         "rolled"
       ],
       "steps": [
         {
-          "id": "search_the_secret_meet_1",
-          "name": "Free Orvek from Brinewick",
-          "kind": "meet",
-          "npc_id": "1",
-          "description": "Orvek is held on the lowest floor of Brinewick."
+          "id": "bounty_willowglass_step_1",
+          "name": "Defeat Ash",
+          "kind": "kill",
+          "encounter_id": "ash",
+          "count": 1,
+          "location_kind": "dungeon",
+          "dungeon_id": "willowglass",
+          "dungeon_level": 2,
+          "description": "Ash waits on the lowest floor of Willowglass."
         }
       ],
-      "start_dialog": "",
+      "start_dialog": "I'm Corrin. Everyone here lives in fear of Ash. Me most of all. We lost the sheep, then the dogs, then old Tam. It's Ash, out of Willowglass. Put an end to it before it's one of the children.",
+      "end_dialog": "No more Ash? Then we can sleep again. Thank you.",
+      "rewards": {
+        "xp": 60,
+        "gold": 30
+      }
+    },
+    {
+      "id": "revenge_the_sealing",
+      "name": "Defeat Orvek",
+      "description": "",
+      "tags": [
+        "rolled"
+      ],
+      "steps": [
+        {
+          "id": "revenge_the_sealing_step_1",
+          "name": "Defeat Orvek",
+          "kind": "kill",
+          "encounter_id": "orvek",
+          "count": 1,
+          "location_kind": "dungeon",
+          "dungeon_id": "sunk_steps",
+          "dungeon_level": 2,
+          "description": "Orvek waits on the lowest floor of The Sunk Steps."
+        }
+      ],
+      "boards": [
+        "noticeboard_stonekeep"
+      ],
       "rewards": {
         "xp": 60,
         "gold": 30

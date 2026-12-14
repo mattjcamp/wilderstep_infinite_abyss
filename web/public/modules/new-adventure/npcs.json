@@ -2,30 +2,20 @@
   "npcs": [
     {
       "id": "1",
-      "name": "Orvek",
+      "name": "Halven",
       "sprite": "person/person_female_cleric.png",
       "counter": null,
       "personal_history": null,
       "dialogs": [
         {
           "id": "rolled_1",
-          "title": "Past",
-          "text": "I am Orvek. I caused The Discovery."
+          "title": "Heart",
+          "text": "I am Halven. I love Hilde."
         },
         {
           "id": "rolled_2",
-          "title": "Knows",
-          "text": "I know of The Secret."
-        },
-        {
-          "id": "rolled_3",
-          "title": "Wants",
-          "text": "I want The Secret."
-        },
-        {
-          "id": "rolled_4",
-          "title": "Captive",
-          "text": "I was held by Brine Crawler."
+          "title": "Fears",
+          "text": "I fear Ash."
         }
       ],
       "behavior": "wander",
@@ -34,25 +24,30 @@
     },
     {
       "id": "2",
-      "name": "Runa",
+      "name": "Thalen",
       "sprite": "person/halfling_male.png",
       "counter": null,
       "personal_history": null,
       "dialogs": [
         {
           "id": "rolled_1",
-          "title": "Heart",
-          "text": "I am Runa. I love Maren."
+          "title": "Wants",
+          "text": "I am Thalen. I want Ash."
         },
         {
           "id": "rolled_2",
-          "title": "Fears",
-          "text": "I fear Brine Crawler."
+          "title": "Wants",
+          "text": "I want The Sealing destroyed."
         },
         {
           "id": "rolled_3",
-          "title": "Rumor",
-          "text": "Brine Crawler guards me."
+          "title": "Past",
+          "text": "I caused The Discovery."
+        },
+        {
+          "id": "rolled_4",
+          "title": "Knows",
+          "text": "I know of The Secret."
         }
       ],
       "behavior": "wander",
@@ -61,15 +56,20 @@
     },
     {
       "id": "4",
-      "name": "Halven",
+      "name": "Corrin",
       "sprite": "person/person_male_fighter.png",
       "counter": null,
       "personal_history": null,
       "dialogs": [
         {
           "id": "rolled_1",
-          "title": "Heart",
-          "text": "I am Halven. I love Orvek."
+          "title": "Fears",
+          "text": "I am Corrin. I fear Ash."
+        },
+        {
+          "id": "rolled_2",
+          "title": "Rumor",
+          "text": "Ash threatens me."
         }
       ],
       "behavior": "wander",
@@ -78,7 +78,7 @@
     },
     {
       "id": "5",
-      "name": "Maren",
+      "name": "Hilde",
       "sprite": "person/elf_female_villager_noble.png",
       "counter": null,
       "personal_history": null,
@@ -86,12 +86,12 @@
         {
           "id": "rolled_1",
           "title": "Captive",
-          "text": "I am Maren. I was held by Brine Crawler."
+          "text": "I am Hilde. I was held by Ash."
         },
         {
           "id": "rolled_2",
           "title": "Rumor",
-          "text": "Runa loves me."
+          "text": "Halven loves me."
         }
       ],
       "behavior": "wander",
@@ -100,7 +100,7 @@
     },
     {
       "id": "6",
-      "name": "Reed",
+      "name": "Osric",
       "sprite": "person/elf_female_villager_wealthy.png",
       "counter": null,
       "personal_history": null,
@@ -108,12 +108,7 @@
         {
           "id": "rolled_1",
           "title": "Wants",
-          "text": "I am Reed. I want Brine Crawler."
-        },
-        {
-          "id": "rolled_2",
-          "title": "Wants",
-          "text": "I want The Sealing destroyed."
+          "text": "I am Osric. I want The Secret."
         }
       ],
       "behavior": "wander",
