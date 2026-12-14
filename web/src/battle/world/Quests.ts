@@ -287,6 +287,9 @@ export interface QuestDef {
    *  {@link withQuestGivers} from the maps; "" when no NPC gives it
    *  (notice board, trigger). */
   giverName: string;
+  /** The npcs.json id of that NPC, filled in alongside
+   *  {@link giverName}; absent when no NPC gives the quest. */
+  giverNpcId?: string;
   rewards: QuestRewards;
   /** When true, a quest whose steps are all done waits for the party
    *  to return to the giver before rewards are granted. When false
@@ -820,7 +823,7 @@ export function withQuestGivers(
   const names = new Map(npcs.map((n) => [n.id, n.name ?? n.id]));
   return defs.map((d) => {
     const npcId = giverOf.get(d.id);
-    return npcId ? { ...d, giverName: names.get(npcId) ?? "" } : d;
+    return npcId ? { ...d, giverName: names.get(npcId) ?? "", giverNpcId: npcId } : d;
   });
 }
 

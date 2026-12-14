@@ -302,6 +302,12 @@ export interface SimQuestRef {
   start_dialog?: string;
   /** What the giver says at the turn-in. */
   end_dialog?: string;
+  /** What the giver says when the party has already done the job
+   *  before taking it (a prisoner freed, a beast killed on the way to
+   *  something else): the giver pays out on the spot. When absent the
+   *  play screen opens with a short "already done?" line and then the
+   *  end_dialog. */
+  done_dialog?: string;
   /** Optional chatter for AFTER the quest is turned in. When absent
    *  the giver NPC's own dialog shows instead. */
   post_dialog?: string;

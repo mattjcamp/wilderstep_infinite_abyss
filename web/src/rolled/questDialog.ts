@@ -13,6 +13,12 @@
  *     quest's opening). Tokens: {npc} the person sought, {villain} the
  *     foe, {place} the dungeon, {item} the thing at stake, {town}.
  *
+ * The giver also has a line ready for when the party has already done
+ * the job before taking it (done_dialog): a Dialog line with Line type
+ * "Already done" (surprise that it's done), then the thanks. That one
+ * is picked by a hash of the giver and quest kind rather than the
+ * roll's random stream, so adding it changed no other line of a roll.
+ *
  * Only Ready lines are used, and a line whose tokens the quest can't
  * fill is skipped (never shown half-filled); with no line that fits,
  * a plain built-in one stands in. Pure and seeded.
@@ -121,8 +127,25 @@ function fillAny(texts: readonly string[], b: Record<string, string>): string[] 
   });
 }
 
-/** The giver's offer and thanks for one quest. */
-export function questDialog(talk: QuestTalk, fragments: readonly DialogFragment[], rand: () => number): { start: string; end: string } {
+/** The sheet's Line type for the giver's "already done?" opener. */
+export const DONE_EARLY_LINE_TYPE = "Already done";
+
+const DONE_EARLY: string[] = [
+  "Wait. It's already done? Before I even asked?",
+  "You've already seen to it? I was about to beg you.",
+];
+
+/** A small stable hash, so the "already done" pick doesn't draw on the
+ *  roll's random stream. */
+function hashOf(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/** The giver's offer and thanks for one quest, and what they say when
+ *  the party did it before being asked. */
+export function questDialog(talk: QuestTalk, fragments: readonly DialogFragment[], rand: () => number): { start: string; end: string; done: string } {
   const pick = <T,>(xs: readonly T[]): T | undefined => (xs.length ? xs[Math.floor(rand() * xs.length)] : undefined);
   const b = bindings(talk);
   const parts: string[] = [];
@@ -140,5 +163,8 @@ export function questDialog(talk: QuestTalk, fragments: readonly DialogFragment[
   else parts.push("I need your help.");
 
   const thanks = pick(fillAny(THANKS[talk.situation], b)) ?? "Thank you. I won't forget this.";
-  return { start: parts.join(" "), end: thanks };
+  const openers = linesOf(fragments, DONE_EARLY_LINE_TYPE, b, true);
+  const pool = openers.length ? openers : fillAny(DONE_EARLY, b);
+  const opener = pool[hashOf(`${talk.giver}|${talk.situation}`) % pool.length];
+  return { start: parts.join(" "), end: thanks, done: `${opener} ${thanks}` };
 }

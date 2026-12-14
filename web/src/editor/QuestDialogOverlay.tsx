@@ -47,6 +47,10 @@ interface Props {
   /** Description of the active step. Surfaced as italic detail in
    *  the in-progress view. */
   activeStepDescription?: string;
+  /** True when the party finished the quest before taking it: the
+   *  giver says so (`done_dialog`, else a short line before the
+   *  end_dialog). Shown in the complete view; Close pays out. */
+  doneEarly?: boolean;
   onAccept: () => void;
   onDecline: () => void;
 }
@@ -60,6 +64,7 @@ export function QuestDialogOverlay({
   stepCount = 0,
   activeStepName,
   activeStepDescription,
+  doneEarly = false,
   onAccept,
   onDecline,
 }: Props) {
@@ -159,7 +164,10 @@ export function QuestDialogOverlay({
   //   - offered   → its start_dialog (the offer itself)
   // Each falls back to the quest description / a generic line if
   // the record doesn't carry the targeted dialog string.
-  const dialog = complete
+  const dialog = complete && doneEarly
+    ? quest.done_dialog ||
+      `You've already done it? Before I even asked? ${quest.end_dialog || "Thank you."}`
+    : complete
     ? quest.end_dialog || "Thank you. The deed is done."
     : quest.start_dialog || quest.description || "They have a task for you.";
 
@@ -174,7 +182,9 @@ export function QuestDialogOverlay({
         <header className="mb-3 flex items-baseline justify-between">
           <h2 className="font-display text-xl">{quest.name}</h2>
           <span className="font-mono text-xs text-parchment/65">
-            {complete
+            {complete && doneEarly
+              ? "Already done"
+              : complete
               ? "Quest complete"
               : alreadyAccepted
                 ? `Quest in progress (${stepIdx}/${stepCount})`

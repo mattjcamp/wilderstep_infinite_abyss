@@ -105,6 +105,9 @@ export interface KillStepCredit {
   /** True when flipping this step completed the quest's last
    *  outstanding step (drive the "Return to {giver}" placard). */
   questCompleted: boolean;
+  /** True when the quest hasn't been taken yet: the kill is recorded
+   *  (see questDoneEarly.ts) but the host shows nothing for it. */
+  beforeTaken?: boolean;
 }
 
 export interface KillCreditResult {
@@ -154,6 +157,10 @@ function coerceCount(v: number | string | undefined): number | undefined {
  *
  * Each credit increments the persisted counter; the step only flips
  * complete when the counter reaches the authored `count` (default 1).
+ *
+ * Quests not yet taken are walked too, after the accepted ones, but
+ * only for placed fights (an `encounter_id` match on a step pinned to
+ * a dungeon or map); their credits carry `beforeTaken`.
  */
 export function creditKillSteps(
   fields: KillCreditFields,
@@ -184,16 +191,22 @@ export function creditKillSteps(
     return result([], false);
   }
   const accepted = fields.acceptedQuests ?? [];
-  if (accepted.length === 0) return result([], false);
   const turnedIn = new Set(fields.turnedInQuests ?? []);
+  // Quests not taken yet come after the accepted ones: a placed fight
+  // they name counts for them too (questDoneEarly.ts), silently.
+  const acceptedSet = new Set(accepted);
+  const notTaken = quests
+    .map((q) => q.id)
+    .filter((id) => !acceptedSet.has(id) && !turnedIn.has(id));
   const monsterIdsInCombat = new Set(combat.monsters);
   const byId = new Map(quests.map((q) => [q.id, q]));
 
   const credited: KillStepCredit[] = [];
   let changed = false;
 
-  for (const questId of accepted) {
+  for (const questId of [...accepted, ...notTaken]) {
     if (turnedIn.has(questId)) continue;
+    const beforeTaken = !acceptedSet.has(questId);
     const quest = byId.get(questId);
     if (!quest) continue;
     const steps = quest.steps ?? [];
@@ -220,6 +233,9 @@ export function creditKillSteps(
         !!step.params?.monster_id &&
         monsterIdsInCombat.has(step.params.monster_id);
       if (!encounterMatch && !monsterMatch) continue;
+      // Before a quest is taken only a placed fight counts: the step
+      // names its encounter and where it waits, so this fight was it.
+      if (beforeTaken && (!encounterMatch || (!step.dungeon_id && !step.map_id))) continue;
 
       // Location match.
       if (step.dungeon_id) {
@@ -265,6 +281,7 @@ export function creditKillSteps(
         count,
         stepCompleted,
         questCompleted,
+        ...(beforeTaken ? { beforeTaken: true } : {}),
       });
     }
   }

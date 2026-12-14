@@ -231,6 +231,10 @@ describe("castRoll: a captor with two captives, and what givers say", () => {
     expect(said).toContain("Brokk");
     expect(said).toContain(`They took Brokk. Dragged them down into ${String(prison.name)}. Will you?`);
     expect(String(q("rescue_crawler").end_dialog)).toContain("Brokk");
+    // Freed before the quest was taken: surprise, then the same thanks.
+    const done = String(q("rescue_crawler").done_dialog);
+    expect(done.endsWith(String(q("rescue_crawler").end_dialog))).toBe(true);
+    expect(done.length).toBeGreaterThan(String(q("rescue_crawler").end_dialog).length);
     // No fitting fragment for Dagna's: a built-in line, still filled.
     expect(String(q("search").start_dialog)).toMatch(/^I'm Dagna\. .*Corrin/);
     for (const x of c.quests) expect(String(x.start_dialog ?? "")).not.toMatch(/[{}]/);

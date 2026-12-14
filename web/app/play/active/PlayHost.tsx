@@ -696,6 +696,12 @@ import {
   markStepDone,
 } from "@/play/questSteps";
 import {
+  doneBeforeTaken,
+  meetCountsEarly,
+  notYetTaken,
+  settleEarlySteps,
+} from "@/play/questDoneEarly";
+import {
   creditKillSteps,
   isKernelQuestKill,
   type KillStepCredit,
@@ -1185,6 +1191,8 @@ export function PlayHost() {
     stepCount: number;
     activeStepName?: string;
     activeStepDescription?: string;
+    /** The party did it all before taking the quest. */
+    doneEarly?: boolean;
   } | null>(null);
   /** Active combat — set on `spawn_encountered`, cleared when the
    *  combat scene reports back via `onResolved`. While set the world
@@ -2269,6 +2277,89 @@ export function PlayHost() {
   const finishCompletedQuestRef = useRef(finishCompletedQuest);
   finishCompletedQuestRef.current = finishCompletedQuest;
 
+  /** A step done before its quest was taken (questDoneEarly.ts):
+   *  record it in the save and on the kernel, and show nothing — the
+   *  party doesn't know about the quest yet. The giver or the quest's
+   *  start sees it later. */
+  const recordStepBeforeTaken = useCallback((def: QuestDef, stepIdx: number) => {
+    const save = saveRef.current;
+    const step = def.steps[stepIdx];
+    if (!save || !step || isStepDone(save, def, stepIdx)) return;
+    const res = markStepDone(save, def, step.id);
+    const next: WorldSave = {
+      ...save,
+      questStepProgress: res.questStepProgress,
+      questStepsDone: res.questStepsDone,
+    };
+    saveWorld(next);
+    saveRef.current = next;
+    const qs = questStatesRef.current.get(def.id);
+    if (qs) qs.stepProgress[stepIdx] = true;
+  }, []);
+  const recordStepBeforeTakenRef = useRef(recordStepBeforeTaken);
+  recordStepBeforeTakenRef.current = recordStepBeforeTaken;
+
+  /** A quest is being taken: settle the steps the party did before
+   *  taking it (questDoneEarly.ts). Writes them into the save (meet
+   *  steps an older save only knew as meetings included), marks them
+   *  on the kernel, and pays their step rewards now, since none were
+   *  paid when they happened. Returns true when that was every step:
+   *  the quest is already done. Doesn't accept or turn in. */
+  const settleStepsDoneBeforeTaken = useCallback(
+    (def: QuestDef): boolean => {
+      const save = saveRef.current;
+      if (!save) return false;
+      const settled = settleEarlySteps(
+        { ...save, metNpcs: save.party.metNpcs },
+        def,
+      );
+      if (settled.doneStepIds.length === 0) return false;
+      let next: WorldSave = {
+        ...save,
+        questStepProgress: settled.questStepProgress,
+        questStepsDone: settled.questStepsDone,
+      };
+      const lines: string[] = [];
+      let tiles = false;
+      const travels: RewardTravel[] = [];
+      for (const id of settled.doneStepIds) {
+        const step = def.steps.find((s) => s.id === id);
+        if (!step) continue;
+        const r = step.rewards;
+        if (!r.items.length && !r.returnItems.length && !r.tileAdds.length && !r.travel) continue;
+        const applied = applyStepRewardsToSave(next, r, {
+          catalog: catalogRef.current,
+          renderer: rendererRef.current,
+          sim: simRef.current,
+        });
+        next = applied.nextSave;
+        tiles ||= applied.hadTileAdds;
+        if (applied.travel) travels.push(applied.travel);
+        if (applied.summary) lines.push(`Step reward: ${applied.summary}.`);
+      }
+      saveWorld(next);
+      saveRef.current = next;
+      const qs = questStatesRef.current.get(def.id);
+      if (qs) {
+        def.steps.forEach((s, i) => {
+          if (settled.doneStepIds.includes(s.id)) qs.stepProgress[i] = true;
+        });
+      }
+      if (tiles) refreshQuestGlow();
+      for (const t of travels) queueRewardTravelRef.current(t, def.id);
+      if (lines.length > 0) {
+        setLogMessages((prev) => {
+          const out = [...prev, ...lines];
+          return out.length > MAX_LOG ? out.slice(out.length - MAX_LOG) : out;
+        });
+      }
+      return settled.complete;
+    },
+    [refreshQuestGlow],
+  );
+  const settleStepsDoneBeforeTakenRef = useRef(settleStepsDoneBeforeTaken);
+  settleStepsDoneBeforeTakenRef.current = settleStepsDoneBeforeTaken;
+
   /** "Meet person" quest steps — the party just talked to `npcId`.
    *  Credits every open `meet` step (on accepted, not-yet-turned-in
    *  quests) that targets this NPC: marks the step done, applies its
@@ -2285,7 +2376,17 @@ export function PlayHost() {
       const turnedIn = new Set(first.turnedInQuests ?? []);
       const logLines: string[] = [];
       for (const def of questDefsRef.current) {
-        if (!accepted.has(def.id) || turnedIn.has(def.id)) continue;
+        if (turnedIn.has(def.id)) continue;
+        if (!accepted.has(def.id)) {
+          // Not taken yet: the meeting still counts, quietly, so the
+          // giver knows when it's done (questDoneEarly.ts).
+          def.steps.forEach((step, i) => {
+            if (step.npcId === npcId && meetCountsEarly(def, step)) {
+              recordStepBeforeTakenRef.current(def, i);
+            }
+          });
+          continue;
+        }
         for (let i = 0; i < def.steps.length; i++) {
           const step = def.steps[i];
           if (step.kind !== "meet" || !step.npcId || step.npcId !== npcId) {
@@ -5639,6 +5740,19 @@ export function PlayHost() {
                   const turnedIn = new Set(dSave.turnedInQuests ?? []);
                   let qId: string | null = null;
                   let sIdx = -1;
+                  // Quests not taken yet: standing here counts for
+                  // them too, quietly (questDoneEarly.ts).
+                  for (const def of questDefsRef.current) {
+                    if (accepted.has(def.id) || turnedIn.has(def.id)) continue;
+                    def.steps.forEach((step, i) => {
+                      if (
+                        step.kind === "discover" && step.mapId === dMap.id &&
+                        step.col === ev.to.col && step.row === ev.to.row
+                      ) {
+                        recordStepBeforeTakenRef.current(def, i);
+                      }
+                    });
+                  }
                   for (const def of questDefsRef.current) {
                     if (qId) break;
                     if (!accepted.has(def.id)) continue;
@@ -6554,6 +6668,46 @@ export function PlayHost() {
                 grantMeetXp(npcMeetKey(giverNpc.id), giverName, giverNpc.exploration_xp);
               } else {
                 grantMeetXp(questGiverMeetKey(ev.questId), giverName, undefined);
+              }
+              // The party already did what this quest asks, before
+              // taking it (freed the prisoner, killed the beast): the
+              // giver says so and pays out when the dialog closes,
+              // instead of offering finished work (questDoneEarly.ts).
+              {
+                const cur = saveRef.current;
+                if (
+                  def && qstate?.status === "available" && cur &&
+                  doneBeforeTaken({ ...cur, metNpcs: cur.party.metNpcs }, def)
+                ) {
+                  settleStepsDoneBeforeTakenRef.current(def);
+                  const s2 = saveRef.current ?? cur;
+                  const prevAccepted = s2.acceptedQuests ?? [];
+                  if (!prevAccepted.includes(def.id)) {
+                    const taken: WorldSave = { ...s2, acceptedQuests: [...prevAccepted, def.id] };
+                    saveWorld(taken);
+                    saveRef.current = taken;
+                  }
+                  sim?.markQuestAccepted(def.id);
+                  qstate.stepProgress.fill(true);
+                  qstate.status = "completed";
+                  sim?.refreshQuestPlacements();
+                  setLogMessages((prev) => {
+                    const next = [...prev, `${giverName}: "${def.name}" is already done.`];
+                    return next.length > MAX_LOG ? next.slice(next.length - MAX_LOG) : next;
+                  });
+                  setQuestOffer({
+                    questId: ev.questId,
+                    quest: ev.quest,
+                    giverName,
+                    giverSprite,
+                    alreadyAccepted: true,
+                    complete: true,
+                    doneEarly: true,
+                    stepIdx: def.steps.length,
+                    stepCount: def.steps.length,
+                  });
+                  return;
+                }
               }
               const stepCount = def?.steps.length ?? 0;
               const progress = qstate?.stepProgress ?? [];
@@ -7858,6 +8012,17 @@ export function PlayHost() {
         // step just closed, so the "return to giver" prompt fires
         // regardless of which path counted the final kill).
         for (const c of killCredit.credited) {
+          if (c.beforeTaken) {
+            // A quest not taken yet: recorded in the save, nothing
+            // shown (questDoneEarly.ts). Keep the kernel in step.
+            if (c.stepCompleted) {
+              const d = questDefsRef.current.find((x) => x.id === c.questId);
+              const i = d?.steps.findIndex((st) => st.id === c.stepId) ?? -1;
+              const qs = questStatesRef.current.get(c.questId);
+              if (qs && i >= 0) qs.stepProgress[i] = true;
+            }
+            continue;
+          }
           setLogMessages((prev) => {
             const line = c.stepCompleted
               ? `Step complete: ${c.stepName}.`
@@ -8041,6 +8206,14 @@ export function PlayHost() {
       const sim = simRef.current;
       const qs = questStatesRef.current.get(id);
       const wasAvailable = qs?.status === "available";
+      const def = questDefsRef.current.find((d) => d.id === id);
+      // Steps done before the quest was taken count now, with their
+      // step rewards (questDoneEarly.ts).
+      const takenSave = saveRef.current;
+      const doneAlready =
+        wasAvailable && !!def && !!takenSave &&
+        notYetTaken(takenSave, id) &&
+        settleStepsDoneBeforeTaken(def);
       const simNew = sim?.markQuestAccepted(id) ?? false;
       if (qs && qs.status === "available") qs.status = "active";
       sim?.refreshQuestPlacements();
@@ -8053,6 +8226,30 @@ export function PlayHost() {
         saveWorld(nextSave);
         saveRef.current = nextSave;
       }
+      if (doneAlready && def && qs) {
+        // Every step was done before the quest was taken: finish it
+        // now — turned in on the spot, or "return to the giver" when
+        // the quest asks for that — instead of announcing it as new.
+        qs.stepProgress.fill(true);
+        qs.status = "completed";
+        setLogMessages((p) => {
+          const next = [...p, `${def.name}: already done.`];
+          return next.length > MAX_LOG ? next.slice(next.length - MAX_LOG) : next;
+        });
+        const finish = () => {
+          refreshQuestGlow();
+          if (!finishCompletedQuestRef.current(id)) {
+            fireQuestCelebration({
+              kind: "step-final",
+              title: def.name,
+              subtitle: returnToGiverSubtitle(def.giverName),
+            });
+          }
+        };
+        if (opts.deferFx) window.setTimeout(finish, 450);
+        else finish();
+        return true;
+      }
       if (opts.logLine) {
         const line = opts.logLine;
         setLogMessages((p) => {
@@ -8060,7 +8257,6 @@ export function PlayHost() {
           return next.length > MAX_LOG ? next.slice(next.length - MAX_LOG) : next;
         });
       }
-      const def = questDefsRef.current.find((d) => d.id === id);
       const fx = () => {
         // Newly-accepted quest may have kill-step / fetch-step targets
         // already painted on the current map — light them up, and
@@ -8078,7 +8274,7 @@ export function PlayHost() {
       else fx();
       return true;
     },
-    [fireQuestCelebration, refreshQuestGlow, refreshRetrievePlacements],
+    [fireQuestCelebration, refreshQuestGlow, refreshRetrievePlacements, settleStepsDoneBeforeTaken],
   );
 
   /** Fire automatic quest starts (`start_triggers`) for one event.
@@ -8577,6 +8773,7 @@ export function PlayHost() {
               stepCount={questOffer.stepCount}
               activeStepName={questOffer.activeStepName}
               activeStepDescription={questOffer.activeStepDescription}
+              doneEarly={questOffer.doneEarly}
               onAccept={onQuestAccept}
               onDecline={onQuestDecline}
             />
@@ -10244,7 +10441,6 @@ function creditReachStep(
 ): { save: WorldSave; credited: ReachCredit[] } {
   if (!dungeon) return { save, credited: [] };
   const accepted = save.acceptedQuests ?? [];
-  if (accepted.length === 0) return { save, credited: [] };
   const byId = new Map(quests.map((q) => [q.id, q]));
   const progress: Record<string, number> = {
     ...(save.questStepProgress ?? {}),
@@ -10287,8 +10483,26 @@ function creditReachStep(
     });
     changed = true;
   }
-  if (!changed) return { save, credited: [] };
-  return { save: { ...save, questStepProgress: progress }, credited };
+  let out: WorldSave = changed ? { ...save, questStepProgress: progress } : save;
+  // Quests not taken yet: arriving on a floor one of their reach steps
+  // names counts, quietly, in any order (questDoneEarly.ts). The
+  // kernel picks it up from the save when the floor mounts.
+  for (const quest of quests) {
+    if (!notYetTaken(out, quest.id)) continue;
+    const steps =
+      (quest as unknown as {
+        steps?: ReadonlyArray<{ id?: string; kind?: string; dungeon_id?: string; dungeon_level?: number }>;
+      }).steps ?? [];
+    const def = { id: quest.id, steps: steps.map((st, i) => ({ id: st.id || `__idx_${i}` })) };
+    steps.forEach((step, i) => {
+      if (step.kind !== "reach" || step.dungeon_id !== dungeon.dungeonId) return;
+      if (typeof step.dungeon_level === "number" && step.dungeon_level !== arrivedLevel) return;
+      const res = markStepDone(out, def, def.steps[i].id);
+      if (!res.changed) return;
+      out = { ...out, questStepProgress: res.questStepProgress, questStepsDone: res.questStepsDone };
+    });
+  }
+  return { save: out, credited };
 }
 
 // `renderQuestLog` used to be defined here for the inline quest log
