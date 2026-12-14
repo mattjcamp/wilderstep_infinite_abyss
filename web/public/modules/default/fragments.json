@@ -1871,6 +1871,306 @@
       "status": "Ready"
     },
     {
+      "id": "D073",
+      "kind": "dialog",
+      "text": "Wait. It's already done? Before I even asked?",
+      "line_type": "Already done",
+      "speaker_role": "Any",
+      "mood": "Friendly",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver when the party did the job before taking it (rolled quests)"
+    },
+    {
+      "id": "D074",
+      "kind": "dialog",
+      "text": "You've already seen to it? And here I was working up the nerve to ask.",
+      "line_type": "Already done",
+      "speaker_role": "Any",
+      "mood": "Friendly",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver when the party did the job before taking it (rolled quests)"
+    },
+    {
+      "id": "D075",
+      "kind": "dialog",
+      "text": "Word got here before you did. It's done, isn't it?",
+      "line_type": "Already done",
+      "speaker_role": "Any",
+      "mood": "Friendly",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver when the party did the job before taking it (rolled quests)"
+    },
+    {
+      "id": "D076",
+      "kind": "dialog",
+      "text": "I was about to beg you for help, and you've gone and done it already.",
+      "line_type": "Already done",
+      "speaker_role": "Any",
+      "mood": "Grieving",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver when the party did the job before taking it (rolled quests)"
+    },
+    {
+      "id": "D077",
+      "kind": "dialog",
+      "text": "Hold on. You did this without anyone asking you to?",
+      "line_type": "Already done",
+      "speaker_role": "Any",
+      "mood": "Friendly",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver when the party did the job before taking it (rolled quests)"
+    },
+    {
+      "id": "D078",
+      "kind": "dialog",
+      "text": "I've been going over what I'd say to you all morning. Seems I needn't have.",
+      "line_type": "Already done",
+      "speaker_role": "Any",
+      "mood": "Afraid",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver when the party did the job before taking it (rolled quests)"
+    },
+    {
+      "id": "D079",
+      "kind": "dialog",
+      "text": "Already? Gods be good, I didn't even have to ask.",
+      "line_type": "Already done",
+      "speaker_role": "Any",
+      "mood": "Friendly",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver when the party did the job before taking it (rolled quests)"
+    },
+    {
+      "id": "D080",
+      "kind": "dialog",
+      "text": "You're a step ahead of me, friend. It's already done.",
+      "line_type": "Already done",
+      "speaker_role": "Any",
+      "mood": "Friendly",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver when the party did the job before taking it (rolled quests)"
+    },
+    {
+      "id": "D056",
+      "kind": "dialog",
+      "text": "They took {npc}. Dragged them down into {place}, and nobody here will go after them. Will you?",
+      "line_type": "Rescue plea",
+      "speaker_role": "Any",
+      "mood": "Afraid",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
+      "id": "D057",
+      "kind": "dialog",
+      "text": "{npc} went missing three nights ago. Now I hear {villain} keeps prisoners at the bottom of {place}. Please, bring them home.",
+      "line_type": "Rescue plea",
+      "speaker_role": "Any",
+      "mood": "Grieving",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
+      "id": "D058",
+      "kind": "dialog",
+      "text": "I've begged the watch, I've begged everyone. {npc} is down in {place}, alive, I know it. Get them out of there.",
+      "line_type": "Rescue plea",
+      "speaker_role": "Any",
+      "mood": "Afraid",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
+      "id": "D059",
+      "kind": "dialog",
+      "text": "If {npc} is still breathing, it's somewhere in the dark of {place}. I can pay a little. I'd give more if I had it.",
+      "line_type": "Rescue plea",
+      "speaker_role": "Any",
+      "mood": "Grieving",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
+      "id": "D060",
+      "kind": "dialog",
+      "text": "Something has to be done about {villain}. Go down to the bottom of {place} and end it, and I'll pay what I can.",
+      "line_type": "Hunt plea",
+      "speaker_role": "Any",
+      "mood": "Afraid",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
+      "id": "D061",
+      "kind": "dialog",
+      "text": "There's a price on the head of {villain}. Down in {place}, at the very bottom. Bring me proof and the coin is yours.",
+      "line_type": "Hunt plea",
+      "speaker_role": "Any",
+      "mood": "Friendly",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
+      "id": "D062",
+      "kind": "dialog",
+      "text": "We lost the sheep, then the dogs, then old Tam. It's {villain}, out of {place}. Put an end to it before it's one of the children.",
+      "line_type": "Hunt plea",
+      "speaker_role": "Any",
+      "mood": "Afraid",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
+      "id": "D063",
+      "kind": "dialog",
+      "text": "I need a word with {npc}, but they've been keeping out of sight. Somewhere in {town}, I'd wager. Find them for me?",
+      "line_type": "Find plea",
+      "speaker_role": "Any",
+      "mood": "Friendly",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
+      "id": "D064",
+      "kind": "dialog",
+      "text": "Have you seen {npc}? Nobody has, not for days. Please, look around {town} for me.",
+      "line_type": "Find plea",
+      "speaker_role": "Any",
+      "mood": "Afraid",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
+      "id": "D065",
+      "kind": "dialog",
+      "text": "{npc} knows more than they let on. Go and put it to them plainly.",
+      "line_type": "Confront plea",
+      "speaker_role": "Any",
+      "mood": "Hostile",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
+      "id": "D066",
+      "kind": "dialog",
+      "text": "I can't prove what {npc} did. But you could make them say it.",
+      "line_type": "Confront plea",
+      "speaker_role": "Any",
+      "mood": "Hostile",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
+      "id": "D067",
+      "kind": "dialog",
+      "text": "Nobody who goes into {place} comes back to say what's down there. I need to know. Go to the bottom and tell me.",
+      "line_type": "Delve plea",
+      "speaker_role": "Any",
+      "mood": "Afraid",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
+      "id": "D068",
+      "kind": "dialog",
+      "text": "My grandfather's maps all end at {place}. Whatever's at the bottom of it, I want it found.",
+      "line_type": "Delve plea",
+      "speaker_role": "Any",
+      "mood": "Friendly",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
+      "id": "D069",
+      "kind": "dialog",
+      "text": "Something has woken at the bottom of {place}. I hear it at night. Go down and see what it is.",
+      "line_type": "Delve plea",
+      "speaker_role": "Any",
+      "mood": "Afraid",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
+      "id": "D070",
+      "kind": "dialog",
+      "text": "All of this, every bit of it, goes back to {villain}. Find {place}, out in the wilds, and put an end to it.",
+      "line_type": "Villain plea",
+      "speaker_role": "Any",
+      "mood": "Grieving",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
+      "id": "D071",
+      "kind": "dialog",
+      "text": "Folk say I'm mad, but I've seen it with my own eyes: {villain}, out in {place}. Somebody has to stop this.",
+      "line_type": "Villain plea",
+      "speaker_role": "Any",
+      "mood": "Afraid",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
+      "id": "D072",
+      "kind": "dialog",
+      "text": "We can't go on like this. Somebody has to stop {villain}, and the trail leads to {place}.",
+      "line_type": "Villain plea",
+      "speaker_role": "Any",
+      "mood": "Grieving",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
       "id": "L001",
       "kind": "lore",
       "text": "By order of {faction}: what sleeps here pays no tithe. Let it sleep.",
@@ -2875,7 +3175,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_black_tide",
+      "id": "name_varnfell_coast_black_tide",
       "kind": "name",
       "text": "The Black Tide",
       "name_kind": "Event",
@@ -2885,7 +3185,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_drowning_year",
+      "id": "name_varnfell_coast_drowning_year",
       "kind": "name",
       "text": "The Drowning Year",
       "name_kind": "Event",
@@ -2895,7 +3195,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_night_of_bells",
+      "id": "name_varnfell_coast_night_of_bells",
       "kind": "name",
       "text": "The Night of Bells",
       "name_kind": "Event",
@@ -2905,7 +3205,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_long_low_water",
+      "id": "name_varnfell_coast_long_low_water",
       "kind": "name",
       "text": "The Long Low Water",
       "name_kind": "Event",
@@ -2915,7 +3215,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_burning_of_the_nets",
+      "id": "name_varnfell_coast_burning_of_the_nets",
       "kind": "name",
       "text": "The Burning of the Nets",
       "name_kind": "Event",
@@ -2925,7 +3225,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_salt_plague",
+      "id": "name_varnfell_coast_salt_plague",
       "kind": "name",
       "text": "The Salt Plague",
       "name_kind": "Event",
@@ -2935,7 +3235,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_breaking_of_the_seawall",
+      "id": "name_varnfell_coast_breaking_of_the_seawall",
       "kind": "name",
       "text": "The Breaking of the Seawall",
       "name_kind": "Event",
@@ -2945,7 +3245,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_silent_winter",
+      "id": "name_varnfell_coast_silent_winter",
       "kind": "name",
       "text": "The Silent Winter",
       "name_kind": "Event",
@@ -2955,7 +3255,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_red_harvest",
+      "id": "name_varnfell_coast_red_harvest",
       "kind": "name",
       "text": "The Red Harvest",
       "name_kind": "Event",
@@ -2965,7 +3265,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_lantern_riot",
+      "id": "name_varnfell_coast_lantern_riot",
       "kind": "name",
       "text": "The Lantern Riot",
       "name_kind": "Event",
@@ -2975,7 +3275,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_last_procession",
+      "id": "name_varnfell_coast_last_procession",
       "kind": "name",
       "text": "The Last Procession",
       "name_kind": "Event",
@@ -2985,7 +3285,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_wreck_of_the_merrow",
+      "id": "name_varnfell_coast_wreck_of_the_merrow",
       "kind": "name",
       "text": "The Wreck of the Merrow",
       "name_kind": "Event",
@@ -2995,7 +3295,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_hidden_ledger",
+      "id": "name_varnfell_coast_hidden_ledger",
       "kind": "name",
       "text": "The Hidden Ledger",
       "name_kind": "Secret",
@@ -3005,7 +3305,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_second_bell",
+      "id": "name_varnfell_coast_second_bell",
       "kind": "name",
       "text": "The Second Bell",
       "name_kind": "Secret",
@@ -3015,7 +3315,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_name_beneath_the_altar",
+      "id": "name_varnfell_coast_name_beneath_the_altar",
       "kind": "name",
       "text": "The Name Beneath the Altar",
       "name_kind": "Secret",
@@ -3025,7 +3325,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_false_grave",
+      "id": "name_varnfell_coast_false_grave",
       "kind": "name",
       "text": "The False Grave",
       "name_kind": "Secret",
@@ -3035,7 +3335,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_sealed_letter",
+      "id": "name_varnfell_coast_sealed_letter",
       "kind": "name",
       "text": "The Sealed Letter",
       "name_kind": "Secret",
@@ -3045,7 +3345,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_map_without_a_coast",
+      "id": "name_varnfell_coast_map_without_a_coast",
       "kind": "name",
       "text": "The Map Without a Coast",
       "name_kind": "Secret",
@@ -3055,7 +3355,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_bargain_at_low_tide",
+      "id": "name_varnfell_coast_bargain_at_low_tide",
       "kind": "name",
       "text": "The Bargain at Low Tide",
       "name_kind": "Secret",
@@ -3065,7 +3365,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_missing_page",
+      "id": "name_varnfell_coast_missing_page",
       "kind": "name",
       "text": "The Missing Page",
       "name_kind": "Secret",
@@ -3075,7 +3375,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_buried_bloodline",
+      "id": "name_varnfell_coast_buried_bloodline",
       "kind": "name",
       "text": "The Buried Bloodline",
       "name_kind": "Secret",
@@ -3085,7 +3385,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_unlit_window",
+      "id": "name_varnfell_coast_unlit_window",
       "kind": "name",
       "text": "The Unlit Window",
       "name_kind": "Secret",
@@ -3095,7 +3395,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_thing_below_the_reef",
+      "id": "name_varnfell_coast_thing_below_the_reef",
       "kind": "name",
       "text": "The Thing Below the Reef",
       "name_kind": "Power",
@@ -3105,7 +3405,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_drowned_crown",
+      "id": "name_varnfell_coast_drowned_crown",
       "kind": "name",
       "text": "The Drowned Crown",
       "name_kind": "Power",
@@ -3115,7 +3415,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_hunger_in_the_deep",
+      "id": "name_varnfell_coast_hunger_in_the_deep",
       "kind": "name",
       "text": "The Hunger in the Deep",
       "name_kind": "Power",
@@ -3125,7 +3425,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_pale_choir",
+      "id": "name_varnfell_coast_pale_choir",
       "kind": "name",
       "text": "The Pale Choir",
       "name_kind": "Power",
@@ -3135,7 +3435,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_tide_mother",
+      "id": "name_varnfell_coast_tide_mother",
       "kind": "name",
       "text": "The Tide-Mother",
       "name_kind": "Power",
@@ -3145,7 +3445,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_sleeper_in_the_salt",
+      "id": "name_varnfell_coast_sleeper_in_the_salt",
       "kind": "name",
       "text": "The Sleeper in the Salt",
       "name_kind": "Power",
@@ -3155,7 +3455,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_cold_flame",
+      "id": "name_varnfell_coast_cold_flame",
       "kind": "name",
       "text": "The Cold Flame",
       "name_kind": "Power",
@@ -3165,7 +3465,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_whispering_pearl",
+      "id": "name_varnfell_coast_whispering_pearl",
       "kind": "name",
       "text": "The Whispering Pearl",
       "name_kind": "Power",
@@ -3175,7 +3475,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_old_hunger",
+      "id": "name_varnfell_coast_old_hunger",
       "kind": "name",
       "text": "The Old Hunger",
       "name_kind": "Power",
@@ -3185,7 +3485,7 @@
       "status": "Ready"
     },
     {
-      "id": "name_varnfell_coast_the_grey_king",
+      "id": "name_varnfell_coast_grey_king",
       "kind": "name",
       "text": "The Grey King",
       "name_kind": "Power",
