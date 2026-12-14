@@ -40,7 +40,7 @@ import { planMakeReal, REAL_KINDS } from "@/story/makeReal";
 import { readStage } from "@/rolled/stage";
 import { ROLLED_TAG } from "@/rolled/rollWorld";
 import { rollMap, unrollMap } from "@/rolled/castRoll";
-import { rollModule, rollNpcs, unrollNpcs } from "@/rolled/rollModule";
+import { rollModule, rollNpcs, unrollNpcs, unrollStage } from "@/rolled/rollModule";
 import { unplacedTownsfolk } from "@/rolled/people";
 import { newWorldSeed } from "@/worldgen/seed";
 import { fillShape } from "@/story/ideas";
@@ -453,23 +453,14 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
     if (!clear && story.cards.length + story.strings.length > 0 && !window.confirm("Replace this module's story.json (cards and strings) with a new roll?")) return;
     setBusy(true);
     try {
-      // Roll from the stage alone: last roll's people, names, lines and
-      // lore taken out, and only the cells a roll changed put back, so
-      // this module's own map edits stay.
+      // Roll from the stage alone (unrollStage): this module's own map
+      // edits stay; only what the last roll added comes off.
       const rolledIds = new Set([...data.dungeons, ...data.quests, ...data.lore, ...data.npcs].filter(isRolled).map((r) => String(r.id)));
       // A last roll on a generated overview moved the start: the stage's
-      // own start is the one it remembered.
-      const lastOverview = data.maps.map((m) => m.rolled_overview as { start?: typeof data.start } | undefined).find(Boolean);
-      const stageStart = lastOverview ? (lastOverview.start ?? null) : data.start;
-      const base = {
-        ...data,
-        start: stageStart,
-        maps: data.maps.map((m) => unrollMap(m, rolledIds)),
-        npcs: unrollNpcs(data.npcs),
-        lore: data.lore.filter((l) => !isRolled(l)),
-        dungeons: data.dungeons.filter((d) => !isRolled(d)),
-        encounters: data.encounters.filter((e) => !isRolled(e)),
-      };
+      // own start is the one it remembered (unrollStage puts it back).
+      const lastOverview = data.maps.some((m) => m.rolled_overview);
+      const base = unrollStage(data);
+      const stageStart = base.start;
       const rolled = clear ? null : rollModule(base, patterns, fragments as never, { seed: rollSeed, ideas: rollIdeas, tiles, monsters: monsterIds, overview: rollOverview });
       const cast = rolled?.cast ?? null;
       await editDraftRecords(moduleId, "quests", (qs) => [...qs.filter((q) => !isRolled(q)), ...(cast?.quests ?? [])]);
