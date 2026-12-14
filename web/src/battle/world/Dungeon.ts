@@ -1927,13 +1927,19 @@ export function generateDungeonLevel(opts: GenerateLevelOptions): DungeonLevel {
     }
   }
 
-  // ── The sanctuary keeper, guaranteed ──
+  // ── The sanctuary keeper and the prisoner, guaranteed ──
   // When furnishing couldn't seat them (no room fitted, or every spot
   // in it would have cut a route), stand them on an open floor cell
   // that keeps everything reachable — the farthest from the entrance
-  // first, so reaching them still means crossing the floor.
+  // first, so reaching them still means crossing the floor. A quest
+  // that sends the party to free a prisoner needs them there.
   const extraPeople: Array<{ col: number; row: number; npc: string }> = [];
-  if (sanctuary && !furnished.people.some((p) => p.role === "sanctuary")) {
+  const mustStand: Array<{ role: RoomRole; npc: string }> = [
+    ...(sanctuary ? [{ role: "sanctuary" as RoomRole, npc: sanctuaryNpc }] : []),
+    ...(prisonerNpc ? [{ role: "prison" as RoomRole, npc: prisonerNpc }] : []),
+  ];
+  for (const { role, npc } of mustStand) {
+    if (furnished.people.some((p) => p.role === role)) continue;
     const spot = placeKeeperAnywhere(grid, {
       entry: { col: stairsCol, row: stairsRow },
       floor: floorTile,
@@ -1946,7 +1952,7 @@ export function generateDungeonLevel(opts: GenerateLevelOptions): DungeonLevel {
         monsters.some((m) => m.col === c && m.row === r),
     });
     if (spot) {
-      extraPeople.push({ ...spot, npc: sanctuaryNpc });
+      extraPeople.push({ ...spot, npc });
       occupied.add(`${spot.col},${spot.row}`);
     }
   }
