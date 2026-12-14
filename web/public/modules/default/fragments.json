@@ -2873,6 +2873,326 @@
       "gender": "n/a",
       "writer": "ChatGPT",
       "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_black_tide",
+      "kind": "name",
+      "text": "The Black Tide",
+      "name_kind": "Event",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_drowning_year",
+      "kind": "name",
+      "text": "The Drowning Year",
+      "name_kind": "Event",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_night_of_bells",
+      "kind": "name",
+      "text": "The Night of Bells",
+      "name_kind": "Event",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_long_low_water",
+      "kind": "name",
+      "text": "The Long Low Water",
+      "name_kind": "Event",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_burning_of_the_nets",
+      "kind": "name",
+      "text": "The Burning of the Nets",
+      "name_kind": "Event",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_salt_plague",
+      "kind": "name",
+      "text": "The Salt Plague",
+      "name_kind": "Event",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_breaking_of_the_seawall",
+      "kind": "name",
+      "text": "The Breaking of the Seawall",
+      "name_kind": "Event",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_silent_winter",
+      "kind": "name",
+      "text": "The Silent Winter",
+      "name_kind": "Event",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_red_harvest",
+      "kind": "name",
+      "text": "The Red Harvest",
+      "name_kind": "Event",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_lantern_riot",
+      "kind": "name",
+      "text": "The Lantern Riot",
+      "name_kind": "Event",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_last_procession",
+      "kind": "name",
+      "text": "The Last Procession",
+      "name_kind": "Event",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_wreck_of_the_merrow",
+      "kind": "name",
+      "text": "The Wreck of the Merrow",
+      "name_kind": "Event",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_hidden_ledger",
+      "kind": "name",
+      "text": "The Hidden Ledger",
+      "name_kind": "Secret",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_second_bell",
+      "kind": "name",
+      "text": "The Second Bell",
+      "name_kind": "Secret",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_name_beneath_the_altar",
+      "kind": "name",
+      "text": "The Name Beneath the Altar",
+      "name_kind": "Secret",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_false_grave",
+      "kind": "name",
+      "text": "The False Grave",
+      "name_kind": "Secret",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_sealed_letter",
+      "kind": "name",
+      "text": "The Sealed Letter",
+      "name_kind": "Secret",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_map_without_a_coast",
+      "kind": "name",
+      "text": "The Map Without a Coast",
+      "name_kind": "Secret",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_bargain_at_low_tide",
+      "kind": "name",
+      "text": "The Bargain at Low Tide",
+      "name_kind": "Secret",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_missing_page",
+      "kind": "name",
+      "text": "The Missing Page",
+      "name_kind": "Secret",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_buried_bloodline",
+      "kind": "name",
+      "text": "The Buried Bloodline",
+      "name_kind": "Secret",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_unlit_window",
+      "kind": "name",
+      "text": "The Unlit Window",
+      "name_kind": "Secret",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_thing_below_the_reef",
+      "kind": "name",
+      "text": "The Thing Below the Reef",
+      "name_kind": "Power",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_drowned_crown",
+      "kind": "name",
+      "text": "The Drowned Crown",
+      "name_kind": "Power",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_hunger_in_the_deep",
+      "kind": "name",
+      "text": "The Hunger in the Deep",
+      "name_kind": "Power",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_pale_choir",
+      "kind": "name",
+      "text": "The Pale Choir",
+      "name_kind": "Power",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_tide_mother",
+      "kind": "name",
+      "text": "The Tide-Mother",
+      "name_kind": "Power",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_sleeper_in_the_salt",
+      "kind": "name",
+      "text": "The Sleeper in the Salt",
+      "name_kind": "Power",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_cold_flame",
+      "kind": "name",
+      "text": "The Cold Flame",
+      "name_kind": "Power",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_whispering_pearl",
+      "kind": "name",
+      "text": "The Whispering Pearl",
+      "name_kind": "Power",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_old_hunger",
+      "kind": "name",
+      "text": "The Old Hunger",
+      "name_kind": "Power",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
+    },
+    {
+      "id": "name_varnfell_coast_the_grey_king",
+      "kind": "name",
+      "text": "The Grey King",
+      "name_kind": "Power",
+      "culture": "Varnfell coast",
+      "gender": "n/a",
+      "writer": "Claude",
+      "status": "Ready"
     }
   ]
 }

@@ -72,6 +72,25 @@ describe("rollWorld", () => {
     expect(g.checks.some((c) => /shares nothing with/.test(c.message))).toBe(false);
   });
 
+  it("names event, secret and power cards from the Names tab, falling back to the role", () => {
+    const named = [
+      ...frags,
+      ...["The Black Tide", "The Drowning Year", "The Salt Plague"].map((text) => ({ kind: "name", name_kind: "Event", text })),
+      ...["The Hidden Ledger", "The Second Bell"].map((text) => ({ kind: "name", name_kind: "secret", text })),
+    ];
+    const events = (fr: typeof frags) => ["a", "b", "c", "d", "e", "f"].flatMap((seed) => rollWorld(input, stage, patterns, fr, { seed }).story.cards.filter((c) => c.kind === "event").map((c) => c.label));
+    expect(events(frags).length).toBeGreaterThan(0);
+    expect(events(frags).every((l) => /^The (Raids|[A-Z]\w+)$/.test(l))).toBe(true);
+    for (const l of events(named)) expect(["The Black Tide", "The Drowning Year", "The Salt Plague"]).toContain(l);
+  });
+
+  it("doesn't apply one pattern twice while another still fits", () => {
+    for (const seed of ["a", "b", "c", "d", "e", "f", "g", "h"]) {
+      const used = rollWorld(input, stage, patterns, frags, { seed }).log.filter((l) => l.startsWith("Idea ")).map((l) => l.split(" ")[1]);
+      expect(new Set(used).size, seed).toBe(used.length);
+    }
+  });
+
   it("says so when there's no premise to start from", () => {
     const none = rollWorld(input, stage, pats.filter((p) => !!p.starts_from), frags, { seed: "x" });
     expect(none.ok).toBe(false);
@@ -123,6 +142,25 @@ describe("castRoll", () => {
 
   it("is the same for the same seed", () => {
     expect(castRoll(r, input, stage, "test")).toEqual(c);
+  });
+
+  it("opens a spare dungeon on a free site when the lair is the story's only place", () => {
+    // A premise whose only place is the lair, and a side quest with no
+    // place of its own: it needs somewhere other than the lair to go.
+    const lone = normalizePatterns([{
+      id: "PX", name: "Lone lair", shape: "[beast] waits in [den]",
+      roles: [{ name: "beast", kinds: ["creature"] }, { name: "den", kinds: ["dungeon"] }],
+      starts_from: "", fits_when: [], adds: [{ from: "beast", rel: "lives in", to: "den" }], prompts: {}, fragments: [],
+    }])[0];
+    const roll = rollWorld(input, stage, [lone], frags, { seed: "lone", ideas: 0 });
+    roll.quests.push({ id: "odd_job", name: "Odd job", tags: [ROLLED_TAG], boards: ["nb"], steps: [] });
+    const names = [...frags, { kind: "name", name_kind: "Place", text: "The Sunk Steps" }];
+    const cast = castRoll(roll, input, stage, "lone", { fragments: names as never });
+    const job = cast.quests.find((q) => q.id === "odd_job")!;
+    const st = (job.steps as Array<Record<string, unknown>>)[0];
+    expect(st).toMatchObject({ kind: "reach", dungeon_id: "sunk_steps" });
+    expect(cast.dungeons.map((d) => d.name)).toEqual(expect.arrayContaining(["The Sunk Steps"]));
+    expect(cast.dungeons.find((d) => d.id === "sunk_steps")!.difficulty).not.toBe("hard");
   });
 });
 
