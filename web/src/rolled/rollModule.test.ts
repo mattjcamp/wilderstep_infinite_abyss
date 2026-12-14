@@ -7,7 +7,7 @@ import { storyInputFromModule, type StoryInput } from "../story/derive";
 import { normalizePatterns } from "../story/ideas";
 import { castRoll, rollMap, unrollMap } from "./castRoll";
 import { dialogFor, townSeats, unplacedTownsfolk } from "./people";
-import { rollModule, rollNpcs, unrollNpcs } from "./rollModule";
+import { rollModule, rollNpcs, unrollNpcs, unrollStage } from "./rollModule";
 import { ROLLED_TAG, type RollResult } from "./rollWorld";
 import { readStage } from "./stage";
 import { checkPlayable } from "./verify";
@@ -265,7 +265,7 @@ describe("rolling the real stage", () => {
     try {
       const m = await new StaticModuleSource(undefined, { preferDrafts: false }).load("new-adventure");
       const d = m.data as unknown as Record<string, Record<string, Rec[]>>;
-      const data = storyInputFromModule(m.data as never);
+      const data = unrollStage(storyInputFromModule(m.data as never));
       const pats = normalizePatterns((m.data as unknown as Rec).patterns);
       const fr = normalizeFragments(d.fragments?.fragments ?? []);
       const ids = new Set((d.monsters?.monsters ?? []).map((x) => String(x.id)));
@@ -289,7 +289,7 @@ describe("rolling the real stage", () => {
     try {
       const m = await new StaticModuleSource(undefined, { preferDrafts: false }).load("new-adventure");
       const d = m.data as unknown as Record<string, Record<string, Rec[]>>;
-      const data = storyInputFromModule(m.data as never);
+      const data = unrollStage(storyInputFromModule(m.data as never));
       const pats = normalizePatterns((m.data as unknown as Rec).patterns);
       const fr = normalizeFragments(d.fragments?.fragments ?? []);
       const ids = new Set((d.monsters?.monsters ?? []).map((x) => String(x.id)));

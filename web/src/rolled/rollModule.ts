@@ -11,7 +11,7 @@
 
 import type { StoryInput } from "../story/derive";
 import type { StoryPattern } from "../story/ideas";
-import { castRoll, rollMap, type CastResult, type MapEdit } from "./castRoll";
+import { castRoll, rollMap, unrollMap, type CastResult, type MapEdit } from "./castRoll";
 import { townSeats, unplacedTownsfolk, walkableFromTiles } from "./people";
 import { rollWorld, ROLLED_TAG, type NameFragment, type RollResult } from "./rollWorld";
 import { readStage, type Stage } from "./stage";
@@ -122,6 +122,26 @@ export function rollModule(stageBase: StoryInput, patterns: StoryPattern[], frag
 }
 
 const isRolled = (r: Rec) => Array.isArray(r.tags) && (r.tags as unknown[]).includes(ROLLED_TAG);
+
+/** The stage as it was before any roll: the last roll's quests, lore,
+ *  dungeons, encounters and people taken out, its names and lines taken
+ *  off the townsfolk, and only the map cells it changed put back (a
+ *  generated overview goes back to the drawn one, with its start). A
+ *  module that was rolled and saved rolls again from this. */
+export function unrollStage(data: StoryInput): StoryInput {
+  const rolledIds = new Set([...data.dungeons, ...data.quests, ...data.lore, ...data.npcs].filter(isRolled).map((r) => str(r.id)));
+  const lastOverview = data.maps.map((m) => m.rolled_overview as { start?: StoryInput["start"] } | undefined).find(Boolean);
+  return {
+    ...data,
+    start: lastOverview ? (lastOverview.start ?? null) : data.start,
+    maps: data.maps.map((m) => unrollMap(m, rolledIds)),
+    npcs: unrollNpcs(data.npcs),
+    quests: data.quests.filter((q) => !isRolled(q)),
+    lore: data.lore.filter((l) => !isRolled(l)),
+    dungeons: data.dungeons.filter((d) => !isRolled(d)),
+    encounters: data.encounters.filter((e) => !isRolled(e)),
+  };
+}
 
 /** The stage's NPCs as they were before any roll: rolled people gone,
  *  rolled names and lines taken back off the townsfolk. */
