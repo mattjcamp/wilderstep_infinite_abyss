@@ -44,6 +44,7 @@ import { ChestDialogOverlay } from "@/editor/ChestDialogOverlay";
 import { partyHasItemLight } from "@/play/itemLight";
 import { LockDialogOverlay } from "@/editor/LockDialogOverlay";
 import { QuestDialogOverlay } from "@/editor/QuestDialogOverlay";
+import { itemList } from "@/play/questRewardText";
 import { PlayPartyScreenOverlay } from "./PlayPartyScreenOverlay";
 import {
   PlayQuestCelebration,
@@ -2183,7 +2184,9 @@ export function PlayHost() {
       if (claim.gold > 0) parts.push(`+${claim.gold} gold`);
       if (claim.xp > 0) parts.push(`+${claim.xp} XP`);
       if (claim.items.length > 0) {
-        parts.push(`items: ${claim.items.join(", ")}`);
+        // Catalog names, not ids ("Fire Arrows ×2", not "fire_arrows").
+        const items = catalogRef.current?.items ?? [];
+        parts.push(...itemList(claim.items, (id) => items.find((it) => it.id === id)?.name || id).map((n) => `+${n}`));
       }
       const summary =
         parts.length > 0
@@ -8774,6 +8777,7 @@ export function PlayHost() {
               activeStepName={questOffer.activeStepName}
               activeStepDescription={questOffer.activeStepDescription}
               doneEarly={questOffer.doneEarly}
+              itemName={(id) => state.catalog?.items?.find((it) => it.id === id)?.name || id}
               onAccept={onQuestAccept}
               onDecline={onQuestDecline}
             />
