@@ -161,7 +161,12 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
   const order = [...(lair ? [lair] : []), ...places.filter((p) => p !== lair)];
   const freeSites = [...sites];
   const dungeonOf = new Map<string, Rec>();
-  const diffs = ["easy", "normal", "hard"];
+  // Tiers for a starting party (the villain is a level 3–5 fight): the
+  // nearer side dungeons are easy, the farther ones and the lair
+  // normal. The generator's "hard" floors (trolls, demons, wyverns) and
+  // "boss" floors (dragons) would outclass the party long before the
+  // villain does, so a roll never uses them.
+  const diffs = ["easy", "normal"];
   for (const [i, place] of order.entries()) {
     const site = i === 0 && lair ? freeSites.pop() : freeSites.shift();
     if (!site) {
@@ -170,7 +175,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     }
     const isLair = place === lair;
     const rank = sites.indexOf(sites.find((s) => s.col === site.col && s.row === site.row && s.map === site.map)!);
-    const difficulty = isLair ? "hard" : diffs[Math.min(2, Math.floor((rank / Math.max(1, sites.length - 1)) * 3))];
+    const difficulty = isLair ? "normal" : diffs[Math.min(diffs.length - 1, Math.floor((rank / Math.max(1, sites.length - 1)) * diffs.length))];
     let id = slug(place.label);
     for (let n = 2; input.dungeons.some((d) => str(d.id) === id) || dungeons.some((d) => d.id === id); n++) id = `${slug(place.label)}_${n}`;
     const floors = isLair ? 3 : 2;
@@ -182,7 +187,6 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
       loot: { chest_item: "treasure_chest", chest_frequency: 0.25 }, bottom_exit: "opening",
       levels: Array.from({ length: floors }, (_, k) => ({
         id: `${id}_l${k + 1}`, name: `${place.label} — Level ${k + 1}`, depth: k + 1,
-        ...(isLair && k === floors - 1 ? { difficulty: "boss" } : {}),
       })),
     };
     dungeons.push(rec);

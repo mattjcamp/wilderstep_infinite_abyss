@@ -110,6 +110,7 @@ import type { CombatResolved } from "@/battle/scenes/CombatScene";
 import { PlayCombatHost } from "./PlayCombatHost";
 import { buildArenaCells, buildCustomArenaCells } from "@/play/buildArenaCells";
 import { generateDungeonFromRecord } from "@/sim/dungeon/generateFromRecord";
+import { questEncountersByFloor } from "@/play/questFloorEncounters";
 import {
   dungeonEncounterRefs,
   dungeonLevelToMap,
@@ -137,7 +138,7 @@ import {
   TILE_STAIRS_DOWN,
 } from "@/battle/world/Dungeon";
 import { dungeonSpriteKeys } from "@/sim/dungeon/tileMapping";
-import { encounterTemplateFromRaw, type EncounterTemplate } from "@/battle/world/Encounters";
+import { type EncounterTemplate } from "@/battle/world/Encounters";
 import {
   MapSimulation,
   type LockEncounterOptions,
@@ -7220,8 +7221,15 @@ export function PlayHost() {
       const accepted = new Set<string>(save.acceptedQuests ?? []);
       const requiredByFloor = new Map<number, string[]>();
       // Kill steps that name their exact encounter + floor (a villain
-      // on the bottom floor) get that encounter, as itself.
-      const requiredEncByFloor = new Map<number, EncounterTemplate[]>();
+      // on the bottom floor) get that encounter, as itself, from every
+      // quest not yet turned in: the floor is generated now, often
+      // before that quest has started (questFloorEncounters.ts).
+      const requiredEncByFloor = questEncountersByFloor(
+        dungeonId,
+        cat.quests as unknown as Parameters<typeof questEncountersByFloor>[1],
+        cat.encounters as unknown as Parameters<typeof questEncountersByFloor>[2],
+        save,
+      );
       for (const q of cat.quests) {
         if (!accepted.has(q.id)) continue;
         const steps =
@@ -7230,25 +7238,12 @@ export function PlayHost() {
               kind?: string;
               dungeon_id?: string;
               dungeon_level?: number;
-              encounter_id?: string;
               params?: { monster_id?: string } | null;
             }>;
           }).steps ?? [];
         for (const s of steps) {
           if (s.kind !== "kill") continue;
           if (s.dungeon_id !== dungeonId) continue;
-          if (s.encounter_id && typeof s.dungeon_level === "number" && Number.isFinite(s.dungeon_level)) {
-            // Hydrate the raw record (monster_party_tile → monsterPartyTile)
-            // so the placed villain draws its own sprite.
-            const raw = cat.encounters.find((e) => e.id === s.encounter_id);
-            const enc = raw ? encounterTemplateFromRaw(raw as unknown as Parameters<typeof encounterTemplateFromRaw>[0]) ?? undefined : undefined;
-            if (enc) {
-              const fi = Math.max(0, s.dungeon_level - 1);
-              const list = requiredEncByFloor.get(fi) ?? [];
-              if (!list.some((e) => e.id === enc.id)) list.push(enc);
-              requiredEncByFloor.set(fi, list);
-            }
-          }
           const monsterId = s.params?.monster_id;
           if (!monsterId) continue;
           const lvl = s.dungeon_level;
