@@ -21,6 +21,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SimQuestRef } from "@/sim/types";
 import { spriteUrl } from "@/data_model/spriteUrl";
+import { turnInLine } from "@/play/questRewardText";
 
 interface Props {
   quest: SimQuestRef;
@@ -51,6 +52,9 @@ interface Props {
    *  giver says so (`done_dialog`, else a short line before the
    *  end_dialog). Shown in the complete view; Close pays out. */
   doneEarly?: boolean;
+  /** Display name of an item id (the item catalog), for the turn-in
+   *  line that names the rewards. Unknown ids show as they are. */
+  itemName?: (id: string) => string;
   onAccept: () => void;
   onDecline: () => void;
 }
@@ -65,20 +69,20 @@ export function QuestDialogOverlay({
   activeStepName,
   activeStepDescription,
   doneEarly = false,
+  itemName = (id) => id,
   onAccept,
   onDecline,
 }: Props) {
   const complete =
     alreadyAccepted && stepCount > 0 && stepIdx >= stepCount;
   // Rewards are granted when this completed-quest dialog closes; the
-  // line under Close thanks the party, mentioning the reward only when
-  // the quest actually carries one (xp, gold or items).
+  // line under the turn-in button names the quest and what the party
+  // receives for it (gold and items, not XP).
   const rewards = (quest as { rewards?: Record<string, unknown> | null }).rewards;
-  const hasRewards =
-    !!rewards &&
-    Object.values(rewards).some((v) =>
-      Array.isArray(v) ? v.length > 0 : typeof v === "number" ? v > 0 : !!v,
-    );
+  const rewardGold = Number(rewards?.gold) > 0 ? Math.floor(Number(rewards?.gold)) : 0;
+  const rewardItems = Array.isArray(rewards?.items)
+    ? (rewards.items as unknown[]).filter((x): x is string => typeof x === "string")
+    : [];
 
   // Build the visible action list based on the dialog's three
   // states (offered / in-progress / complete). The labels match the
@@ -270,11 +274,9 @@ export function QuestDialogOverlay({
                       focusedAction === closeIdx ? focusRing : "",
                     ].join(" ")}
                   >
-                    <div className="font-medium">Close</div>
+                    <div className="font-medium">Turn in the quest</div>
                     <div className="text-xs text-emerald-100/75">
-                      {hasRewards
-                        ? "Thank you, please accept these modest tokens in appreciation."
-                        : "Thank you — the deed is done."}
+                      {turnInLine(quest.name, rewardGold, rewardItems, itemName)}
                     </div>
                   </button>
                 ) : alreadyAccepted ? (
