@@ -5,7 +5,7 @@ import { StaticModuleSource } from "../data_model/StaticModuleSource";
 import { normalizeFragments } from "../fragments/types";
 import { storyInputFromModule, type StoryInput } from "../story/derive";
 import { normalizePatterns } from "../story/ideas";
-import { castRoll, rollMap, unrollMap } from "./castRoll";
+import { castRoll, REWARD_ITEM_CAP, rewardItems, rollMap, unrollMap } from "./castRoll";
 import { dialogFor, townSeats, unplacedTownsfolk } from "./people";
 import { rollModule, rollNpcs, unrollNpcs, unrollStage } from "./rollModule";
 import { ROLLED_TAG, type RollResult } from "./rollWorld";
@@ -241,6 +241,21 @@ describe("castRoll: a captor with two captives, and what givers say", () => {
   });
 });
 
+describe("rewardItems", () => {
+  const items = [
+    { id: "torch", category: "general", item_type: "torch", buy: 5 },
+    { id: "potion", category: "potion", item_type: "potion", buy: 40 },
+    { id: "plate", category: "armors", item_type: "plate", buy: 200 },
+    { id: "key", category: "general", item_type: "key", buy: 10 },
+    { id: "free", category: "general", item_type: "torch", buy: 0 },
+    { id: "skull", category: "quest_items", item_type: "quest_item" },
+  ];
+  it("offers only cheap supplies under the cap: no gear, keys, quest items or free things", () => {
+    expect(rewardItems(items, 25).map((x) => x.id)).toEqual(["torch"]);
+    expect(rewardItems(items, 60).map((x) => x.id)).toEqual(["torch", "potion"]);
+  });
+});
+
 describe("people", () => {
   const town = stageInput(true).maps[1];
   it("seats people on open, reachable cells, apart from each other", () => {
@@ -347,6 +362,18 @@ describe("rolling the real stage", () => {
           const q = r.cast.quests.find((x) => x.id === e.patch.quest)!;
           expect(String(q.start_dialog), `real${i} ${String(q.id)}`).toMatch(/^.*I'm \S/);
           expect(String(q.start_dialog)).not.toMatch(/[{}]/);
+        }
+        // Rolled quests that pay gold also hand over one modest item.
+        const catalog = new Map((d.items?.items ?? []).map((x) => [String(x.id), x]));
+        for (const q of r.cast.quests) {
+          const rw = q.rewards as Rec;
+          if (!(Number(rw?.gold) > 0)) continue;
+          const items = rw.items as string[];
+          expect(items, `real${i} ${String(q.id)}`).toHaveLength(1);
+          const it = catalog.get(items[0])!;
+          expect(Number(it.buy)).toBeGreaterThan(0);
+          expect(Number(it.buy)).toBeLessThanOrEqual(REWARD_ITEM_CAP[2]);
+          expect(["potion", "ammo", "general", "reagent"]).toContain(it.category);
         }
         for (const q of r.cast.quests) if (String(q.name).startsWith("Rescue ")) expect(names, `real${i} ${String(q.name)}`).toContain(String(q.name).slice(7));
       }
