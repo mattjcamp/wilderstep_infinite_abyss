@@ -185,13 +185,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
   // "boss" floors (dragons) would outclass the party long before the
   // villain does, so a roll never uses them.
   const diffs = ["easy", "normal"];
-  for (const [i, place] of order.entries()) {
-    const site = i === 0 && lair ? freeSites.pop() : freeSites.shift();
-    if (!site) {
-      log.push(`No dungeon site left for ${place.label}; it stays on the board.`);
-      continue;
-    }
-    const isLair = place === lair;
+  const placeDungeon = (place: DrawnCard, site: (typeof sites)[number], isLair: boolean): Rec => {
     const rank = sites.indexOf(sites.find((s) => s.col === site.col && s.row === site.row && s.map === site.map)!);
     const difficulty = isLair ? "normal" : diffs[Math.min(diffs.length - 1, Math.floor((rank / Math.max(1, sites.length - 1)) * diffs.length))];
     let id = slug(place.label);
@@ -214,7 +208,32 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     realize(place, `dungeon:${id}`);
     const look = style === "dungeon" ? "dungeon" : `${style.replace(/_/g, " ")} dungeon`;
     log.push(`${place.label} → ${isLair ? "the lair, " : ""}${difficulty === "easy" ? "an" : "a"} ${difficulty} ${look} on ${site.map} (${site.col}, ${site.row})`);
+    return rec;
+  };
+  for (const [i, place] of order.entries()) {
+    const site = i === 0 && lair ? freeSites.pop() : freeSites.shift();
+    if (!site) {
+      log.push(`No dungeon site left for ${place.label}; it stays on the board.`);
+      continue;
+    }
+    placeDungeon(place, site, place === lair);
   }
+  /** A side dungeon for a quest with nowhere else to go (the story drew
+   *  no place but the lair): a fresh place name on a free site. */
+  const spareDungeon = (): Rec | undefined => {
+    const site = freeSites.shift();
+    if (!site) return undefined;
+    const taken = new Set([...story.cards.map((c) => c.label.toLowerCase()), ...dungeons.map((d) => str(d.name).toLowerCase())]);
+    const names = (opts.fragments ?? [])
+      .filter((f) => f.kind === "name" && (f as { name_kind?: string }).name_kind?.toLowerCase() === "place" && f.status !== "Cut" && /^the\s/i.test(f.text) && !taken.has(f.text.toLowerCase()))
+      .map((f) => f.text);
+    const label = names.length ? pick(names) : pick(["The Old Workings", "The Sunken Cellars", "The Hollow Barrow"].filter((n) => !taken.has(n.toLowerCase())).concat("The Old Workings"));
+    let id = `card:${slug(label)}`;
+    for (let n = 2; story.cards.some((c) => c.id === id); n++) id = `card:${slug(label)}_${n}`;
+    const card: DrawnCard = { id, kind: "dungeon", label };
+    story.cards.push(card);
+    return placeDungeon(card, site, false);
+  };
   const lairDungeon = lair ? dungeonOf.get(lair.id) : undefined;
 
   // ── Antagonist (and other creatures) → encounters ─────────────────
@@ -376,7 +395,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     // The lair belongs to the main quest: a side quest goes there only
     // when no other dungeon is left.
     const tied = dungeons.find((d) => d !== lairDungeon && isTied(d));
-    const target = tied ?? dungeons.find((d) => !used.has(String(d.id))) ?? dungeons.find((d) => d !== lairDungeon);
+    const target = tied ?? dungeons.find((d) => !used.has(String(d.id))) ?? dungeons.find((d) => d !== lairDungeon) ?? spareDungeon();
     if (!target) {
       log.push(`${str(q.name)}: no dungeon to send the party to; it has no objective yet.`);
       continue;

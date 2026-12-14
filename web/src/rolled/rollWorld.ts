@@ -82,10 +82,11 @@ export function rollWorld(
   const pool: Record<string, string[]> = {};
   for (const f of fragments) {
     if (f.kind !== "name" || (f.status ?? "") === "Cut" || !f.name_kind) continue;
-    (pool[f.name_kind] ??= []).push(f.text);
+    // Kind is matched without case: "event" and "Event" are one pool.
+    (pool[f.name_kind.trim().toLowerCase()] ??= []).push(f.text);
   }
   const takeName = (kind: string): string | null => {
-    const list = pool[kind];
+    const list = pool[kind.toLowerCase()];
     if (!list?.length) return null;
     const i = Math.floor(rand() * list.length);
     return cap(list.splice(i, 1)[0]);
@@ -125,6 +126,11 @@ export function rollWorld(
     if (kinds.some((k) => k === "place" || k === "dungeon")) return takeName("Place") ?? title(`the ${role}`);
     if (kinds.includes("item")) return takeName("Item") ?? title(`the ${role}`);
     if (kinds.includes("creature")) return title(takeName("Monster") ?? `the ${role}`);
+    // Events, secrets and powers have Names kinds of their own; without
+    // them the card is named for its role ("The Discovery").
+    if (kinds.includes("event")) return takeName("Event") ?? title(`the ${role}`);
+    if (kinds.includes("secret")) return takeName("Secret") ?? title(`the ${role}`);
+    if (kinds.includes("power")) return takeName("Power") ?? title(`the ${role}`);
     return title(`the ${role}`);
   };
   let sn = 0;
@@ -174,9 +180,17 @@ export function rollWorld(
   // ── Expand: apply the best-ranked ideas, one at a time ────────────
   const ideas = patterns.filter((p) => !!p.starts_from && (p.status ?? "") !== "Cut");
   const budget = opts.ideas ?? 4;
+  const usedPatterns = new Set<string>();
   for (let n = 0; n < budget; n++) {
     const g = deriveStoryGraph(input, story);
-    const ranked = rankIdeas(ideas, g, input, new Set(story.dismissed ?? [])).slice(0, 5);
+    // One idea per pattern (its best-ranked anchor), and patterns this
+    // roll hasn't used yet first: a pattern that fits almost any card
+    // (Forbidden knowledge: anyone who knows nothing) would otherwise
+    // fill the short list on several anchors and crowd the rest out.
+    const bestPer = new Map<string, ReturnType<typeof rankIdeas>[number]>();
+    for (const r of rankIdeas(ideas, g, input, new Set(story.dismissed ?? []))) if (!bestPer.has(r.idea.pattern.id)) bestPer.set(r.idea.pattern.id, r);
+    const fresh = [...bestPer.values()].filter((r) => !usedPatterns.has(r.idea.pattern.id));
+    const ranked = (fresh.length ? fresh : [...bestPer.values()]).slice(0, 5);
     if (!ranked.length) {
       log.push("No more ideas fit.");
       break;
@@ -186,6 +200,7 @@ export function rollWorld(
     let x = rand() * total;
     const chosen = ranked.find((r) => (x -= r.score + 10) < 0) ?? ranked[0];
     const p = chosen.idea.pattern;
+    usedPatterns.add(p.id);
     const form: IdeaForm = { roles: {}, text: {} };
     // The starting card is in the story now: never cast them again for
     // another role of the same idea.
