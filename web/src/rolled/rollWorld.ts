@@ -55,6 +55,8 @@ export interface NameFragment {
   text: string;
   name_kind?: string;
   status?: string;
+  /** Dialog lines: the sheet's Line type (castRoll's quest dialog). */
+  line_type?: string;
 }
 
 export function rollWorld(
