@@ -70,6 +70,21 @@ const STYLE_LINES: Record<string, string[]> = {
   manor: ["A shuttered house, long abandoned.", "A grand old manor gone to ruin."],
 };
 
+/** The most an item handed out as a rolled quest reward may cost (its
+ *  shop buy price), by how hard the quest is: easy, normal, hard. */
+export const REWARD_ITEM_CAP = [25, 40, 60];
+/** Kinds of item a quest giver hands over: supplies, not gear. */
+const REWARD_CATEGORIES = new Set(["potion", "ammo", "general", "reagent"]);
+
+/** Catalog items fit to be a rolled quest reward: modest supplies with
+ *  a shop price up to `cap` (never free, never keys or quest items). */
+export function rewardItems(items: readonly Rec[], cap: number): Rec[] {
+  return items.filter((it) => {
+    const buy = Number(it.buy);
+    return str(it.id) && REWARD_CATEGORIES.has(str(it.category)) && str(it.item_type) !== "key" && buy > 0 && buy <= cap;
+  });
+}
+
 /** Sprites for people the stage has no townsperson for. */
 const FALLBACK_SPRITES = [
   "person/person_male_villager_normal.png", "person/person_female_villager_normal.png",
@@ -528,13 +543,25 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     pleaStep.meet_dialog = talk.start;
   }
 
-  // Side quests pay by how deep they send the party.
+  // Side quests pay by how deep they send the party: XP, gold and one
+  // modest item (the main quest one a little better).
+  const rewardRand = layerRng(seed, "cast", "rewards");
+  const giftFor = (tier: number) => {
+    const cap = REWARD_ITEM_CAP[Math.min(REWARD_ITEM_CAP.length, Math.max(1, tier)) - 1];
+    const options = rewardItems(input.items, cap);
+    return options.length ? [str(options[Math.floor(rewardRand() * options.length)].id)] : [];
+  };
   for (const q of quests) {
     if (q.rewards) continue;
     const step = (q.steps as Rec[] | undefined)?.[0];
     const d = dungeons.find((x) => x.id === step?.dungeon_id);
     const tier = d ? diffs.indexOf(str(d.difficulty)) + 1 : 1;
-    q.rewards = { xp: 60 * Math.max(1, tier), gold: 30 * Math.max(1, tier) };
+    const items = giftFor(tier);
+    q.rewards = { xp: 60 * Math.max(1, tier), gold: 30 * Math.max(1, tier), ...(items.length ? { items } : {}) };
+  }
+  if (main?.rewards && !(main.rewards as Rec).items) {
+    const items = giftFor(REWARD_ITEM_CAP.length);
+    if (items.length) main.rewards = { ...(main.rewards as Rec), items };
   }
 
   // ── Lore → a dungeon it's found in, else a free lore spot ─────────
