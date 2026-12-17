@@ -386,6 +386,10 @@ describe("rolling the real stage", () => {
           expect(["potion", "ammo", "general", "reagent"]).toContain(it.category);
         }
         for (const q of r.cast.quests) if (String(q.name).startsWith("Rescue ")) expect(names, `real${i} ${String(q.name)}`).toContain(String(q.name).slice(7));
+        // The quest log has something to say about every quest, and a
+        // quest that reveals a truth keeps it for the log.
+        for (const q of r.cast.quests) expect(String(q.description ?? ""), `real${i} ${String(q.name)}`).not.toBe("");
+        for (const q of r.cast.quests) if (/The truth:/.test(JSON.stringify(q))) expect(String(q.learned ?? ""), `real${i} ${String(q.name)}`).not.toBe("");
         // A choice (Impossible choice) goes to two people, and finding
         // either one finishes it.
         for (const q of r.cast.quests.filter((x) => x.complete_on === "any")) {

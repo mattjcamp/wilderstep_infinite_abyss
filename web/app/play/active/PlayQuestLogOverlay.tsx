@@ -263,6 +263,13 @@ function QuestSection({
                     {q.description}
                   </p>
                 ) : null}
+                {(() => {
+                  // What finishing the quest revealed (rolled situations).
+                  const learned = (q as unknown as { learned?: string }).learned;
+                  return learned && (complete || allDone) ? (
+                    <p className="mt-1 text-base italic text-amber-200/90">Learned: {learned}</p>
+                  ) : null;
+                })()}
                 {stepCount > 0 ? (
                   <ul className="mt-1 space-y-0.5">
                     {steps.map((s, i) => {

@@ -292,6 +292,11 @@ export interface SimQuestRef {
   side_quest?: boolean;
   /** Storyline shared by chained quests; the quest log shows it. */
   storyline?: string;
+  /** "any": a choice, done when one step is (QuestDef.completeOn). */
+  complete_on?: string;
+  /** What finishing the quest revealed; the quest log shows it once
+   *  the quest is done. */
+  learned?: string;
   /** When true the party must go back to the giver to turn the quest
    *  in; absent / false → auto turn-in when the last step completes. */
   return_to_giver?: boolean;
