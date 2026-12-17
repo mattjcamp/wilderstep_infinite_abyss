@@ -71,6 +71,21 @@ describe("ideasFor: roles filled by relation", () => {
     expect(ideasFor("card:raid", accusation, cg, input).map((i) => i.pattern.id)).toEqual(["PA"]);
     expect(ideasFor("card:fire", accusation, cg, input).map((i) => i.pattern.id)).toEqual(["PA", "PR"]);
   });
+  it("never puts an existing quest in the situation's own (payoff) quest role", () => {
+    const love = normalizePatterns([{
+      id: "PL", name: "Forbidden love", shape: "[lover] loves [beloved]; [lover] asks for [message]",
+      roles: [{ name: "lover", kinds: ["person"] }, { name: "beloved", kinds: ["person"] }, { name: "message", kinds: ["quest"] }],
+      starts_from: "lover", fits_when: [],
+      adds: [{ from: "lover", rel: "loves", to: "beloved" }],
+      payoff: { quest: "message", objective: "meet", target: "beloved", giver: "lover" },
+    }]);
+    const g = deriveStoryGraph(input, normalizeAnnotations({
+      cards: [{ id: "card:errand", kind: "quest", label: "An errand" }],
+      strings: [{ id: "g1", from: "npc:gareth", to: "card:errand", rel: "gives" }],
+    }));
+    const idea = ideasFor("npc:gareth", love, g, input)[0];
+    expect(idea.prefill.message).toBeUndefined();
+  });
 });
 
 describe("ideasFor", () => {
