@@ -4,7 +4,7 @@
     {
       "id": "P202",
       "name": "Forbidden knowledge",
-      "shape": "[seeker] discovered [secret] at [site], attracting [guardian]",
+      "shape": "[seeker] discovered [secret] at [site] in [discovery], attracting [guardian]; [seeker] asks for [protection]",
       "roles": [
         {
           "name": "seeker",
@@ -35,6 +35,12 @@
           "name": "discovery",
           "kinds": [
             "event"
+          ]
+        },
+        {
+          "name": "protection",
+          "kinds": [
+            "quest"
           ]
         }
       ],
@@ -73,6 +79,22 @@
         "guardian": "Who wants it concealed?"
       },
       "fragments": [],
+      "payoff": {
+        "quest": "protection",
+        "objective": "defeat",
+        "target": "guardian",
+        "giver": "seeker"
+      },
+      "reveal": {
+        "hidden": [
+          {
+            "from": "seeker",
+            "rel": "knows",
+            "to": "secret"
+          }
+        ],
+        "by": "seeker"
+      },
       "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
@@ -81,7 +103,7 @@
     {
       "id": "P204",
       "name": "Hidden identity",
-      "shape": "[person] conceals [secret] about their identity from [ally]",
+      "shape": "[person] conceals [secret] about their identity from [ally]; [ally] asks for [suspicion]",
       "roles": [
         {
           "name": "person",
@@ -99,6 +121,12 @@
           "name": "ally",
           "kinds": [
             "person"
+          ]
+        },
+        {
+          "name": "suspicion",
+          "kinds": [
+            "quest"
           ]
         }
       ],
@@ -126,6 +154,22 @@
         "ally": "Who trusts them?"
       },
       "fragments": [],
+      "payoff": {
+        "quest": "suspicion",
+        "objective": "meet",
+        "target": "person",
+        "giver": "ally"
+      },
+      "reveal": {
+        "hidden": [
+          {
+            "from": "person",
+            "rel": "knows",
+            "to": "secret"
+          }
+        ],
+        "by": "person"
+      },
       "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
@@ -189,6 +233,8 @@
       "fragments": [],
       "payoff": {
         "quest": "favor",
+        "objective": "meet",
+        "target": "debtor",
         "giver": "creditor"
       },
       "category": "Side quest",
@@ -199,7 +245,7 @@
     {
       "id": "P208",
       "name": "Rival claimants",
-      "shape": "[claimant] and [rival] both want [prize]",
+      "shape": "[claimant] and [rival] both want [prize]; [claimant] asks for [claim]",
       "roles": [
         {
           "name": "claimant",
@@ -212,7 +258,7 @@
           "name": "rival",
           "kinds": [
             "person",
-            "faction"
+            "creature"
           ]
         },
         {
@@ -220,6 +266,12 @@
           "kinds": [
             "item",
             "place"
+          ]
+        },
+        {
+          "name": "claim",
+          "kinds": [
+            "quest"
           ]
         }
       ],
@@ -247,6 +299,12 @@
         "prize": "What do both want?"
       },
       "fragments": [],
+      "payoff": {
+        "quest": "claim",
+        "objective": "defeat",
+        "target": "rival",
+        "giver": "claimant"
+      },
       "category": "Side quest",
       "writer": "ChatGPT",
       "status": "Ready",
@@ -255,7 +313,7 @@
     {
       "id": "P209",
       "name": "Betrayed ally",
-      "shape": "[traitor] betrayed [ally] to serve [villain], causing [loss]",
+      "shape": "[traitor] betrayed [ally] in [betrayal] to serve [villain], causing [loss]; [ally] asks for [unmasking]",
       "roles": [
         {
           "name": "villain",
@@ -288,6 +346,12 @@
           "name": "loss",
           "kinds": [
             "event"
+          ]
+        },
+        {
+          "name": "unmasking",
+          "kinds": [
+            "quest"
           ]
         }
       ],
@@ -335,6 +399,22 @@
           "kind": "history"
         }
       ],
+      "payoff": {
+        "quest": "unmasking",
+        "objective": "defeat",
+        "target": "traitor",
+        "giver": "ally"
+      },
+      "reveal": {
+        "hidden": [
+          {
+            "from": "traitor",
+            "rel": "serves",
+            "to": "villain"
+          }
+        ],
+        "by": "traitor"
+      },
       "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
@@ -343,7 +423,7 @@
     {
       "id": "P212",
       "name": "Desperate bargain",
-      "shape": "[petitioner] sought [boon] from [patron] in exchange for [price]",
+      "shape": "[petitioner] struck [bargain] with [patron] for [boon], at the price of [price]; [petitioner] asks for [errand]",
       "roles": [
         {
           "name": "petitioner",
@@ -354,9 +434,7 @@
         {
           "name": "patron",
           "kinds": [
-            "person",
-            "creature",
-            "power"
+            "person"
           ]
         },
         {
@@ -376,6 +454,12 @@
           "name": "bargain",
           "kinds": [
             "event"
+          ]
+        },
+        {
+          "name": "errand",
+          "kinds": [
+            "quest"
           ]
         }
       ],
@@ -419,6 +503,22 @@
           "kind": "history"
         }
       ],
+      "payoff": {
+        "quest": "errand",
+        "objective": "meet",
+        "target": "patron",
+        "giver": "petitioner"
+      },
+      "reveal": {
+        "hidden": [
+          {
+            "from": "patron",
+            "rel": "wants",
+            "to": "price"
+          }
+        ],
+        "by": "patron"
+      },
       "category": "Side quest",
       "writer": "ChatGPT",
       "status": "Ready",
@@ -427,7 +527,7 @@
     {
       "id": "P213",
       "name": "Forbidden love",
-      "shape": "[lover] loves [beloved], but [authority] opposes their union",
+      "shape": "[lover] loves [beloved], but [authority] opposes their union; [lover] asks for [message]",
       "roles": [
         {
           "name": "lover",
@@ -446,6 +546,12 @@
           "kinds": [
             "person",
             "faction"
+          ]
+        },
+        {
+          "name": "message",
+          "kinds": [
+            "quest"
           ]
         }
       ],
@@ -478,6 +584,22 @@
         "authority": "Who objects and why?"
       },
       "fragments": [],
+      "payoff": {
+        "quest": "message",
+        "objective": "meet",
+        "target": "beloved",
+        "giver": "lover"
+      },
+      "reveal": {
+        "hidden": [
+          {
+            "from": "lover",
+            "rel": "loves",
+            "to": "beloved"
+          }
+        ],
+        "by": "beloved"
+      },
       "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
@@ -486,7 +608,7 @@
     {
       "id": "P214",
       "name": "False accusation",
-      "shape": "[accuser] blames [innocent] for [crime] committed by [culprit]",
+      "shape": "[accuser] blames [innocent] for [crime] committed by [culprit]; [witness] saw it, and [innocent] asks for [defense]",
       "roles": [
         {
           "name": "accuser",
@@ -511,6 +633,18 @@
           "kinds": [
             "person",
             "creature"
+          ]
+        },
+        {
+          "name": "witness",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "defense",
+          "kinds": [
+            "quest"
           ]
         }
       ],
@@ -540,6 +674,11 @@
           "from": "innocent",
           "rel": "accused of",
           "to": "crime"
+        },
+        {
+          "from": "witness",
+          "rel": "knows",
+          "to": "culprit"
         }
       ],
       "prompts": {
@@ -548,6 +687,22 @@
         "culprit": "Who really did it?"
       },
       "fragments": [],
+      "payoff": {
+        "quest": "defense",
+        "objective": "meet",
+        "target": "witness",
+        "giver": "innocent"
+      },
+      "reveal": {
+        "hidden": [
+          {
+            "from": "culprit",
+            "rel": "caused",
+            "to": "crime"
+          }
+        ],
+        "by": "witness"
+      },
       "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
@@ -556,7 +711,7 @@
     {
       "id": "P216",
       "name": "Corrupted protector",
-      "shape": "[protector] once guarded [ward], but [corruption] made them a threat",
+      "shape": "[protector] once guarded [ward], but [corruption] made them a threat; [petitioner] asks for [release]",
       "roles": [
         {
           "name": "protector",
@@ -577,6 +732,18 @@
           "name": "corruption",
           "kinds": [
             "event"
+          ]
+        },
+        {
+          "name": "petitioner",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "release",
+          "kinds": [
+            "quest"
           ]
         }
       ],
@@ -602,6 +769,11 @@
           "from": "ward",
           "rel": "fears",
           "to": "protector"
+        },
+        {
+          "from": "petitioner",
+          "rel": "fears",
+          "to": "protector"
         }
       ],
       "prompts": {
@@ -614,6 +786,21 @@
           "kind": "history"
         }
       ],
+      "payoff": {
+        "quest": "release",
+        "objective": "defeat",
+        "target": "protector",
+        "giver": "petitioner"
+      },
+      "reveal": {
+        "hidden": [
+          {
+            "from": "corruption",
+            "rel": "caused",
+            "to": "protector"
+          }
+        ]
+      },
       "category": "Side quest",
       "writer": "ChatGPT",
       "status": "Ready",
@@ -717,7 +904,7 @@
     {
       "id": "P219",
       "name": "Revenge",
-      "shape": "[avenger] seeks retribution against [culprit] for [wrong]",
+      "shape": "[avenger] seeks retribution against [culprit] for [wrong]; [avenger] asks for [revenge]",
       "roles": [
         {
           "name": "avenger",
@@ -785,7 +972,7 @@
     {
       "id": "P220",
       "name": "Impossible choice",
-      "shape": "[decider] must choose between saving [first] and saving [second]",
+      "shape": "[crisis] forces [decider] to choose between saving [first] and saving [second]; [decider] asks for [plea]",
       "roles": [
         {
           "name": "decider",
@@ -796,8 +983,7 @@
         {
           "name": "first",
           "kinds": [
-            "person",
-            "place"
+            "person"
           ]
         },
         {
@@ -811,6 +997,12 @@
           "name": "crisis",
           "kinds": [
             "event"
+          ]
+        },
+        {
+          "name": "plea",
+          "kinds": [
+            "quest"
           ]
         }
       ],
@@ -849,6 +1041,12 @@
         "crisis": "Why can only one be saved?"
       },
       "fragments": [],
+      "payoff": {
+        "quest": "plea",
+        "objective": "meet",
+        "target": "first",
+        "giver": "decider"
+      },
       "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
@@ -857,7 +1055,7 @@
     {
       "id": "P001",
       "name": "Sacred theft",
-      "shape": "[villain] took [relic] from [shrine], causing [curse]",
+      "shape": "In [theft], [villain] took [relic] from [shrine], causing [curse]; [keeper] knows how to end it ([pilgrimage])",
       "roles": [
         {
           "name": "villain",
@@ -888,6 +1086,18 @@
           "name": "curse",
           "kinds": [
             "event"
+          ]
+        },
+        {
+          "name": "keeper",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "pilgrimage",
+          "kinds": [
+            "quest"
           ]
         }
       ],
@@ -926,6 +1136,11 @@
           "from": "villain",
           "rel": "holds",
           "to": "relic"
+        },
+        {
+          "from": "keeper",
+          "rel": "hates",
+          "to": "villain"
         }
       ],
       "prompts": {
@@ -940,6 +1155,21 @@
           "type": "Theft"
         }
       ],
+      "payoff": {
+        "quest": "pilgrimage",
+        "objective": "meet",
+        "target": "keeper"
+      },
+      "reveal": {
+        "hidden": [
+          {
+            "from": "theft",
+            "rel": "caused",
+            "to": "curse"
+          }
+        ],
+        "by": "keeper"
+      },
       "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
@@ -948,7 +1178,7 @@
     {
       "id": "P203",
       "name": "Broken promise",
-      "shape": "[breaker] broke a promise to [victim], causing [harm]",
+      "shape": "[breaker] broke a promise to [victim] in [breach], causing [harm]; [victim] asks for [reckoning]",
       "roles": [
         {
           "name": "breaker",
@@ -959,8 +1189,7 @@
         {
           "name": "victim",
           "kinds": [
-            "person",
-            "faction"
+            "person"
           ]
         },
         {
@@ -973,6 +1202,12 @@
           "name": "harm",
           "kinds": [
             "event"
+          ]
+        },
+        {
+          "name": "reckoning",
+          "kinds": [
+            "quest"
           ]
         }
       ],
@@ -1011,6 +1246,22 @@
           "kind": "history"
         }
       ],
+      "payoff": {
+        "quest": "reckoning",
+        "objective": "meet",
+        "target": "breaker",
+        "giver": "victim"
+      },
+      "reveal": {
+        "hidden": [
+          {
+            "from": "breach",
+            "rel": "caused",
+            "to": "harm"
+          }
+        ],
+        "by": "breaker"
+      },
       "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
@@ -1019,7 +1270,7 @@
     {
       "id": "P002",
       "name": "Imprisoned witness",
-      "shape": "[captive] is held by [villain] and knows [secret]",
+      "shape": "[captive] is held by [villain] and knows [secret]; [rescue] frees them",
       "roles": [
         {
           "name": "villain",
@@ -1088,6 +1339,16 @@
         "objective": "rescue",
         "target": "captive"
       },
+      "reveal": {
+        "hidden": [
+          {
+            "from": "captive",
+            "rel": "knows",
+            "to": "secret"
+          }
+        ],
+        "by": "captive"
+      },
       "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
@@ -1096,7 +1357,7 @@
     {
       "id": "P102",
       "name": "Ancient evil",
-      "shape": "[cult] wants [power] free from beneath [site], where [order] sealed it",
+      "shape": "[cult] wants [power] free from beneath [site], where [order] sealed it in [sealing]",
       "roles": [
         {
           "name": "cult",
@@ -1181,7 +1442,7 @@
     {
       "id": "P210",
       "name": "Missing person",
-      "shape": "[missing] vanished near [site]; [seeker] wants to find them",
+      "shape": "[missing] vanished near [site] in [disappearance]; [seeker] asks for [search]",
       "roles": [
         {
           "name": "missing",
@@ -1258,7 +1519,7 @@
     {
       "id": "P211",
       "name": "Dangerous inheritance",
-      "shape": "[heir] received [heirloom], which caused [curse]",
+      "shape": "[heir] received [heirloom] in [inheritance], which caused [curse]; [heir] asks for [lifting], and [sage] knows the cause",
       "roles": [
         {
           "name": "heir",
@@ -1282,6 +1543,18 @@
           "name": "curse",
           "kinds": [
             "event"
+          ]
+        },
+        {
+          "name": "sage",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "lifting",
+          "kinds": [
+            "quest"
           ]
         }
       ],
@@ -1307,6 +1580,11 @@
           "from": "inheritance",
           "rel": "caused",
           "to": "curse"
+        },
+        {
+          "from": "sage",
+          "rel": "knows",
+          "to": "heirloom"
         }
       ],
       "prompts": {
@@ -1319,6 +1597,22 @@
           "kind": "history"
         }
       ],
+      "payoff": {
+        "quest": "lifting",
+        "objective": "meet",
+        "target": "sage",
+        "giver": "heir"
+      },
+      "reveal": {
+        "hidden": [
+          {
+            "from": "inheritance",
+            "rel": "caused",
+            "to": "curse"
+          }
+        ],
+        "by": "sage"
+      },
       "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
@@ -1327,7 +1621,7 @@
     {
       "id": "P215",
       "name": "Unintended consequences",
-      "shape": "[actor] attempted [deed], which caused [harm]",
+      "shape": "[actor] attempted [deed], which caused [harm]; [victim] asks for [amends]",
       "roles": [
         {
           "name": "actor",
@@ -1345,6 +1639,18 @@
           "name": "harm",
           "kinds": [
             "event"
+          ]
+        },
+        {
+          "name": "victim",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "amends",
+          "kinds": [
+            "quest"
           ]
         }
       ],
@@ -1365,6 +1671,11 @@
           "from": "deed",
           "rel": "caused",
           "to": "harm"
+        },
+        {
+          "from": "harm",
+          "rel": "threatens",
+          "to": "victim"
         }
       ],
       "prompts": {
@@ -1377,6 +1688,22 @@
           "kind": "history"
         }
       ],
+      "payoff": {
+        "quest": "amends",
+        "objective": "meet",
+        "target": "actor",
+        "giver": "victim"
+      },
+      "reveal": {
+        "hidden": [
+          {
+            "from": "deed",
+            "rel": "caused",
+            "to": "harm"
+          }
+        ],
+        "by": "actor"
+      },
       "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
@@ -1385,13 +1712,12 @@
     {
       "id": "P003",
       "name": "Buried secret",
-      "shape": "[keeper] conceals [event] recorded in [lore] near [site]",
+      "shape": "[keeper] conceals [event] recorded in [lore] near [site]; [seeker] asks for [inquiry]",
       "roles": [
         {
           "name": "keeper",
           "kinds": [
-            "person",
-            "faction"
+            "person"
           ]
         },
         {
@@ -1410,6 +1736,18 @@
           "name": "site",
           "kinds": [
             "place"
+          ]
+        },
+        {
+          "name": "seeker",
+          "kinds": [
+            "person"
+          ]
+        },
+        {
+          "name": "inquiry",
+          "kinds": [
+            "quest"
           ]
         }
       ],
@@ -1434,6 +1772,11 @@
           "from": "lore",
           "rel": "lives in",
           "to": "site"
+        },
+        {
+          "from": "seeker",
+          "rel": "wants",
+          "to": "lore"
         }
       ],
       "prompts": {
@@ -1447,6 +1790,22 @@
           "kind": "lore"
         }
       ],
+      "payoff": {
+        "quest": "inquiry",
+        "objective": "meet",
+        "target": "keeper",
+        "giver": "seeker"
+      },
+      "reveal": {
+        "hidden": [
+          {
+            "from": "keeper",
+            "rel": "hides",
+            "to": "event"
+          }
+        ],
+        "by": "keeper"
+      },
       "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
@@ -1455,7 +1814,7 @@
     {
       "id": "P006",
       "name": "Frightened witness",
-      "shape": "[witness] fears [villain] and knows [secret]; they ask for [favor]",
+      "shape": "[witness] fears [villain] and knows [secret]; [henchman] hunts them, so they ask for [favor]",
       "roles": [
         {
           "name": "witness",
@@ -1483,6 +1842,12 @@
           "kinds": [
             "quest"
           ]
+        },
+        {
+          "name": "henchman",
+          "kinds": [
+            "creature"
+          ]
         }
       ],
       "starts_from": "witness",
@@ -1505,6 +1870,16 @@
           "from": "witness",
           "rel": "knows",
           "to": "secret"
+        },
+        {
+          "from": "henchman",
+          "rel": "serves",
+          "to": "villain"
+        },
+        {
+          "from": "henchman",
+          "rel": "threatens",
+          "to": "witness"
         }
       ],
       "prompts": {
@@ -1521,7 +1896,19 @@
       ],
       "payoff": {
         "quest": "favor",
+        "objective": "defeat",
+        "target": "henchman",
         "giver": "witness"
+      },
+      "reveal": {
+        "hidden": [
+          {
+            "from": "witness",
+            "rel": "knows",
+            "to": "secret"
+          }
+        ],
+        "by": "witness"
       },
       "category": "Side quest",
       "writer": "ChatGPT",

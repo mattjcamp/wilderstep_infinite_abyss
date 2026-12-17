@@ -199,6 +199,8 @@ export function ideasFor(nodeId: string, patterns: StoryPattern[], g: StoryGraph
       if (!on) continue;
       const open = (name: string) =>
         name !== p.starts_from &&
+        // The situation's own quest is always a new one.
+        name !== p.payoff?.quest &&
         !prefill[name] &&
         !Object.values(prefill).includes(on.id) &&
         // Someone already held captive can't be carried off again.
