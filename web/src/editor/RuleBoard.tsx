@@ -5,12 +5,12 @@
  * patterns), drawn as two small boards: what the rule LOOKS FOR (the
  * card it starts from and its checks) and what it ADDS (the other
  * roles and the strings between them). Edit on the boards or in the
- * text view (the Patterns tab's cells); both stay in step.
+ * text view; both stay in step.
  *
- * The spreadsheet stays the source of truth: edits are a working copy
- * kept in this browser, and "Copy sheet row" gives the line to paste
- * into the Patterns tab before `npm run import-fragments`.
- * See src/story/rules.ts.
+ * This screen is the situations' source of truth: edits are a working
+ * copy kept in this browser (and mirrored into the module's patterns
+ * draft, so the Story Board sees them); Publish writes patterns.json.
+ * See src/story/rules.ts and src/story/patternFile.ts.
  */
 
 import { useEffect, useMemo, useState } from "react";
@@ -18,14 +18,23 @@ import { deriveStoryGraph, storyInputFromModule, SUGGESTED_RELATIONS, type Story
 import type { StoryPattern } from "@/story/ideas";
 import { loadModuleWithDrafts } from "@/story/questEdits";
 import { loadStory } from "@/story/storyFile";
-import { loadRuleWork as loadWork, saveRuleWork as saveWork } from "@/story/ruleWork";
+import { loadRuleWork as loadWork, saveRuleWork } from "@/story/ruleWork";
+import { downloadPatterns, loadPublishedPatterns, publishPatterns, syncPatternsDraft } from "@/story/patternFile";
+import { usePublishServer } from "./usePublishServer";
+import type { SheetRow as WorkRow } from "@/story/rules";
+
+/** Keep the working copies in this browser and mirror them into the
+ *  module's patterns draft, which the Story Board and rolls read. */
+function saveWork(moduleId: string, w: Record<string, WorkRow>): void {
+  saveRuleWork(moduleId, w);
+  void syncPatternsDraft(moduleId, w).catch(() => undefined);
+}
 import {
-  importedRules,
+  allRules,
   newRule,
   removeRole,
   renameRole,
   rowToRule,
-  rowToTsv,
   RULE_CHECKS,
   RULE_ROLE_KINDS,
   RULE_SETS,
@@ -131,7 +140,8 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
   const [graphData, setGraphData] = useState<{ graph: ReturnType<typeof deriveStoryGraph>; input: ReturnType<typeof storyInputFromModule> } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const { available: canPublish } = usePublishServer();
   /** Rules whose browser edits matched the sheet on this load. */
   const [synced, setSynced] = useState<string[]>([]);
   // Add forms
@@ -141,17 +151,17 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([loadModuleWithDrafts(moduleId), loadStory(moduleId)])
-      .then(([m, s]) => {
+    Promise.all([loadModuleWithDrafts(moduleId), loadStory(moduleId), loadPublishedPatterns(moduleId)])
+      .then(([m, s, published]) => {
         if (cancelled) return;
-        const ps = importedRules(m.data.patterns);
+        const ps = allRules(published.records);
         setImported(ps);
-        // A working copy that now matches the imported rule has reached
-        // the sheet: drop it, so the rule no longer shows as edited.
+        // A working copy that now matches the published rule has been
+        // published (e.g. by Publish all drafts): drop it.
         const w = loadWork(moduleId);
         const synced = ps.filter((p) => w[p.id] && sameAsImported(w[p.id], p)).map((p) => p.id);
         for (const id of synced) delete w[id];
-        if (synced.length) saveWork(moduleId, w);
+        saveWork(moduleId, w);
         setSynced(synced);
         setWork(w);
         setCurrent((c) => c ?? (initialRule && (w[initialRule] || ps.some((p) => p.id === initialRule)) ? initialRule : null) ?? ps[0]?.id ?? Object.keys(w)[0] ?? null);
@@ -178,7 +188,6 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
 
   useEffect(() => {
     setRole(null);
-    setCopied(false);
   }, [current]);
 
   if (error) return <p className="p-4 text-ember">Failed to load the module: {error}</p>;
@@ -190,13 +199,12 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
     if (base && sameAsImported(next, base)) delete w[current];
     setWork(w);
     saveWork(moduleId, w);
-    setCopied(false);
   };
   /** A visual edit: change the rule, rewrite the row from it. */
   const edit = (fn: (r: Rule) => Rule) => rule && setRow(ruleToRow(fn(rule)));
   const discard = () => {
     if (!current) return;
-    if (!window.confirm(importedById.has(current) ? "Go back to the situation as imported from the sheet?" : "Delete this new situation from this browser?")) return;
+    if (!window.confirm(importedById.has(current) ? "Go back to the situation as published?" : "Delete this new situation from this browser?")) return;
     const w = { ...work };
     delete w[current];
     setWork(w);
@@ -212,14 +220,23 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
     saveWork(moduleId, w);
     setCurrent(r.id);
   };
-  const copyRow = async () => {
-    if (!row) return;
-    const line = rowToTsv(row);
+  const unparsed = Object.entries(work).filter(([, r]) => !rowToRule(r).rule).map(([id]) => id);
+  const onPublish = async () => {
+    if (unparsed.length && !window.confirm(`${unparsed.join(", ")} can't be read as a situation yet and won't be published. Publish the rest?`)) return;
+    setBusy(true);
     try {
-      await navigator.clipboard.writeText(line);
-      setCopied(true);
-    } catch {
-      window.prompt("Copy the row:", line);
+      await publishPatterns(moduleId, work);
+      const published = await loadPublishedPatterns(moduleId);
+      const ps = allRules(published.records);
+      setImported(ps);
+      const left = Object.fromEntries(Object.entries(work).filter(([id]) => unparsed.includes(id)));
+      setWork(left);
+      saveWork(moduleId, left);
+      setSynced(ps.filter((p) => work[p.id] && !left[p.id]).map((p) => p.id));
+    } catch (e) {
+      window.alert(`Publish failed: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -242,9 +259,19 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
           For example, a stolen relic, a frightened witness or a dangerous bargain.
         </p>
         <p className="mt-2 text-xs text-parchment/55">
-          Edit on the boards or in the sheet row below; both stay in step. The Fragment Library&apos;s Patterns tab is the source: copy the row into the sheet (replacing the row with
-          the same ID), then run <code>npm run import-fragments</code>. Edits here are kept in this browser until then.
+          Edit on the boards or in the text view below; both stay in step. Edits are kept in this browser (the Story Board sees them
+          right away) until you <strong>Publish</strong>, which writes patterns.json. Set a situation&apos;s Status to Cut to keep it out of play.
         </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+          {canPublish ? (
+            <button className={btn} disabled={busy || !Object.keys(work).length} onClick={() => void onPublish()}>
+              {busy ? "Publishing…" : Object.keys(work).length ? `Publish ${Object.keys(work).length} change(s)` : "Nothing to publish"}
+            </button>
+          ) : (
+            <span className="text-parchment/55">Run npm run dev:all to publish, or</span>
+          )}
+          <button className={btn} onClick={() => void downloadPatterns(moduleId, work)}>Download patterns.json</button>
+        </div>
       </header>
 
       <div className="mt-4 flex items-start gap-4">
@@ -263,7 +290,7 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
               </button>
             );
           })}
-          {!ids.length && <p className="text-parchment/60">No situations yet. Make one, or add rows to the sheet&apos;s Patterns tab.</p>}
+          {!ids.length && <p className="text-parchment/60">No situations yet. Make one.</p>}
         </nav>
 
         {!row ? (
@@ -276,21 +303,20 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
               {row.Status && <span className="rounded bg-parchment/10 px-1.5 text-[12px] text-parchment/70">{row.Status}</span>}
               <span className="flex-1" />
               {edited ? (
-                <span className="text-amber-200" title="Every change is kept in this browser as you make it. Copy the row into the Patterns tab and run the import to make it real.">
-                  Saved in this browser · not in the sheet yet
+                <span className="text-amber-200" title="Every change is kept in this browser as you make it. Publish to write patterns.json.">
+                  Saved in this browser · not published yet
                 </span>
               ) : synced.includes(current!) ? (
-                <span className="text-emerald-300">In the sheet — your edits came through</span>
+                <span className="text-emerald-300">Published</span>
               ) : (
-                <span className="text-parchment/50">Same as the sheet</span>
+                <span className="text-parchment/50">Same as published</span>
               )}
-              <button className={btn} onClick={() => void copyRow()} disabled={!rule}>{copied ? "Copied — paste it in the Patterns tab" : "Copy sheet row"}</button>
               {edited && <button className={btn} onClick={discard}>{importedById.has(current!) ? "Undo my edits" : "Delete"}</button>}
             </div>
             {rule && (
               <div className="divide-y divide-parchment/15 rounded border border-parchment/15 bg-ink/30">
                 <p className="px-4 py-3 text-base text-parchment/90">
-                  {rule.description || <i className="text-parchment/50">No description yet — add one in the Description column.</i>}
+                  {rule.description || <i className="text-parchment/50">No description yet — add one in the text view.</i>}
                 </p>
                 {example?.text && (
                   <div className="px-4 py-3">
@@ -317,7 +343,7 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
             )}
 
             {!rule ? (
-              <p className="rounded border border-ember/40 p-3 text-ember">This row doesn&apos;t read as a situation yet — fix it in the sheet row below.</p>
+              <p className="rounded border border-ember/40 p-3 text-ember">This doesn&apos;t read as a situation yet — fix it in the text view below.</p>
             ) : (
               <div className="flex flex-wrap items-start gap-4">
                 <section className="w-64 rounded border border-parchment/15 bg-ink/30 p-3 text-sm">
@@ -520,10 +546,9 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
             )}
 
             <details open className="rounded border border-parchment/15 bg-ink/30 p-3 text-sm">
-              <summary className="cursor-pointer font-semibold text-parchment">Sheet row (text view)</summary>
+              <summary className="cursor-pointer font-semibold text-parchment">Text view</summary>
               <p className="mt-1 text-[12px] text-parchment/55">
-                The Patterns tab&apos;s cells, read exactly as the import reads them. Lists are separated by semicolons. Edit here or
-                on the boards.
+                The situation as text. Lists are separated by semicolons. Edit here or on the boards.
               </p>
               <div className="mt-2 grid grid-cols-[8rem_1fr] items-start gap-x-3 gap-y-1.5">
                 {SHEET_COLUMNS.map((c) => (

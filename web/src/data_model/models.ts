@@ -611,9 +611,9 @@ const DEFS: Record<ModelKey, ModelDef> = {
     collectionKey: "patterns",
     docKey: "pattern",
     blurb:
-      "The Story Situations as raw imported records (a sacred theft, a captive who knows) — from the Fragment Library spreadsheet's Patterns tab via `npm run import-fragments`. Edit them in Story Situations.",
+      "The Story Situations as raw records (a sacred theft, a captive who knows). Edit them in Story Situations, which publishes patterns.json.",
     readOnlyNote:
-      "Story Situations come from the Fragment Library spreadsheet's Patterns tab. Work on them in Story Situations (it gives you the row to paste into the sheet), then run `npm run import-fragments`.",
+      "Story Situations are edited in DM Mode → Story → Story Situations, which publishes this file. Work on them there.",
     columns: [
       { field: "name", label: "Name" },
       { field: "shape", label: "Shape" },

@@ -1,6 +1,6 @@
 /**
- * Ideas for the Story Board: story patterns (patterns.json, from the
- * Fragment Library's Patterns tab) that fit the selected card, and the
+ * Ideas for the Story Board: story patterns (patterns.json, edited on
+ * the Story Situations screen) that fit the selected card, and the
  * plan of what using one adds. Pure — the board does the writing.
  *
  * A pattern names roles ("villain", "sacred thing"…). The selected card

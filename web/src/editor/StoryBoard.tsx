@@ -747,7 +747,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
               })}
             </ul>
           ) : (
-            <p className="mt-2 text-parchment/60">No pattern fits anywhere right now. More rows in the Patterns tab (or Story Situations) give it more to offer.</p>
+            <p className="mt-2 text-parchment/60">No pattern fits anywhere right now. More Story Situations give it more to offer.</p>
           )}
           <p className="mt-2 flex flex-wrap gap-3 text-[12px] text-parchment/55">
             {ranked.length > suggestShown && (

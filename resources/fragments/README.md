@@ -22,6 +22,10 @@ Other ways to run it:
     npm run import-fragments -- --url <link>         # a different link, this once
     npm run import-fragments -- --module varnfell    # write into another module
 
+## Story Situations
+
+The sheet's Patterns tab is no longer imported. Story Situations are edited in DM Mode (Story → Story Situations), which publishes `patterns.json` directly; the import leaves that file alone. The `patterns-*.tsv` files here are history.
+
 ## What reaches the game
 
 Rows marked **Cut** are left out. The game only uses **Ready** rows; the editor's Fragment Preview (DM Mode → Simulations) shows everything. So writers can edit the sheet freely: nothing changes in play until a line is marked Ready and you run an import.
