@@ -1,13 +1,13 @@
 {
   "dungeons": [
     {
-      "id": "hollow_net_s_lair",
-      "name": "The Hollow Net's Lair",
-      "description": "The lair of The Hollow Net.",
+      "id": "greywater_hollow",
+      "name": "Greywater Hollow",
+      "description": "The lair of Reed.",
       "tags": [
         "rolled"
       ],
-      "style": "cavern",
+      "style": "manor",
       "difficulty": "normal",
       "size": {
         "width": 24,
@@ -30,72 +30,30 @@
       "bottom_exit": "opening",
       "levels": [
         {
-          "id": "hollow_net_s_lair_l1",
-          "name": "The Hollow Net's Lair — Level 1",
+          "id": "greywater_hollow_l1",
+          "name": "Greywater Hollow — Level 1",
           "depth": 1
         },
         {
-          "id": "hollow_net_s_lair_l2",
-          "name": "The Hollow Net's Lair — Level 2",
+          "id": "greywater_hollow_l2",
+          "name": "Greywater Hollow — Level 2",
           "depth": 2
         },
         {
-          "id": "hollow_net_s_lair_l3",
-          "name": "The Hollow Net's Lair — Level 3",
+          "id": "greywater_hollow_l3",
+          "name": "Greywater Hollow — Level 3",
           "depth": 3
         }
       ]
     },
     {
-      "id": "willowglass",
-      "name": "Willowglass",
-      "description": "Ash dwells here.",
-      "tags": [
-        "rolled"
-      ],
-      "style": "cavern",
-      "difficulty": "easy",
-      "size": {
-        "width": 24,
-        "height": 18
-      },
-      "torch_density": 0.15,
-      "locked_doors": 0.1,
-      "doors": 0.6,
-      "pits": 0.1,
-      "pit_falls": true,
-      "traps": 0.3,
-      "objects": 0.25,
-      "floor_variety": 0.3,
-      "wall_decor": 0.3,
-      "room_roles": 0.4,
-      "loot": {
-        "chest_item": "treasure_chest",
-        "chest_frequency": 0.25
-      },
-      "bottom_exit": "opening",
-      "levels": [
-        {
-          "id": "willowglass_l1",
-          "name": "Willowglass — Level 1",
-          "depth": 1
-        },
-        {
-          "id": "willowglass_l2",
-          "name": "Willowglass — Level 2",
-          "depth": 2
-        }
-      ],
-      "prisoner_npc": "5"
-    },
-    {
-      "id": "sunk_steps",
-      "name": "The Sunk Steps",
+      "id": "saltmere",
+      "name": "Saltmere",
       "description": "Something was taken from here.",
       "tags": [
         "rolled"
       ],
-      "style": "cavern",
+      "style": "deep_ones_hall",
       "difficulty": "easy",
       "size": {
         "width": 24,
@@ -118,13 +76,54 @@
       "bottom_exit": "opening",
       "levels": [
         {
-          "id": "sunk_steps_l1",
-          "name": "The Sunk Steps — Level 1",
+          "id": "saltmere_l1",
+          "name": "Saltmere — Level 1",
           "depth": 1
         },
         {
-          "id": "sunk_steps_l2",
-          "name": "The Sunk Steps — Level 2",
+          "id": "saltmere_l2",
+          "name": "Saltmere — Level 2",
+          "depth": 2
+        }
+      ]
+    },
+    {
+      "id": "submerged_steps",
+      "name": "The Submerged Steps",
+      "description": "The Ash Queen dwells here.",
+      "tags": [
+        "rolled"
+      ],
+      "style": "dungeon",
+      "difficulty": "easy",
+      "size": {
+        "width": 24,
+        "height": 18
+      },
+      "torch_density": 0.15,
+      "locked_doors": 0.1,
+      "doors": 0.6,
+      "pits": 0.1,
+      "pit_falls": true,
+      "traps": 0.3,
+      "objects": 0.25,
+      "floor_variety": 0.3,
+      "wall_decor": 0.3,
+      "room_roles": 0.4,
+      "loot": {
+        "chest_item": "treasure_chest",
+        "chest_frequency": 0.25
+      },
+      "bottom_exit": "opening",
+      "levels": [
+        {
+          "id": "submerged_steps_l1",
+          "name": "The Submerged Steps — Level 1",
+          "depth": 1
+        },
+        {
+          "id": "submerged_steps_l2",
+          "name": "The Submerged Steps — Level 2",
           "depth": 2
         }
       ]

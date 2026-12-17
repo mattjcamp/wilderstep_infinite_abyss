@@ -2,192 +2,186 @@
   "_comment": "Story Board annotations: cards and strings drawn by hand on DM Mode → Story → Story Board. Card ids are drawn cards (card:…); string endpoints may also be derived cards (npc:…, quest:…, map:…, enc:…, item:…, dungeon:…, lore:…, board:…).",
   "cards": [
     {
-      "id": "card:sealing",
+      "id": "card:salt_plague",
       "kind": "event",
-      "label": "The Sealing"
+      "label": "The Salt Plague"
     },
     {
-      "id": "card:the_secret",
+      "id": "card:the_sealed_letter",
       "kind": "secret",
-      "label": "The Secret",
+      "label": "The Sealed Letter",
       "note": "What should remain hidden?"
     },
     {
-      "id": "card:the_discovery",
-      "kind": "event",
-      "label": "The Discovery"
+      "id": "card:the_barnacle_seal",
+      "kind": "item",
+      "label": "The Barnacle Seal",
+      "note": "What was promised?"
+    },
+    {
+      "id": "card:the_seeing_stone",
+      "kind": "item",
+      "label": "The Seeing Stone",
+      "note": "What must be paid?"
     }
   ],
   "strings": [
     {
       "id": "s1",
-      "from": "enc:hollow_net",
-      "to": "card:sealing",
-      "rel": "caused"
-    },
-    {
-      "id": "s2",
-      "from": "card:sealing",
-      "to": "enc:ash",
-      "rel": "hides"
-    },
-    {
-      "id": "s3",
-      "from": "enc:ash",
-      "to": "dungeon:willowglass",
+      "from": "enc:reed",
+      "to": "dungeon:greywater_hollow",
       "rel": "lives in"
     },
     {
+      "id": "s2",
+      "from": "enc:reed",
+      "to": "card:salt_plague",
+      "rel": "caused"
+    },
+    {
+      "id": "s3",
+      "from": "npc:4",
+      "to": "enc:reed",
+      "rel": "fears"
+    },
+    {
       "id": "s4",
-      "from": "npc:2",
-      "to": "enc:ash",
-      "rel": "wants"
+      "from": "card:salt_plague",
+      "to": "npc:4",
+      "rel": "took from"
     },
     {
       "id": "s5",
-      "from": "npc:2",
-      "to": "card:sealing",
-      "rel": "wants destroyed"
-    },
-    {
-      "id": "s6",
-      "from": "quest:defeat_hollow_net",
-      "to": "enc:hollow_net",
+      "from": "quest:defeat_reed",
+      "to": "enc:reed",
       "rel": "defeat"
     },
     {
-      "id": "s7",
+      "id": "s6",
       "from": "npc:5",
-      "to": "enc:ash",
-      "rel": "captive of"
+      "to": "card:salt_plague",
+      "rel": "caused"
+    },
+    {
+      "id": "s7",
+      "from": "enc:reed",
+      "to": "npc:1",
+      "rel": "accuses"
     },
     {
       "id": "s8",
       "from": "npc:1",
-      "to": "npc:5",
-      "rel": "loves"
+      "to": "card:salt_plague",
+      "rel": "accused of"
     },
     {
       "id": "s9",
-      "from": "npc:1",
-      "to": "enc:ash",
-      "rel": "fears"
+      "from": "card:salt_plague",
+      "to": "dungeon:saltmere",
+      "rel": "took from"
     },
     {
       "id": "s10",
-      "from": "npc:1",
-      "to": "quest:rescue_ash",
-      "rel": "gives"
+      "from": "enc:reed",
+      "to": "card:the_sealed_letter",
+      "rel": "knows"
     },
     {
       "id": "s11",
-      "from": "enc:ash",
-      "to": "npc:4",
-      "rel": "threatens"
+      "from": "npc:2",
+      "to": "card:the_sealed_letter",
+      "rel": "wants"
     },
     {
       "id": "s12",
-      "from": "npc:4",
-      "to": "enc:ash",
-      "rel": "fears"
+      "from": "enc:reed",
+      "to": "card:the_sealed_letter",
+      "rel": "wants"
     },
     {
       "id": "s13",
-      "from": "npc:4",
-      "to": "quest:bounty_willowglass",
-      "rel": "gives"
+      "from": "enc:ash_queen",
+      "to": "card:the_sealed_letter",
+      "rel": "guards"
     },
     {
       "id": "s14",
-      "from": "quest:bounty_willowglass",
-      "to": "enc:ash",
-      "rel": "defeat"
+      "from": "enc:ash_queen",
+      "to": "dungeon:submerged_steps",
+      "rel": "lives in"
     },
     {
       "id": "s15",
-      "from": "npc:2",
-      "to": "card:the_discovery",
-      "rel": "caused"
+      "from": "enc:reed",
+      "to": "enc:ash_queen",
+      "rel": "captive of"
     },
     {
       "id": "s16",
-      "from": "card:the_discovery",
-      "to": "dungeon:sunk_steps",
-      "rel": "took from"
+      "from": "npc:2",
+      "to": "enc:reed",
+      "rel": "loves"
     },
     {
       "id": "s17",
       "from": "npc:2",
-      "to": "card:the_secret",
-      "rel": "knows"
-    },
-    {
-      "id": "s18",
-      "from": "npc:6",
-      "to": "card:the_secret",
-      "rel": "wants"
-    },
-    {
-      "id": "s19",
-      "from": "enc:orvek",
-      "to": "card:sealing",
-      "rel": "caused"
-    },
-    {
-      "id": "s20",
-      "from": "enc:hollow_net",
-      "to": "enc:orvek",
-      "rel": "hates"
-    },
-    {
-      "id": "s21",
-      "from": "enc:hollow_net",
-      "to": "quest:revenge_the_sealing",
+      "to": "quest:search_the_sealed_letter",
       "rel": "gives"
     },
     {
-      "id": "s22",
-      "from": "quest:revenge_the_sealing",
-      "to": "enc:orvek",
-      "rel": "defeat"
-    },
-    {
-      "id": "s23_lair",
-      "from": "enc:hollow_net",
-      "to": "dungeon:hollow_net_s_lair",
-      "rel": "lives in"
-    },
-    {
-      "id": "s_revenge_the_sealing_lives",
-      "from": "enc:orvek",
-      "to": "dungeon:sunk_steps",
-      "rel": "lives in"
-    },
-    {
-      "id": "s_defeat_hollow_net_plea",
-      "from": "quest:defeat_hollow_net_plea",
-      "to": "npc:2",
+      "id": "s18",
+      "from": "quest:search_the_sealed_letter",
+      "to": "enc:reed",
       "rel": "meet"
     },
     {
-      "id": "s_defeat_hollow_net_find",
-      "from": "quest:defeat_hollow_net_find",
-      "to": "dungeon:hollow_net_s_lair",
+      "id": "s19",
+      "from": "enc:reed",
+      "to": "card:the_barnacle_seal",
+      "rel": "wants"
+    },
+    {
+      "id": "s20",
+      "from": "npc:6",
+      "to": "card:the_seeing_stone",
+      "rel": "wants"
+    },
+    {
+      "id": "s21",
+      "from": "npc:6",
+      "to": "card:salt_plague",
+      "rel": "caused"
+    },
+    {
+      "id": "s_search_the_sealed_letter_reach",
+      "from": "quest:search_the_sealed_letter",
+      "to": "dungeon:saltmere",
+      "rel": "delve into"
+    },
+    {
+      "id": "s_defeat_reed_plea",
+      "from": "quest:defeat_reed_plea",
+      "to": "npc:4",
+      "rel": "meet"
+    },
+    {
+      "id": "s_defeat_reed_find",
+      "from": "quest:defeat_reed_find",
+      "to": "dungeon:greywater_hollow",
       "rel": "delve into"
     }
   ],
   "dismissed": [
-    "idea:P222>card:ash",
-    "idea:P225>card:willowglass",
-    "idea:P202>npc:2",
-    "idea:P219>card:sealing"
+    "idea:P214>card:salt_plague",
+    "idea:P202>card:reed",
+    "idea:P226>card:the_sealed_letter",
+    "idea:P212>card:reed"
   ],
   "pins": [
-    "dungeon:hollow_net_s_lair",
-    "dungeon:willowglass",
-    "dungeon:sunk_steps",
-    "enc:hollow_net",
-    "enc:ash",
-    "enc:orvek"
+    "dungeon:greywater_hollow",
+    "dungeon:saltmere",
+    "dungeon:submerged_steps",
+    "enc:reed",
+    "enc:ash_queen"
   ]
 }

@@ -1,59 +1,40 @@
 {
   "encounters": [
     {
-      "id": "hollow_net",
-      "name": "The Hollow Net",
+      "id": "reed",
+      "name": "Reed",
       "description": "",
       "area": "dungeon",
-      "theme": "elemental",
+      "theme": "magical",
       "tags": [
         "rolled"
       ],
-      "level": 5,
+      "level": 3,
       "weight": 0,
-      "monster_party_tile": "monster/water_elemental.png",
+      "monster_party_tile": "monster/animated_armor.png",
       "monsters": [
-        "water_elemental"
+        "animated_armor",
+        "animated_armor"
       ],
       "custom_map": "",
       "darkness": false
     },
     {
-      "id": "ash",
-      "name": "Ash",
+      "id": "ash_queen",
+      "name": "The Ash Queen",
       "description": "",
       "area": "dungeon",
-      "theme": "undead",
+      "theme": "humanoid",
       "tags": [
         "rolled"
       ],
-      "level": 2,
+      "level": 3,
       "weight": 0,
-      "monster_party_tile": "monster/zombie.png",
+      "monster_party_tile": "monster/gnoll.png",
       "monsters": [
-        "zombie",
-        "zombie",
-        "zombie"
-      ],
-      "custom_map": "",
-      "darkness": false
-    },
-    {
-      "id": "orvek",
-      "name": "Orvek",
-      "description": "",
-      "area": "dungeon",
-      "theme": "undead",
-      "tags": [
-        "rolled"
-      ],
-      "level": 2,
-      "weight": 0,
-      "monster_party_tile": "monster/zombie.png",
-      "monsters": [
-        "zombie",
-        "zombie",
-        "zombie"
+        "gnoll",
+        "gnoll",
+        "wolf"
       ],
       "custom_map": "",
       "darkness": false

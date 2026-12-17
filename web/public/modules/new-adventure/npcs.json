@@ -2,20 +2,20 @@
   "npcs": [
     {
       "id": "1",
-      "name": "Halven",
+      "name": "Dagna",
       "sprite": "person/person_female_cleric.png",
       "counter": null,
       "personal_history": null,
       "dialogs": [
         {
           "id": "rolled_1",
-          "title": "Heart",
-          "text": "I am Halven. I love Hilde."
+          "title": "Accused",
+          "text": "I am Dagna. I am accused of The Salt Plague."
         },
         {
           "id": "rolled_2",
-          "title": "Fears",
-          "text": "I fear Ash."
+          "title": "Rumor",
+          "text": "Reed accuses me."
         }
       ],
       "behavior": "wander",
@@ -24,7 +24,7 @@
     },
     {
       "id": "2",
-      "name": "Thalen",
+      "name": "Brokk",
       "sprite": "person/halfling_male.png",
       "counter": null,
       "personal_history": null,
@@ -32,22 +32,12 @@
         {
           "id": "rolled_1",
           "title": "Wants",
-          "text": "I am Thalen. I want Ash."
+          "text": "I am Brokk. I want The Sealed Letter."
         },
         {
           "id": "rolled_2",
-          "title": "Wants",
-          "text": "I want The Sealing destroyed."
-        },
-        {
-          "id": "rolled_3",
-          "title": "Past",
-          "text": "I caused The Discovery."
-        },
-        {
-          "id": "rolled_4",
-          "title": "Knows",
-          "text": "I know of The Secret."
+          "title": "Heart",
+          "text": "I love Reed."
         }
       ],
       "behavior": "wander",
@@ -56,7 +46,7 @@
     },
     {
       "id": "4",
-      "name": "Corrin",
+      "name": "Veyr",
       "sprite": "person/person_male_fighter.png",
       "counter": null,
       "personal_history": null,
@@ -64,12 +54,12 @@
         {
           "id": "rolled_1",
           "title": "Fears",
-          "text": "I am Corrin. I fear Ash."
+          "text": "I am Veyr. I fear Reed."
         },
         {
           "id": "rolled_2",
           "title": "Rumor",
-          "text": "Ash threatens me."
+          "text": "The Salt Plague took from me."
         }
       ],
       "behavior": "wander",
@@ -78,20 +68,15 @@
     },
     {
       "id": "5",
-      "name": "Hilde",
+      "name": "Corrin",
       "sprite": "person/elf_female_villager_noble.png",
       "counter": null,
       "personal_history": null,
       "dialogs": [
         {
           "id": "rolled_1",
-          "title": "Captive",
-          "text": "I am Hilde. I was held by Ash."
-        },
-        {
-          "id": "rolled_2",
-          "title": "Rumor",
-          "text": "Halven loves me."
+          "title": "Past",
+          "text": "I am Corrin. I caused The Salt Plague."
         }
       ],
       "behavior": "wander",
@@ -100,7 +85,7 @@
     },
     {
       "id": "6",
-      "name": "Osric",
+      "name": "Hilde",
       "sprite": "person/elf_female_villager_wealthy.png",
       "counter": null,
       "personal_history": null,
@@ -108,7 +93,12 @@
         {
           "id": "rolled_1",
           "title": "Wants",
-          "text": "I am Osric. I want The Secret."
+          "text": "I am Hilde. I want The Seeing Stone."
+        },
+        {
+          "id": "rolled_2",
+          "title": "Past",
+          "text": "I caused The Salt Plague."
         }
       ],
       "behavior": "wander",
