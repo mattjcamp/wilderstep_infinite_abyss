@@ -248,10 +248,16 @@
       "shape": "[claimant] and [rival] both want [prize]; [claimant] asks for [claim]",
       "roles": [
         {
+          "name": "prize",
+          "kinds": [
+            "item",
+            "dungeon"
+          ]
+        },
+        {
           "name": "claimant",
           "kinds": [
-            "person",
-            "faction"
+            "person"
           ]
         },
         {
@@ -262,26 +268,14 @@
           ]
         },
         {
-          "name": "prize",
-          "kinds": [
-            "item",
-            "place"
-          ]
-        },
-        {
           "name": "claim",
           "kinds": [
             "quest"
           ]
         }
       ],
-      "starts_from": "claimant",
-      "fits_when": [
-        {
-          "check": "has",
-          "arg": "wants"
-        }
-      ],
+      "starts_from": "prize",
+      "fits_when": [],
       "adds": [
         {
           "from": "claimant",
@@ -423,12 +417,19 @@
     {
       "id": "P212",
       "name": "Desperate bargain",
-      "shape": "[petitioner] struck [bargain] with [patron] for [boon], at the price of [price]; [petitioner] asks for [errand]",
+      "shape": "Afraid of [threat], [petitioner] struck [bargain] with [patron] for [boon], at the price of [price]; [petitioner] asks for [errand]",
       "roles": [
         {
           "name": "petitioner",
           "kinds": [
             "person"
+          ]
+        },
+        {
+          "name": "threat",
+          "kinds": [
+            "person",
+            "creature"
           ]
         },
         {
@@ -467,10 +468,15 @@
       "fits_when": [
         {
           "check": "has",
-          "arg": "wants"
+          "arg": "fears"
         }
       ],
       "adds": [
+        {
+          "from": "petitioner",
+          "rel": "fears",
+          "to": "threat"
+        },
         {
           "from": "petitioner",
           "rel": "wants",
@@ -493,6 +499,7 @@
         }
       ],
       "prompts": {
+        "threat": "What are they afraid of?",
         "patron": "Who offered help?",
         "boon": "What was promised?",
         "price": "What must be paid?"
@@ -558,8 +565,8 @@
       "starts_from": "lover",
       "fits_when": [
         {
-          "check": "has",
-          "arg": "knows"
+          "check": "lacks",
+          "arg": "loves"
         }
       ],
       "adds": [

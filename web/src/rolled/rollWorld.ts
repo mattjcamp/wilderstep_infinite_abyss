@@ -194,7 +194,10 @@ export function rollWorld(
     // knows nothing) take turns rather than the first by ID always winning.
     for (const r of rankIdeas(ideas, g, input, new Set(story.dismissed ?? []), rand)) if (!bestPer.has(r.idea.pattern.id)) bestPer.set(r.idea.pattern.id, r);
     const fresh = [...bestPer.values()].filter((r) => !usedPatterns.has(r.idea.pattern.id));
-    const ranked = (fresh.length ? fresh : [...bestPer.values()]).slice(0, 5);
+    // The best eight, weighted by score below: with only five, a
+    // situation that links one card less than the leaders (Desperate
+    // bargain) almost never came up.
+    const ranked = (fresh.length ? fresh : [...bestPer.values()]).slice(0, 8);
     if (!ranked.length) {
       log.push("No more ideas fit.");
       break;
