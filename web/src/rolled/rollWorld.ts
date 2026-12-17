@@ -189,7 +189,10 @@ export function rollWorld(
     // (Forbidden knowledge: anyone who knows nothing) would otherwise
     // fill the short list on several anchors and crowd the rest out.
     const bestPer = new Map<string, ReturnType<typeof rankIdeas>[number]>();
-    for (const r of rankIdeas(ideas, g, input, new Set(story.dismissed ?? []))) if (!bestPer.has(r.idea.pattern.id)) bestPer.set(r.idea.pattern.id, r);
+    // Ties break at random, so two patterns that fit the same cards
+    // equally well (Forbidden knowledge and Hidden identity: anyone who
+    // knows nothing) take turns rather than the first by ID always winning.
+    for (const r of rankIdeas(ideas, g, input, new Set(story.dismissed ?? []), rand)) if (!bestPer.has(r.idea.pattern.id)) bestPer.set(r.idea.pattern.id, r);
     const fresh = [...bestPer.values()].filter((r) => !usedPatterns.has(r.idea.pattern.id));
     const ranked = (fresh.length ? fresh : [...bestPer.values()]).slice(0, 5);
     if (!ranked.length) {

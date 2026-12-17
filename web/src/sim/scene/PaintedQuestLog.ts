@@ -70,6 +70,9 @@ export interface PaintedQuestLogQuest {
   name: string;
   description?: string;
   steps?: QuestStep[];
+  /** quests.json `complete_on`: "any" makes the quest a choice, done
+   *  when one step is. */
+  complete_on?: string;
   /** Authored flag (quests.json `main_quest`). The main quest is
    *  pinned to its own section at the top of the log and starts
    *  expanded. One per module — if several are flagged, the first
@@ -697,9 +700,10 @@ export class PaintedQuestLog {
       (n, _s, i) => (doneIds.has(stepId(i)) ? n + 1 : n),
       0,
     );
-    const complete = steps.length > 0 && doneCount >= steps.length;
+    const choice = quest.complete_on === "any";
+    const complete = steps.length > 0 && (choice ? doneCount > 0 : doneCount >= steps.length);
     const statusColor = statusColorFor(state, complete);
-    const statusLabel = statusLabelFor(state, complete, doneCount, steps.length);
+    const statusLabel = choice && !complete && state === "active" ? "Choose one" : statusLabelFor(state, complete, doneCount, steps.length);
     const expanded = this.isExpanded(quest.id);
 
     let rowY = startY + ENTRY_INNER_PADDING;
@@ -769,9 +773,11 @@ export class PaintedQuestLog {
       // (current step's detail in body color, the rest dim).
       for (let i = 0; i < steps.length; i++) {
         const step = steps[i];
+        // A finished choice shows the step taken as done and the
+        // others as not taken (while it is still in the active list).
         const stepStatus = stepStatusFor(
           state,
-          complete,
+          complete && !(choice && !doneIds.has(stepId(i))),
           doneIds.has(stepId(i)),
           i === firstIncompleteIdx,
         );
@@ -1122,8 +1128,8 @@ export function bucketQuests(data: PaintedQuestLogData): {
     }
     const steps = q.steps ?? [];
     const done = doneSetForQuest(data, q);
-    const complete =
-      steps.length > 0 && steps.every((s, i) => done.has(s.id ?? `__idx_${i}`));
+    const isDone = (s: QuestStep, i: number) => done.has(s.id ?? `__idx_${i}`);
+    const complete = steps.length > 0 && (q.complete_on === "any" ? steps.some(isDone) : steps.every(isDone));
     if (complete) pending.push(q);
     else active.push(q);
   }

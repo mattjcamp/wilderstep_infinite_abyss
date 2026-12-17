@@ -158,6 +158,7 @@ import {
   withQuestGivers,
   questsOnBoard,
   questsStartedBy,
+  questStepsDone,
   questUnlocked,
   type CombatLocation,
   type QuestTriggerEvent,
@@ -5313,8 +5314,7 @@ export function PlayHost() {
               }
             }
             if (
-              qs.stepProgress.length > 0 &&
-              qs.stepProgress.every((p) => p) &&
+              questStepsDone(def, qs) &&
               qs.status === "active"
             ) {
               qs.status = "completed";

@@ -33,6 +33,9 @@ export interface PatternPayoff {
   quest: string;
   objective?: "meet" | "rescue" | "defeat";
   target?: string;
+  /** A choice: the quest goes to `target` or to this role, and
+   *  whichever the party reaches first is the one saved. */
+  or?: string;
   giver?: string;
   unlocks?: string;
 }
@@ -169,6 +172,16 @@ function checkHolds(c: { check: string; arg?: string }, n: StoryNode, g: StoryGr
   }
 }
 
+/** Roles the main villain never plays: whoever gives the situation's
+ *  quest, and whoever that quest goes to meet or defeat. */
+export function villainFreeRoles(p: StoryPattern): Set<string> {
+  const out = new Set<string>();
+  if (p.payoff?.giver) out.add(p.payoff.giver);
+  if (p.payoff?.target) out.add(p.payoff.target);
+  if (p.payoff?.or) out.add(p.payoff.or);
+  return out;
+}
+
 /** The patterns that fit card `nodeId`, ideas that close a hole first. */
 export function ideasFor(nodeId: string, patterns: StoryPattern[], g: StoryGraph, input: StoryInput): StoryIdea[] {
   const n = g.nodes.find((x) => x.id === nodeId);
@@ -239,6 +252,10 @@ export function ideasFor(nodeId: string, patterns: StoryPattern[], g: StoryGraph
       return !!target && mainVillains.has(target);
     });
     if (defeatsMain) continue;
+    // Nor does the main villain hand the party a side quest, or wait to
+    // be met in town as one: the villain is fought in their lair.
+    const villainFree = villainFreeRoles(p);
+    if ([p.starts_from, ...Object.keys(prefill)].some((r) => villainFree.has(r) && mainVillains.has(r === p.starts_from ? nodeId : prefill[r]))) continue;
     out.push({ pattern: p, anchor: nodeId, prefill, closes: holes });
   }
   return out.sort((a, b) => Number(b.closes.length > 0) - Number(a.closes.length > 0));
@@ -347,7 +364,9 @@ export function planIdea(idea: StoryIdea, form: IdeaForm, g: StoryGraph, input: 
     const text = (form.text[role.name] ?? "").trim();
     if (role.kinds.includes("quest") && role.kinds.length === 1) {
       const id = uniqueId(slug(label.replace(/[[\]]/g, "")), takenQuests);
-      plan.quests.push({ id, name: label, description: text, tags: [], steps: [] });
+      // A payoff with two targets is a choice: done when either is.
+      const choice = p.payoff?.quest === role.name && !!p.payoff.or;
+      plan.quests.push({ id, name: label, description: text, tags: [], steps: [], ...(choice ? { complete_on: "any" } : {}) });
       cardFor[role.name] = `quest:${id}`;
     } else if (role.kinds.includes("lore") && role.kinds.length === 1) {
       const id = uniqueId(slug(label.replace(/[[\]]/g, "")), takenLore);
@@ -414,7 +433,11 @@ export function planIdea(idea: StoryIdea, form: IdeaForm, g: StoryGraph, input: 
       const q = plan.quests.find((x) => `quest:${str(x.id)}` === qid) ?? input.quests.find((x) => `quest:${str(x.id)}` === qid);
       return Array.isArray(q?.steps) && (q?.steps as unknown[]).length > 0;
     };
-    if ((rel === "meet" || rel === "defeat") && from.startsWith("quest:") && hasObjective(from)) {
+    const isChoice = (qid: string) => {
+      const q = plan.quests.find((x) => `quest:${str(x.id)}` === qid);
+      return q?.complete_on === "any";
+    };
+    if ((rel === "meet" || rel === "defeat") && from.startsWith("quest:") && hasObjective(from) && !isChoice(from)) {
       plan.strings.push({ from, to, rel: a.rel });
       continue;
     }

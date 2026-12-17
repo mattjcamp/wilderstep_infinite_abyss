@@ -9,8 +9,8 @@
  *     the captive, fear the beast, want the stolen thing back);
  *   - a plea line for the kind of quest, from the sheet's Dialog tab
  *     with Line type "Rescue plea", "Hunt plea", "Find plea",
- *     "Confront plea", "Delve plea" or "Villain plea" (the main
- *     quest's opening). Tokens: {npc} the person sought, {villain} the
+ *     "Confront plea", "Delve plea", "Villain plea" (the main
+ *     quest's opening) or "Choice plea" (save {npc} or {other}). Tokens: {npc} the person sought, {villain} the
  *     foe, {place} the dungeon, {item} the thing at stake, {town}.
  *
  * The giver also has a line ready for when the party has already done
@@ -26,7 +26,7 @@
 
 import { fillFragment } from "../fragments/fill";
 
-export type QuestSituation = "rescue" | "find" | "confront" | "hunt" | "delve" | "villain";
+export type QuestSituation = "rescue" | "find" | "confront" | "hunt" | "delve" | "villain" | "choice";
 
 /** The sheet's Line type for each kind of quest offer. */
 export const PLEA_LINE_TYPES: Record<QuestSituation, string> = {
@@ -36,6 +36,7 @@ export const PLEA_LINE_TYPES: Record<QuestSituation, string> = {
   hunt: "Hunt plea",
   delve: "Delve plea",
   villain: "Villain plea",
+  choice: "Choice plea",
 };
 
 /** How the giver is tied to the quest, said in their voice. */
@@ -49,8 +50,10 @@ export type GiverTie =
 export interface QuestTalk {
   situation: QuestSituation;
   giver: string;
-  /** Token values; a blank one leaves lines that need it out. */
+  /** Token values; a blank one leaves lines that need it out. {other}
+   *  is a choice's second person ({npc} or {other}: only one is saved). */
   npc?: string;
+  other?: string;
   villain?: string;
   place?: string;
   item?: string;
@@ -74,6 +77,7 @@ const FALLBACK: Record<QuestSituation, string[]> = {
   hunt: ["Something has to be done about {villain}. Go down to the bottom of {place} and end this."],
   delve: ["Something waits at the bottom of {place}. Go down and find out what."],
   villain: ["All of this goes back to {villain}. Find {place}, out in the wilds, and put an end to it."],
+  choice: ["{npc} and {other} are both in danger, and there's only time to reach one of them. I can't choose. You'll have to."],
 };
 
 const THANKS: Record<QuestSituation, string[]> = {
@@ -83,6 +87,7 @@ const THANKS: Record<QuestSituation, string[]> = {
   hunt: ["No more {villain}? Then we can sleep again. Thank you."],
   delve: ["You came back from {place}! Sit, tell me everything."],
   villain: ["It's over. Thank you."],
+  choice: ["You saved one of them. I'll grieve for the other, but not today. Thank you."],
 };
 
 const TIE_LINES: Record<GiverTie["rel"], string[]> = {
@@ -97,7 +102,7 @@ const tieWho = (t: GiverTie) => ("who" in t ? t.who : t.what);
 
 function bindings(talk: QuestTalk): Record<string, string> {
   const b: Record<string, string> = {};
-  for (const k of ["npc", "villain", "place", "item", "town"] as const) {
+  for (const k of ["npc", "other", "villain", "place", "item", "town"] as const) {
     const v = talk[k]?.trim();
     if (v) b[k] = v;
   }

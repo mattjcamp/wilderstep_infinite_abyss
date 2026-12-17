@@ -188,8 +188,13 @@ function PayoffPanel({ rule, edit }: { rule: Rule; edit: (fn: (r: Rule) => Rule)
           {po && (
             <>
               <span>:</span>
-              {sel(po.objective ?? "", (v) => setPayoff({ objective: (v || undefined) as PatternPayoff["objective"], target: v ? po.target ?? others[0]?.name : undefined }), RULE_OBJECTIVES, "objective…")}
-              {po.objective && sel(po.target ?? "", (v) => setPayoff({ target: v }), others.map((r) => r.name), "whom…")}
+              {sel(po.objective ?? "", (v) => setPayoff({ objective: (v || undefined) as PatternPayoff["objective"], target: v ? po.target ?? others[0]?.name : undefined, ...(v === "defeat" || !v ? { or: undefined } : {}) }), RULE_OBJECTIVES, "objective…")}
+              {po.objective && sel(po.target ?? "", (v) => setPayoff({ target: v, ...(v === po.or ? { or: undefined } : {}) }), others.map((r) => r.name), "whom…")}
+              {po.objective && po.objective !== "defeat" && (
+                <span title="A choice: whichever the party reaches first is the one saved; the other is lost.">
+                  or {sel(po.or ?? "", (v) => setPayoff({ or: v || undefined }), people.filter((r) => r.name !== po.target).map((r) => r.name), "no one else")}
+                </span>
+              )}
               <span>· given by</span>
               {sel(po.giver ?? "", (v) => setPayoff({ giver: v || undefined }), people.map((r) => r.name), "the notice board")}
               <span>· unlocks</span>

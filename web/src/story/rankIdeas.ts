@@ -18,7 +18,7 @@
  */
 
 import type { StoryGraph, StoryInput, StoryNode } from "./derive";
-import { ideasFor, type StoryIdea, type StoryPattern } from "./ideas";
+import { ideasFor, villainFreeRoles, type StoryIdea, type StoryPattern } from "./ideas";
 
 export interface RankedIdea {
   /** `idea:<pattern>><anchor>` — also the key stored when dismissed. */
@@ -34,7 +34,15 @@ export interface RankedIdea {
 
 const LINK_KINDS = new Set(["person", "creature", "item", "place", "dungeon", "lore", "quest", "event", "secret", "faction", "power"]);
 
-export function rankIdeas(patterns: StoryPattern[], graph: StoryGraph, input: StoryInput, dismissed: ReadonlySet<string> = new Set()): RankedIdea[] {
+/** `rand`, when given, breaks ties between equally good ideas at random
+ *  (the roll); without it ties go by pattern ID (the editor). */
+export function rankIdeas(
+  patterns: StoryPattern[],
+  graph: StoryGraph,
+  input: StoryInput,
+  dismissed: ReadonlySet<string> = new Set(),
+  rand?: () => number,
+): RankedIdea[] {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const main = graph.threads.find((t) => t.main)?.index ?? -2;
   const side = new Set(graph.threads.filter((t) => t.side).map((t) => t.index));
@@ -53,7 +61,9 @@ export function rankIdeas(patterns: StoryPattern[], graph: StoryGraph, input: St
   const mainQuests = new Set(graph.nodes.filter((x) => x.kind === "quest" && x.flags.includes("main")).map((x) => x.id));
   const mainVillains = new Set(graph.edges.filter((e) => mainQuests.has(e.from) && e.rel === "defeat").map((e) => e.to));
   const offLimits = (p: StoryPattern, role: string, c: StoryNode) =>
-    role === p.payoff?.quest || mainQuests.has(c.id) || (mainVillains.has(c.id) && p.adds.some((a) => "rel" in a && a.rel.toLowerCase() === "defeat" && a.to === role));
+    role === p.payoff?.quest ||
+    mainQuests.has(c.id) ||
+    (mainVillains.has(c.id) && (villainFreeRoles(p).has(role) || p.adds.some((a) => "rel" in a && a.rel.toLowerCase() === "defeat" && a.to === role)));
   const usable = (n: StoryNode) => !n.flags.includes("missing") && n.id !== "dungeon:*" && n.kind !== "board" && LINK_KINDS.has(n.kind);
   const out: RankedIdea[] = [];
 
@@ -122,7 +132,8 @@ export function rankIdeas(patterns: StoryPattern[], graph: StoryGraph, input: St
       out.push({ key, idea: { ...base, prefill }, score, reasons, ghosts });
     }
   }
-  out.sort((a, b) => b.score - a.score || a.idea.pattern.id.localeCompare(b.idea.pattern.id) || a.idea.anchor.localeCompare(b.idea.anchor));
+  const tie = new Map(out.map((r) => [r, rand ? rand() : 0]));
+  out.sort((a, b) => b.score - a.score || tie.get(a)! - tie.get(b)! || a.idea.pattern.id.localeCompare(b.idea.pattern.id) || a.idea.anchor.localeCompare(b.idea.anchor));
   // Variety: one per starting card first, then the rest.
   const seen = new Set<string>();
   const first = out.filter((r) => !seen.has(r.idea.anchor) && seen.add(r.idea.anchor));

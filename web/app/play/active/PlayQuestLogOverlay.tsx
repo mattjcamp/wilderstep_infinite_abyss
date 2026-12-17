@@ -107,9 +107,10 @@ export function PlayQuestLogOverlay({
     }
     const steps = ((q as unknown as { steps?: QuestStep[] }).steps ?? []);
     const done = doneSet(id, steps, questStepProgress, questStepsDone);
+    const isDone = (s: QuestStep, i: number) => done.has(s.id ?? `__idx_${i}`);
     const complete =
       steps.length > 0 &&
-      steps.every((s, i) => done.has(s.id ?? `__idx_${i}`));
+      ((q as unknown as { complete_on?: string }).complete_on === "any" ? steps.some(isDone) : steps.every(isDone));
     if (complete) completeRewardsPending.push(q);
     else active.push(q);
   }
@@ -215,7 +216,8 @@ function QuestSection({
               (n, _s, i) => (done.has(stepId(i)) ? n + 1 : n),
               0,
             );
-            const complete = stepCount > 0 && doneCount >= stepCount;
+            const choice = (q as unknown as { complete_on?: string }).complete_on === "any";
+            const complete = stepCount > 0 && (choice ? doneCount > 0 : doneCount >= stepCount);
             // First incomplete step = the one we surface as "current"
             // (description hint), matching the painted log.
             const firstIncompleteIdx = complete
@@ -236,7 +238,9 @@ function QuestSection({
                   ? "Turned in"
                   : complete
                     ? "Complete"
-                    : `${doneCount}/${stepCount} steps`;
+                    : choice
+                      ? "Choose one"
+                      : `${doneCount}/${stepCount} steps`;
             const allDone =
               stateTag === "rewards-pending" || stateTag === "turned-in";
             return (

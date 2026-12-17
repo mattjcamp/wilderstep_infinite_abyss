@@ -165,4 +165,12 @@ describe("questSteps — isQuestBodyComplete", () => {
   it("treats a zero-step quest as not complete", () => {
     expect(isQuestBodyComplete({}, { id: "empty", steps: [] })).toBe(false);
   });
+
+  it("a choice (completeOn any) is complete once any one step is", () => {
+    const choice = { ...ratQuest, completeOn: "any" as const };
+    expect(isQuestBodyComplete({}, choice)).toBe(false);
+    expect(isQuestBodyComplete({ questStepsDone: { rats: ["rats_step_3"] } }, choice)).toBe(true);
+    expect(markStepDone({}, choice, "rats_step_2").questNowComplete).toBe(true);
+    expect(markStepDone({}, ratQuest, "rats_step_2").questNowComplete).toBe(false);
+  });
 });

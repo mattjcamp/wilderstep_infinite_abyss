@@ -453,7 +453,12 @@ the same board.
    *Reveal* (strings kept out of dialog until the payoff quest is done;
    then the teller says them, or the quest's turn-in does). Edited with
    pickers on the Story Situations screen; written in `patterns.json`
-   as `category`, `payoff` and `reveal`.
+   as `category`, `payoff` and `reveal`. A payoff can be a *choice*
+   ("rescue first or second", `payoff.or`): its quest gets
+   `complete_on: "any"`, one step per person, and whichever the party
+   reaches first is the one saved. The main villain never gives a
+   situation's quest or is its target, and a situation's own quest is
+   always a new one.
 5. **Make rule from a selection.** **Built (Dec 2026):** shift-click cards
    on the Story Board (numbered in pick order), then **Make rule**. Each
    card becomes a role named for its kind ("foe", "event", "thing", "other

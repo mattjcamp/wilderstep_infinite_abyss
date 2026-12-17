@@ -1147,6 +1147,19 @@ describe("return_to_giver + meet steps", () => {
     expect(last?.questCompleted).toBe(true);
     expect(states.get("intro")!.status).toBe("completed");
   });
+
+  it("complete_on any: a choice is done when the first step is", () => {
+    const defs = parseQuestsFile({ quests: [{ ...raw.quests[0], id: "choice", complete_on: "any" }] });
+    expect(defs[0].completeOn).toBe("any");
+    expect(parseQuestsFile(raw)[0].completeOn).toBe("all");
+    const states = new Map<string, QuestState>();
+    ensureQuestStates(defs, states);
+    states.get("choice")!.status = "active";
+    expect(creditQuestMeet(defs, states, "choice", 1)?.questCompleted).toBe(true);
+    expect(states.get("choice")!.status).toBe("completed");
+    // The other side can't be taken any more.
+    expect(creditQuestMeet(defs, states, "choice", 0)).toBeNull();
+  });
 });
 
 describe("clear_dungeon steps", () => {

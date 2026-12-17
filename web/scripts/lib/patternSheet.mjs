@@ -110,7 +110,9 @@ export function parseAdd(text, roleNames) {
 
 /**
  * Read a Payoff cell. Returns the payoff ({ quest, objective?, target?,
- * giver?, unlocks? }) or null when blank; problems go to `warn`.
+ * or?, giver?, unlocks? }); "rescue first or second" makes the quest a
+ * choice: whichever the party reaches first is the one saved. Null when
+ * blank; problems go to `warn`.
  * @param {string} text
  * @param {Array<{name: string, kinds: string[]}>} roles
  * @param {(m: string) => void} warn
@@ -128,9 +130,12 @@ export function parsePayoff(text, roles, warn) {
     const t = lc(it);
     const obj = Object.keys(OBJECTIVES).find((o) => t === o || t.startsWith(o + " "));
     if (obj) {
-      const target = roleAfter(t, obj);
+      // "rescue first or second": a choice between two roles.
+      const rest = t.slice(obj.length).trim();
+      const or = names.map((n) => ({ n, m: names.find((o) => rest === `${n} or ${o}`) })).find((x) => x.m);
+      const target = or ? or.n : roleAfter(t, obj);
       if (!target) warn(`payoff "${it}" needs a role after "${obj}".`);
-      else Object.assign(out, { objective: obj, target });
+      else Object.assign(out, { objective: obj, target, ...(or ? { or: or.m } : {}) });
     } else if (t.startsWith("given by")) {
       const giver = roleAfter(t, "given by");
       if (!giver) warn(`payoff "${it}" needs a role after "given by".`);
@@ -153,7 +158,7 @@ export function parsePayoff(text, roles, warn) {
       return null;
     }
   }
-  return { quest: out.quest, ...(out.objective ? { objective: out.objective, target: out.target } : {}), ...(out.giver ? { giver: out.giver } : {}), ...(out.unlocks ? { unlocks: out.unlocks } : {}) };
+  return { quest: out.quest, ...(out.objective ? { objective: out.objective, target: out.target, ...(out.or ? { or: out.or } : {}) } : {}), ...(out.giver ? { giver: out.giver } : {}), ...(out.unlocks ? { unlocks: out.unlocks } : {}) };
 }
 
 /** The Adds strings a payoff stands for (the game reads these). */
@@ -162,6 +167,7 @@ export function payoffAdds(payoff) {
   return [
     ...(payoff.giver ? [{ from: payoff.giver, rel: "gives", to: payoff.quest }] : []),
     ...(payoff.objective ? [{ from: payoff.quest, rel: OBJECTIVES[payoff.objective], to: payoff.target }] : []),
+    ...(payoff.objective && payoff.or ? [{ from: payoff.quest, rel: OBJECTIVES[payoff.objective], to: payoff.or }] : []),
     ...(payoff.unlocks ? [{ from: payoff.quest, rel: "unlocks", to: payoff.unlocks }] : []),
   ];
 }
@@ -170,7 +176,7 @@ export function payoffAdds(payoff) {
 export function payoffText(payoff) {
   if (!payoff) return "";
   return [
-    ...(payoff.objective ? [`${payoff.objective} ${payoff.target}`] : []),
+    ...(payoff.objective ? [`${payoff.objective} ${payoff.target}${payoff.or ? ` or ${payoff.or}` : ""}`] : []),
     ...(payoff.giver ? [`given by ${payoff.giver}`] : []),
     ...(payoff.unlocks ? [`unlocks ${payoff.unlocks}`] : []),
     `quest ${payoff.quest}`,

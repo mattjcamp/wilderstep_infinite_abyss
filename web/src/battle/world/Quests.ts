@@ -309,6 +309,18 @@ export interface QuestDef {
    *  then. JSON key: `requires`. Ids of quests that don't exist are
    *  ignored, so a typo never locks a quest forever. */
   requires: string[];
+  /** "all" (the default): the quest is done when every step is.
+   *  "any": a choice — the first step done finishes the quest and the
+   *  others are left undone for good ("save one of them"). JSON key:
+   *  `complete_on`. */
+  completeOn: "all" | "any";
+}
+
+/** Whether the quest's steps say it is done: every step, or (a choice,
+ *  `complete_on: "any"`) any one of them. */
+export function questStepsDone(def: Pick<QuestDef, "completeOn">, state: Pick<QuestState, "stepProgress">): boolean {
+  const p = state.stepProgress;
+  return p.length > 0 && (def.completeOn === "any" ? p.some(Boolean) : p.every(Boolean));
 }
 
 /** Whether `def` is offered yet: every quest it `requires` (that the
@@ -571,6 +583,8 @@ interface RawQuest {
   boards?: unknown;
   /** Quests to turn in first — see {@link QuestDef.requires}. */
   requires?: unknown;
+  /** "any" makes the quest a choice — see {@link QuestDef.completeOn}. */
+  complete_on?: unknown;
 }
 
 /** Top-level envelope. v2 quests.json wraps the list as
@@ -777,6 +791,7 @@ function fromRaw(raw: RawQuest): QuestDef | null {
     startTriggers: parseStartTriggers(raw.start_triggers),
     boards: coerceStringArray(raw.boards),
     requires: coerceStringArray(raw.requires).map((s) => s.trim()).filter(Boolean),
+    completeOn: raw.complete_on === "any" ? "any" : "all",
   };
 }
 
@@ -1197,7 +1212,7 @@ export function creditQuestKill(
   if (killsSoFar >= step.count) {
     state.stepProgress[stepIdx] = true;
     stepCompleted = true;
-    if (state.stepProgress.length > 0 && state.stepProgress.every((p) => p)) {
+    if (questStepsDone(def, state)) {
       state.status = "completed";
       questCompleted = true;
     }
@@ -1277,7 +1292,7 @@ export function creditQuestRetrieve(
   if (state.stepProgress[stepIdx]) return null;
   state.stepProgress[stepIdx] = true;
   let questCompleted = false;
-  if (state.stepProgress.length > 0 && state.stepProgress.every((p) => p)) {
+  if (questStepsDone(def, state)) {
     state.status = "completed";
     questCompleted = true;
   }
@@ -1337,7 +1352,7 @@ export function creditQuestDiscover(
   if (state.stepProgress[stepIdx]) return null;
   state.stepProgress[stepIdx] = true;
   let questCompleted = false;
-  if (state.stepProgress.length > 0 && state.stepProgress.every((p) => p)) {
+  if (questStepsDone(def, state)) {
     state.status = "completed";
     questCompleted = true;
   }
@@ -1381,7 +1396,7 @@ export function creditQuestMeet(
   if (state.stepProgress[stepIdx]) return null;
   state.stepProgress[stepIdx] = true;
   let questCompleted = false;
-  if (state.stepProgress.length > 0 && state.stepProgress.every((p) => p)) {
+  if (questStepsDone(def, state)) {
     state.status = "completed";
     questCompleted = true;
   }
@@ -1446,7 +1461,7 @@ export function creditQuestClearDungeon(
   let questCompleted = false;
   if (stepCompleted) {
     state.stepProgress[stepIdx] = true;
-    if (state.stepProgress.length > 0 && state.stepProgress.every((p) => p)) {
+    if (questStepsDone(def, state)) {
       state.status = "completed";
       questCompleted = true;
     }
