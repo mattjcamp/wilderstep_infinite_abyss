@@ -141,8 +141,9 @@ export interface DialogLine {
 export function dialogFor(personId: string, name: string, story: StoryAnnotations, labelOf: (id: string) => string | undefined): DialogLine[] {
   const lines: DialogLine[] = [];
   const say = (title: string, text: string) => lines.push({ id: `rolled_${lines.length + 1}`, title, text });
-  const mine = story.strings.filter((s) => s.from === personId && !SILENT.has(s.rel.toLowerCase()));
-  const theirs = story.strings.filter((s) => s.to === personId && !SILENT.has(s.rel.toLowerCase()));
+  // A hidden truth (a situation's Reveal) isn't said until its quest is done.
+  const mine = story.strings.filter((s) => s.from === personId && !s.hidden && !SILENT.has(s.rel.toLowerCase()));
+  const theirs = story.strings.filter((s) => s.to === personId && !s.hidden && !SILENT.has(s.rel.toLowerCase()));
   const about = (id: string) => labelOf(id);
   for (const s of mine) {
     const o = about(s.to);

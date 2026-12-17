@@ -14,19 +14,22 @@
  * Pure.
  */
 
-import { CHECKS, FRAGMENT_KINDS, patternsFromSheets, PATTERNS_TAB, ROLE_KINDS, SETS } from "../../scripts/lib/patternSheet.mjs";
+import { CATEGORIES, CHECKS, FRAGMENT_KINDS, OBJECTIVES, patternsFromSheets, PATTERNS_TAB, payoffText, revealText, ROLE_KINDS, SETS } from "../../scripts/lib/patternSheet.mjs";
 import type { StoryGraph, StoryInput } from "./derive";
-import { ideasFor, normalizePatterns, type StoryPattern } from "./ideas";
+import { ideasFor, normalizePatterns, withPayoffAdds, type StoryPattern } from "./ideas";
 
 export const RULE_ROLE_KINDS = ROLE_KINDS as string[];
 /** Checks a rule can look for; `true` = takes an argument ("has fears"). */
 export const RULE_CHECKS = CHECKS as Record<string, boolean>;
 export const RULE_SETS = SETS as string[];
 export const RULE_FRAGMENT_KINDS = FRAGMENT_KINDS as string[];
+export const RULE_CATEGORIES = CATEGORIES as string[];
+/** Payoff objectives: what the player does to the target role. */
+export const RULE_OBJECTIVES = Object.keys(OBJECTIVES) as Array<"meet" | "rescue" | "defeat">;
 
 /** The Patterns tab's columns, in the sheet's order. */
 export const SHEET_COLUMNS = [
-  "ID", "Name", "Description", "Shape", "Roles", "Starts from", "Fits when", "Adds", "Prompts", "Fragments", "Theme", "Tone", "Writer", "Status", "Notes",
+  "ID", "Name", "Category", "Description", "Shape", "Roles", "Starts from", "Fits when", "Adds", "Payoff", "Reveal", "Prompts", "Fragments", "Theme", "Tone", "Writer", "Status", "Notes",
 ] as const;
 export type SheetColumn = (typeof SHEET_COLUMNS)[number];
 export type SheetRow = Record<SheetColumn, string>;
@@ -39,12 +42,15 @@ export function ruleToRow(p: Rule): SheetRow {
   return {
     ID: p.id,
     Name: p.name,
+    Category: p.category ?? "",
     Description: p.description ?? "",
     Shape: p.shape,
     Roles: p.roles.map((r) => `${r.name}: ${r.kinds.join(", ")}`).join("; "),
     "Starts from": p.starts_from,
     "Fits when": p.fits_when.map((c) => (c.arg ? `${c.check} ${c.arg}` : c.check)).join("; "),
     Adds: p.adds.map((a) => ("set" in a ? `set: ${a.set}` : `${a.from} ${a.rel} ${a.to}`)).join("; "),
+    Payoff: payoffText(p.payoff ?? null),
+    Reveal: revealText(p.reveal ?? null),
     Prompts: Object.entries(p.prompts).map(([k, v]) => `${k}: ${v}`).join("; "),
     Fragments: p.fragments.map((f) => `${f.role}: ${f.kind}${f.type ? ` ${f.type}` : ""}`).join("; "),
     Theme: p.theme ?? "",
@@ -58,7 +64,7 @@ export function ruleToRow(p: Rule): SheetRow {
 /** The imported patterns as rules, keeping the cells the game doesn't
  *  use (tone, writer, notes) so a copied row doesn't blank them. */
 export function importedRules(raw: unknown): Rule[] {
-  const rules = normalizePatterns(raw) as Rule[];
+  const rules = normalizePatterns(raw, { payoff: false }) as Rule[];
   const list = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? (raw as { patterns?: unknown }).patterns : null;
   const byId = new Map<string, Record<string, unknown>>();
   for (const x of Array.isArray(list) ? list : []) {
@@ -89,7 +95,7 @@ export function rowToRule(row: SheetRow): { rule: Rule | null; warnings: string[
   const raw = r.patterns[0] as Record<string, unknown> | undefined;
   const warnings = (r.warnings as string[]).map((w) => w.replace(/^Patterns row 2 \([^)]*\): |^Patterns row 2: /, ""));
   if (!raw) return { rule: null, warnings: warnings.length ? warnings : ["Give the rule a name or a shape."] };
-  const [rule] = normalizePatterns([{ ...raw, status: raw.status === "Cut" ? "" : raw.status }]) as Rule[];
+  const [rule] = normalizePatterns([{ ...raw, status: raw.status === "Cut" ? "" : raw.status }], { payoff: false }) as Rule[];
   for (const k of ["description", "tone", "writer", "notes"] as const) if (typeof raw[k] === "string") rule[k] = raw[k] as string;
   if (raw.status === "Cut" || String(raw.status ?? "").toLowerCase() === "cut") rule.status = "Cut";
   return { rule, warnings };
@@ -140,7 +146,7 @@ export function ruleProblems(p: Rule): string[] {
   let grew = true;
   while (grew) {
     grew = false;
-    for (const a of p.adds) {
+    for (const a of withPayoffAdds(p).adds) {
       if ("set" in a) continue;
       if (joined.has(a.from) !== joined.has(a.to)) {
         joined.add(a.from).add(a.to);
@@ -153,6 +159,8 @@ export function ruleProblems(p: Rule): string[] {
   if (!p.starts_from && p.fits_when.length) out.push("A premise starts from nothing, so its checks are never used.");
   const unused = [...names].filter((n) => n !== p.starts_from && !new RegExp(`\\[${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\]`, "i").test(p.shape));
   if (p.shape && unused.length) out.push(`The shape doesn't mention ${unused.map((n) => `[${n}]`).join(", ")}.`);
+  if (p.starts_from && !p.payoff) out.push("No payoff yet: say what the player does (rescue, meet or defeat a role) so the situation becomes a quest.");
+  else if (p.payoff && !p.payoff.objective) out.push(`The payoff quest [${p.payoff.quest}] has no objective yet (rescue, meet or defeat a role).`);
   return out;
 }
 
@@ -163,7 +171,7 @@ export const isPremise = (p: StoryPattern) => !p.starts_from;
 /** Cards on this module's board the rule fits (would show as an Idea). */
 export function ruleFits(p: StoryPattern, graph: StoryGraph, input: StoryInput): Array<{ id: string; label: string; closesHole: boolean }> {
   return graph.nodes.flatMap((n) => {
-    const idea = ideasFor(n.id, [p], graph, input)[0];
+    const idea = ideasFor(n.id, [withPayoffAdds(p)], graph, input)[0];
     return idea ? [{ id: n.id, label: n.label, closesHole: idea.closes.length > 0 }] : [];
   });
 }
@@ -261,6 +269,10 @@ export function renameRole(p: Rule, from: string, to: string): Rule {
     adds: p.adds.map((a) => ("set" in a ? a : { ...a, from: r(a.from), to: r(a.to) })),
     prompts: Object.fromEntries(Object.entries(p.prompts).map(([k, v]) => [r(k), v])),
     fragments: p.fragments.map((f) => ({ ...f, role: r(f.role) })),
+    ...(p.payoff
+      ? { payoff: Object.fromEntries(Object.entries(p.payoff).map(([k, v]) => [k, k === "objective" ? v : r(v as string)])) as Rule["payoff"] }
+      : {}),
+    ...(p.reveal ? { reveal: { hidden: p.reveal.hidden.map((a) => ({ ...a, from: r(a.from), to: r(a.to) })), ...(p.reveal.by ? { by: r(p.reveal.by) } : {}) } } : {}),
   };
 }
 
@@ -274,6 +286,19 @@ export function removeRole(p: Rule, name: string): Rule {
     adds: p.adds.filter((a) => "set" in a || (a.from !== name && a.to !== name)),
     prompts: Object.fromEntries(Object.entries(p.prompts).filter(([k]) => k !== name)),
     fragments: p.fragments.filter((f) => f.role !== name),
+    payoff: (() => {
+      const po = p.payoff;
+      if (!po || po.quest === name) return undefined;
+      const next = { ...po };
+      if (next.target === name) delete next.objective, delete next.target;
+      if (next.giver === name) delete next.giver;
+      if (next.unlocks === name) delete next.unlocks;
+      return next;
+    })(),
+    reveal: (() => {
+      const hidden = (p.reveal?.hidden ?? []).filter((a) => a.from !== name && a.to !== name);
+      return hidden.length ? { hidden, ...(p.reveal?.by && p.reveal.by !== name ? { by: p.reveal.by } : {}) } : undefined;
+    })(),
   };
 }
 

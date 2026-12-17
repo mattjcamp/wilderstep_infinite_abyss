@@ -95,7 +95,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
   const rand = layerRng(seed, "cast");
   const pick = <T,>(xs: T[]): T => xs[Math.floor(rand() * xs.length)];
   const log: string[] = [];
-  const story: StoryAnnotations = { ...roll.story, cards: [...roll.story.cards], strings: roll.story.strings.map((s) => ({ ...s })) };
+  const story: StoryAnnotations = { ...roll.story, cards: [...roll.story.cards], strings: roll.story.strings.map((s) => ({ ...s, ...(s.hidden ? { hidden: { ...s.hidden } } : {}) })) };
   const quests = roll.quests.map((q) => ({ ...q }));
   const lore = roll.lore.map((l) => ({ ...l }));
   const dungeons: Rec[] = [];
@@ -112,6 +112,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     for (const s of story.strings) {
       if (s.from === card.id) s.from = realId;
       if (s.to === card.id) s.to = realId;
+      if (s.hidden?.told_by === card.id) s.hidden = { ...s.hidden, told_by: realId };
     }
     pins.add(realId);
   };
@@ -560,6 +561,28 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
       ties: tiesOf(giverKey, new Set([antKey])),
     }, fragments, talkRand);
     pleaStep.meet_dialog = talk.start;
+  }
+
+  // Reveals: a truth hidden by a situation comes out when its quest is
+  // done — said by the teller when they're the one the party meets,
+  // else at the turn-in.
+  for (const q of quests) {
+    const qid = `quest:${str(q.id)}`;
+    const truths = story.strings.filter((s) => s.hidden?.by_quest === qid);
+    if (!truths.length) continue;
+    const said = truths
+      .map((s) => {
+        const a = labelOf(s.from);
+        const b = labelOf(s.to);
+        return a && b ? `${a} ${s.rel.toLowerCase()} ${b}.` : null;
+      })
+      .filter((x): x is string => !!x);
+    if (!said.length) continue;
+    const truth = `The truth: ${said.join(" ")}`;
+    const step = ((q.steps as Rec[] | undefined) ?? []).find((st) => st.kind === "meet" && truths.some((t) => t.hidden?.told_by === `npc:${str(st.npc_id)}`));
+    if (step) step.meet_dialog = [str(step.meet_dialog), truth].filter(Boolean).join(" ");
+    else q.end_dialog = [str(q.end_dialog), truth].filter(Boolean).join(" ");
+    log.push(`${str(q.name)}: reveals "${said.join(" ")}"`);
   }
 
   // Side quests pay by how deep they send the party: XP, gold and one

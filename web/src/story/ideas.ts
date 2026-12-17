@@ -17,6 +17,7 @@
 
 import type { StoryGraph, StoryInput, StoryNode, StoryNodeKind } from "./derive";
 import { DRAWN_KINDS } from "./derive";
+import { payoffAdds as sheetPayoffAdds } from "../../scripts/lib/patternSheet.mjs";
 
 type Rec = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "");
@@ -26,6 +27,20 @@ export interface PatternRole {
   kinds: string[];
 }
 export type PatternAdd = { from: string; rel: string; to: string } | { set: string };
+/** What the player does: the quest role's objective (meet, rescue or
+ *  defeat a role), who gives it and the quest it opens. */
+export interface PatternPayoff {
+  quest: string;
+  objective?: "meet" | "rescue" | "defeat";
+  target?: string;
+  giver?: string;
+  unlocks?: string;
+}
+/** Strings kept hidden until the payoff quest is done, and who tells. */
+export interface PatternReveal {
+  hidden: Array<{ from: string; rel: string; to: string }>;
+  by?: string;
+}
 export interface StoryPattern {
   id: string;
   name: string;
@@ -38,10 +53,26 @@ export interface StoryPattern {
   fragments: Array<{ role: string; kind: string; type?: string }>;
   status?: string;
   theme?: string;
+  category?: string;
+  payoff?: PatternPayoff;
+  reveal?: PatternReveal;
 }
 
-/** Tolerant reader for patterns.json's records. */
-export function normalizePatterns(raw: unknown): StoryPattern[] {
+/** The strings a payoff stands for (gives / meet / defeat / unlocks). */
+export const payoffAdds = (payoff: PatternPayoff | undefined): Array<{ from: string; rel: string; to: string }> =>
+  sheetPayoffAdds(payoff ?? null) as Array<{ from: string; rel: string; to: string }>;
+
+/** The pattern as the game reads it: its Adds plus the strings its
+ *  Payoff stands for (once each). */
+export function withPayoffAdds(p: StoryPattern): StoryPattern {
+  const extra = payoffAdds(p.payoff).filter((x) => !p.adds.some((a) => "rel" in a && a.from === x.from && a.rel === x.rel && a.to === x.to));
+  return extra.length ? { ...p, adds: [...p.adds, ...extra] } : p;
+}
+
+/** Tolerant reader for patterns.json's records. The game reads each
+ *  pattern with its Payoff's strings added to its Adds; the Story
+ *  Situations editor reads them apart (`payoff: false`). */
+export function normalizePatterns(raw: unknown, opts: { payoff?: boolean } = {}): StoryPattern[] {
   const list = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? (raw as Rec).patterns : null;
   if (!Array.isArray(list)) return [];
   return list.flatMap((p): StoryPattern[] => {
@@ -53,8 +84,9 @@ export function normalizePatterns(raw: unknown): StoryPattern[] {
       .map((x) => ({ name: str(x.name), kinds: (Array.isArray(x.kinds) ? x.kinds : []).map(str).filter(Boolean) }))
       .filter((x) => x.name);
     if (!id || !roles.length || str(r.status).toLowerCase() === "cut") return [];
-    return [
-      {
+    const payoff = r.payoff && typeof r.payoff === "object" && str((r.payoff as Rec).quest) ? (r.payoff as PatternPayoff) : undefined;
+    const reveal = r.reveal && typeof r.reveal === "object" && Array.isArray((r.reveal as Rec).hidden) ? (r.reveal as PatternReveal) : undefined;
+    const pat: StoryPattern = {
         id,
         name: str(r.name) || id,
         shape: str(r.shape),
@@ -66,8 +98,11 @@ export function normalizePatterns(raw: unknown): StoryPattern[] {
         fragments: (Array.isArray(r.fragments) ? r.fragments : []) as StoryPattern["fragments"],
         ...(str(r.status) ? { status: str(r.status) } : {}),
         ...(str(r.theme) ? { theme: str(r.theme) } : {}),
-      },
-    ];
+        ...(str(r.category) ? { category: str(r.category) } : {}),
+        ...(payoff ? { payoff } : {}),
+        ...(reveal ? { reveal } : {}),
+      };
+    return [opts.payoff === false ? pat : withPayoffAdds(pat)];
   });
 }
 
@@ -224,6 +259,8 @@ export interface IdeaForm {
 }
 
 export interface IdeaPlan {
+  /** The card each role ended up as (existing or made here). */
+  roleCards: Record<string, string>;
   /** Drawn cards to add. */
   cards: Array<{ id: string; kind: StoryNodeKind; label: string; note?: string }>;
   /** New quest records (module quests draft). */
@@ -233,7 +270,7 @@ export interface IdeaPlan {
   /** Changes to existing quests: id → patch fn applied to the record. */
   questEdits: Array<{ questId: string; edit: (q: Rec) => Rec }>;
   /** Drawn strings to add. */
-  strings: Array<{ from: string; to: string; rel: string }>;
+  strings: Array<{ from: string; to: string; rel: string; hidden?: { by_quest: string; told_by?: string } }>;
   /** Lore to make readable where the pattern says it is found (on a map
    *  object — spot null = no free object found, place it by hand — or in
    *  a dungeon's lore list), and quests to put on their giver's cell. */
@@ -289,7 +326,7 @@ function uniqueId(base: string, taken: Set<string>): string {
  */
 export function planIdea(idea: StoryIdea, form: IdeaForm, g: StoryGraph, input: StoryInput): IdeaPlan {
   const p = idea.pattern;
-  const plan: IdeaPlan = { cards: [], quests: [], lore: [], questEdits: [], strings: [], placements: [] };
+  const plan: IdeaPlan = { roleCards: {}, cards: [], quests: [], lore: [], questEdits: [], strings: [], placements: [] };
   const takenCards = new Set(g.nodes.map((n) => n.id));
   const takenQuests = new Set(input.quests.map((q) => str(q.id)));
   const takenLore = new Set(input.lore.map((l) => str(l.id)));
@@ -323,6 +360,7 @@ export function planIdea(idea: StoryIdea, form: IdeaForm, g: StoryGraph, input: 
     }
   }
 
+  plan.roleCards = cardFor;
   const realId = (cardId: string, prefix: string) => (cardId.startsWith(prefix) ? cardId.slice(prefix.length) : null);
   const newQuest = (cardId: string) => plan.quests.find((q) => `quest:${q.id}` === cardId);
   /** Apply a change to a quest, new (in the plan) or existing (an edit). */
@@ -430,7 +468,10 @@ export function planIdea(idea: StoryIdea, form: IdeaForm, g: StoryGraph, input: 
       plan.strings.push({ from, to, rel: a.rel });
       continue;
     }
-    plan.strings.push({ from, to, rel: a.rel });
+    const hide = p.reveal?.hidden.some((h) => h.from === a.from && h.rel === a.rel && h.to === a.to);
+    const byQuest = p.payoff ? cardFor[p.payoff.quest] : undefined;
+    const teller = p.reveal?.by ? cardFor[p.reveal.by] : undefined;
+    plan.strings.push({ from, to, rel: a.rel, ...(hide && byQuest ? { hidden: { by_quest: byQuest, ...(teller ? { told_by: teller } : {}) } } : {}) });
   }
   return plan;
 }

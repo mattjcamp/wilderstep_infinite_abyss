@@ -13,6 +13,15 @@
  *   Adds        villain caused theft; theft took sacred thing; set: locked line
  *   Prompts     sacred thing: What did they take?
  *   Fragments   theft: history Theft
+ *   Category    Twist        (free label: Premise, Twist, Side quest…)
+ *   Payoff      rescue captive; given by kin; unlocks next quest
+ *               (what the player does: one quest role's objective —
+ *               meet, rescue or defeat a role — who gives it, and the
+ *               quest it opens. "quest <role>" names the quest role
+ *               when the situation has more than one.)
+ *   Reveal      culprit caused crime; told by innocent
+ *               (strings from Adds that stay hidden until the payoff
+ *               quest is done, and who tells the truth then)
  *
  * Columns are matched by header text, not position. Pure — no file
  * access — so it's unit-tested directly.
@@ -42,6 +51,12 @@ export const CHECKS = {
 /** Changes an "Adds" item can make besides a string ("set: …"). */
 export const SETS = ["locked line"];
 
+/** What a payoff quest asks of the player, as a quest relation. */
+export const OBJECTIVES = { meet: "meet", rescue: "meet", defeat: "defeat" };
+
+/** Suggested Category labels (any text is allowed). */
+export const CATEGORIES = ["Premise", "Twist", "Side quest"];
+
 /** Fragment kinds a "Fragments" item can name. */
 export const FRAGMENT_KINDS = ["history", "plot", "twist", "npc", "dialog", "lore", "place", "name"];
 
@@ -61,6 +76,9 @@ const COLS = {
   writer: "writer",
   status: "status",
   notes: "notes",
+  category: "category",
+  payoff: "payoff",
+  reveal: "reveal",
 };
 
 const cellText = (v) => (v === null || v === undefined ? "" : String(v).trim());
@@ -88,6 +106,106 @@ export function parseAdd(text, roleNames) {
   if (!to) return null;
   const rel = rest.slice(0, rest.length - to.length - 1).trim();
   return rel ? { from, rel, to } : null;
+}
+
+/**
+ * Read a Payoff cell. Returns the payoff ({ quest, objective?, target?,
+ * giver?, unlocks? }) or null when blank; problems go to `warn`.
+ * @param {string} text
+ * @param {Array<{name: string, kinds: string[]}>} roles
+ * @param {(m: string) => void} warn
+ */
+export function parsePayoff(text, roles, warn) {
+  const parts = items(text);
+  if (!parts.length) return null;
+  const names = roles.map((r) => r.name).sort((a, b) => b.length - a.length);
+  const roleAfter = (t, word) => {
+    const rest = t.slice(word.length).trim();
+    return names.find((n) => n === rest) ?? null;
+  };
+  const out = {};
+  for (const it of parts) {
+    const t = lc(it);
+    const obj = Object.keys(OBJECTIVES).find((o) => t === o || t.startsWith(o + " "));
+    if (obj) {
+      const target = roleAfter(t, obj);
+      if (!target) warn(`payoff "${it}" needs a role after "${obj}".`);
+      else Object.assign(out, { objective: obj, target });
+    } else if (t.startsWith("given by")) {
+      const giver = roleAfter(t, "given by");
+      if (!giver) warn(`payoff "${it}" needs a role after "given by".`);
+      else out.giver = giver;
+    } else if (t.startsWith("unlocks")) {
+      const next = roleAfter(t, "unlocks");
+      if (!next) warn(`payoff "${it}" needs a role after "unlocks".`);
+      else out.unlocks = next;
+    } else if (t.startsWith("quest")) {
+      const q = roleAfter(t, "quest");
+      if (!q) warn(`payoff "${it}" needs a role after "quest".`);
+      else out.quest = q;
+    } else warn(`payoff "${it}" isn't one of: ${Object.keys(OBJECTIVES).join(", ")} <role>; given by <role>; unlocks <role>; quest <role>.`);
+  }
+  if (!out.quest) {
+    const quests = roles.filter((r) => r.kinds.length === 1 && r.kinds[0] === "quest" && r.name !== out.unlocks);
+    if (quests.length === 1) out.quest = quests[0].name;
+    else {
+      warn(quests.length ? `payoff: say which quest with "quest <role>".` : `payoff: add a role of kind quest for it.`);
+      return null;
+    }
+  }
+  return { quest: out.quest, ...(out.objective ? { objective: out.objective, target: out.target } : {}), ...(out.giver ? { giver: out.giver } : {}), ...(out.unlocks ? { unlocks: out.unlocks } : {}) };
+}
+
+/** The Adds strings a payoff stands for (the game reads these). */
+export function payoffAdds(payoff) {
+  if (!payoff) return [];
+  return [
+    ...(payoff.giver ? [{ from: payoff.giver, rel: "gives", to: payoff.quest }] : []),
+    ...(payoff.objective ? [{ from: payoff.quest, rel: OBJECTIVES[payoff.objective], to: payoff.target }] : []),
+    ...(payoff.unlocks ? [{ from: payoff.quest, rel: "unlocks", to: payoff.unlocks }] : []),
+  ];
+}
+
+/** Payoff back to its cell text. */
+export function payoffText(payoff) {
+  if (!payoff) return "";
+  return [
+    ...(payoff.objective ? [`${payoff.objective} ${payoff.target}`] : []),
+    ...(payoff.giver ? [`given by ${payoff.giver}`] : []),
+    ...(payoff.unlocks ? [`unlocks ${payoff.unlocks}`] : []),
+    `quest ${payoff.quest}`,
+  ].join("; ");
+}
+
+/**
+ * Read a Reveal cell: strings (which must be in Adds) hidden until the
+ * payoff quest is done, and who tells. Null when blank.
+ */
+export function parseReveal(text, roleNames, adds, warn) {
+  const parts = items(text);
+  if (!parts.length) return null;
+  const hidden = [];
+  let by;
+  for (const it of parts) {
+    const t = lc(it);
+    if (t.startsWith("told by")) {
+      const who = t.slice(7).trim();
+      if (!roleNames.includes(who)) warn(`reveal "${it}": "${who}" isn't in Roles.`);
+      else by = who;
+      continue;
+    }
+    const a = parseAdd(it, roleNames);
+    if (!a || a.set) warn(`reveal "${it}": write a string from Adds ("[role] relation [role]") or "told by [role]".`);
+    else if (!adds.some((x) => x.from === a.from && x.rel === a.rel && x.to === a.to)) warn(`reveal "${it}" isn't one of the Adds strings.`);
+    else hidden.push(a);
+  }
+  return hidden.length ? { hidden, ...(by ? { by } : {}) } : null;
+}
+
+/** Reveal back to its cell text. */
+export function revealText(reveal) {
+  if (!reveal) return "";
+  return [...reveal.hidden.map((a) => `${a.from} ${a.rel} ${a.to}`), ...(reveal.by ? [`told by ${reveal.by}`] : [])].join("; ");
 }
 
 /**
@@ -202,6 +320,10 @@ export function patternsFromSheets(sheets) {
       fragments.push({ role: kv[0], kind, ...(type && lc(type) !== "any" ? { type } : {}) });
     }
 
+    const payoff = raw.payoff ? parsePayoff(raw.payoff, roles, (m) => warn(`${at}: ${m}`)) : null;
+    const reveal = raw.reveal ? parseReveal(raw.reveal, roleNames, [...adds, ...payoffAdds(payoff)], (m) => warn(`${at}: ${m}`)) : null;
+    if (reveal && !payoff) warn(`${at}: a Reveal needs a Payoff (the truth comes out when its quest is done).`);
+
     const rec = {
       id,
       name: raw.name || id,
@@ -212,8 +334,10 @@ export function patternsFromSheets(sheets) {
       adds,
       prompts,
       fragments,
+      ...(payoff ? { payoff } : {}),
+      ...(reveal ? { reveal } : {}),
     };
-    for (const k of ["description", "theme", "tone", "writer", "status", "notes"]) if (raw[k]) rec[k] = raw[k];
+    for (const k of ["category", "description", "theme", "tone", "writer", "status", "notes"]) if (raw[k]) rec[k] = raw[k];
     out.patterns.push(rec);
     if (raw.status === "Ready") out.ready++;
   }

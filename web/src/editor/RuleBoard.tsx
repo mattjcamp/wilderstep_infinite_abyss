@@ -15,7 +15,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { deriveStoryGraph, storyInputFromModule, SUGGESTED_RELATIONS, type StoryNodeKind } from "@/story/derive";
-import type { StoryPattern } from "@/story/ideas";
+import { payoffAdds, type PatternPayoff, type StoryPattern } from "@/story/ideas";
 import { loadModuleWithDrafts } from "@/story/questEdits";
 import { loadStory } from "@/story/storyFile";
 import { loadRuleWork as loadWork, saveRuleWork } from "@/story/ruleWork";
@@ -35,7 +35,9 @@ import {
   removeRole,
   renameRole,
   rowToRule,
+  RULE_CATEGORIES,
   RULE_CHECKS,
+  RULE_OBJECTIVES,
   RULE_ROLE_KINDS,
   RULE_SETS,
   isPremise,
@@ -53,13 +55,16 @@ import { KIND_STYLE } from "./StoryBoard";
 const input = "rounded border border-parchment/20 bg-ink/60 px-2 py-1 text-parchment placeholder:text-parchment/40";
 const btn = "rounded border border-parchment/30 px-2 py-1 text-parchment hover:bg-ink/60 disabled:opacity-40";
 const small = "rounded border border-parchment/25 px-1.5 py-0.5 text-[12px] text-parchment hover:bg-ink/60 disabled:opacity-40";
-const LONG: SheetColumn[] = ["Description", "Shape", "Roles", "Fits when", "Adds", "Prompts", "Fragments", "Notes"];
+const LONG: SheetColumn[] = ["Description", "Shape", "Roles", "Fits when", "Adds", "Payoff", "Reveal", "Prompts", "Fragments", "Notes"];
 
 type Rule = StoryPattern;
 const styleOf = (kinds: string[]) => KIND_STYLE[(kinds[0] ?? "event") as StoryNodeKind] ?? KIND_STYLE.event;
 
 /** The ADDS board: every role as a card around a circle, strings as arrows. */
 function AddsBoard({ rule, selected, onSelect }: { rule: Rule; selected: string | null; onSelect: (role: string) => void }) {
+  const key = (a: { from: string; rel: string; to: string }) => `${a.from}|${a.rel}|${a.to}`;
+  const payoffKeys = new Set(payoffAdds(rule.payoff).map(key));
+  const hiddenKeys = new Set((rule.reveal?.hidden ?? []).map(key));
   const W = 560;
   const H = 320;
   const CW = 130;
@@ -73,12 +78,18 @@ function AddsBoard({ rule, selected, onSelect }: { rule: Rule; selected: string 
       return [r.name, { x: W / 2 + rx * Math.cos(a), y: H / 2 + ry * Math.sin(a) }] as const;
     }),
   );
-  const strings = rule.adds.filter((a): a is { from: string; rel: string; to: string } => "rel" in a);
+  const strings = [
+    ...rule.adds.filter((a): a is { from: string; rel: string; to: string } => "rel" in a),
+    ...payoffAdds(rule.payoff).filter((x) => !rule.adds.some((a) => "rel" in a && key(a) === key(x))),
+  ];
   return (
     <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ maxWidth: W }} role="img" aria-label="The situation's cast and connections">
       <defs>
         <marker id="rb-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0,0 L10,5 L0,10 z" fill="#e8c25a" />
+        </marker>
+        <marker id="rb-arrow-payoff" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#6fd39a" />
         </marker>
       </defs>
       {strings.map((s, i) => {
@@ -96,9 +107,13 @@ function AddsBoard({ rule, selected, onSelect }: { rule: Rule; selected: string 
         const my = (a.y + b.y) / 2;
         return (
           <g key={i}>
-            <line x1={a.x} y1={a.y} x2={ex} y2={ey} stroke="#e8c25a" strokeWidth={1.6} markerEnd="url(#rb-arrow)" />
+            <line x1={a.x} y1={a.y} x2={ex} y2={ey} stroke={payoffKeys.has(key(s)) ? "#6fd39a" : "#e8c25a"} strokeWidth={1.6}
+              strokeDasharray={hiddenKeys.has(key(s)) ? "2 4" : undefined}
+              markerEnd={payoffKeys.has(key(s)) ? "url(#rb-arrow-payoff)" : "url(#rb-arrow)"} />
             <rect x={mx - s.rel.length * 3.3 - 4} y={my - 9} width={s.rel.length * 6.6 + 8} height={16} rx={3} fill="#15110d" opacity={0.9} />
-            <text x={mx} y={my + 3} fill="#f3d88a" fontSize={11} textAnchor="middle">{s.rel}</text>
+            <text x={mx} y={my + 3} fill={payoffKeys.has(key(s)) ? "#a7ecc3" : "#f3d88a"} fontSize={11} textAnchor="middle">
+              {hiddenKeys.has(key(s)) ? `${s.rel} (hidden)` : s.rel}
+            </text>
           </g>
         );
       })}
@@ -122,6 +137,86 @@ function AddsBoard({ rule, selected, onSelect }: { rule: Rule; selected: string 
         );
       })}
     </svg>
+  );
+}
+
+/** Payoff (what the player does) and Reveal (what stays hidden until
+ *  then), edited with pickers. Payoff strings show green on the board,
+ *  hidden ones dotted. */
+function PayoffPanel({ rule, edit }: { rule: Rule; edit: (fn: (r: Rule) => Rule) => void }) {
+  const quests = rule.roles.filter((r) => r.kinds.length === 1 && r.kinds[0] === "quest");
+  const others = rule.roles.filter((r) => !(r.kinds.length === 1 && r.kinds[0] === "quest"));
+  const people = rule.roles.filter((r) => r.kinds.includes("person"));
+  const po = rule.payoff;
+  const setPayoff = (next: Partial<PatternPayoff> | null) =>
+    edit((r) => {
+      if (!next) return { ...r, payoff: undefined, reveal: undefined };
+      const merged = { ...(r.payoff ?? { quest: quests[0]?.name ?? "" }), ...next } as PatternPayoff;
+      const clean = Object.fromEntries(Object.entries(merged).filter(([, v]) => v)) as unknown as PatternPayoff;
+      return { ...r, payoff: clean };
+    });
+  const addQuestRole = () =>
+    edit((r) => {
+      let name = "quest";
+      for (let i = 2; r.roles.some((x) => x.name === name); i++) name = `quest ${i}`;
+      return { ...r, roles: [...r.roles, { name, kinds: ["quest"] }], payoff: { ...(r.payoff ?? {}), quest: name } as PatternPayoff };
+    });
+  const strings = [...rule.adds.filter((a): a is { from: string; rel: string; to: string } => "rel" in a)];
+  const isHidden = (a: { from: string; rel: string; to: string }) => !!rule.reveal?.hidden.some((h) => h.from === a.from && h.rel === a.rel && h.to === a.to);
+  const toggleHidden = (a: { from: string; rel: string; to: string }) =>
+    edit((r) => {
+      const hidden = isHidden(a) ? (r.reveal?.hidden ?? []).filter((h) => !(h.from === a.from && h.rel === a.rel && h.to === a.to)) : [...(r.reveal?.hidden ?? []), a];
+      return { ...r, reveal: hidden.length ? { hidden, ...(r.reveal?.by ? { by: r.reveal.by } : {}) } : undefined };
+    });
+  const sel = (value: string, onChange: (v: string) => void, options: string[], blank: string) => (
+    <select className={`${input} py-0.5 text-[12px]`} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{blank}</option>
+      {options.map((o) => <option key={o} value={o}>{o}</option>)}
+    </select>
+  );
+  return (
+    <section className="rounded border border-emerald-400/25 bg-ink/30 p-3 text-sm">
+      <p className="text-[12px] uppercase tracking-wide text-parchment/55">Payoff <span className="normal-case tracking-normal text-parchment/35">(what the player does — green on the board)</span></p>
+      {!quests.length ? (
+        <p className="mt-1 text-parchment/70">
+          A payoff is a quest. <button className={small} onClick={addQuestRole}>Add a quest role</button>
+        </p>
+      ) : (
+        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-parchment/85">
+          <span>Quest</span>
+          {sel(po?.quest ?? "", (v) => setPayoff(v ? { quest: v } : null), quests.map((q) => q.name), "no payoff")}
+          {po && (
+            <>
+              <span>:</span>
+              {sel(po.objective ?? "", (v) => setPayoff({ objective: (v || undefined) as PatternPayoff["objective"], target: v ? po.target ?? others[0]?.name : undefined }), RULE_OBJECTIVES, "objective…")}
+              {po.objective && sel(po.target ?? "", (v) => setPayoff({ target: v }), others.map((r) => r.name), "whom…")}
+              <span>· given by</span>
+              {sel(po.giver ?? "", (v) => setPayoff({ giver: v || undefined }), people.map((r) => r.name), "the notice board")}
+              <span>· unlocks</span>
+              {sel(po.unlocks ?? "", (v) => setPayoff({ unlocks: v || undefined }), quests.filter((q) => q.name !== po.quest).map((q) => q.name), "nothing")}
+            </>
+          )}
+        </div>
+      )}
+      {po && (
+        <div className="mt-3">
+          <p className="text-[12px] uppercase tracking-wide text-parchment/55">Reveal <span className="normal-case tracking-normal text-parchment/35">(hidden until the payoff is done — dotted on the board)</span></p>
+          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-parchment/85">
+            {strings.map((a) => (
+              <label key={`${a.from}|${a.rel}|${a.to}`} className="flex items-center gap-1">
+                <input type="checkbox" checked={isHidden(a)} onChange={() => toggleHidden(a)} />[{a.from}] {a.rel} [{a.to}]
+              </label>
+            ))}
+          </div>
+          {!!rule.reveal?.hidden.length && (
+            <p className="mt-1 flex items-center gap-1.5 text-[12px] text-parchment/85">
+              Told by
+              {sel(rule.reveal.by ?? "", (v) => edit((r) => ({ ...r, reveal: { hidden: r.reveal?.hidden ?? [], ...(v ? { by: v } : {}) } })), people.map((r) => r.name), "the quest giver")}
+            </p>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -300,6 +395,9 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <h2 className="font-display text-2xl text-parchment">{row.Name || current}</h2>
               <span className="font-mono text-parchment/50">{row.ID}</span>
+              <datalist id="rule-categories">{RULE_CATEGORIES.map((c) => <option key={c} value={c} />)}</datalist>
+              <input className={`${input} w-32 py-0.5 text-[12px]`} list="rule-categories" placeholder="Category" title="Category: a label to group situations"
+                value={row.Category ?? ""} onChange={(e) => setRow({ ...row, Category: e.target.value })} />
               {row.Status && <span className="rounded bg-parchment/10 px-1.5 text-[12px] text-parchment/70">{row.Status}</span>}
               <span className="flex-1" />
               {edited ? (
@@ -509,6 +607,8 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
                 </aside>
               </div>
             )}
+
+            {rule && !isPremise(rule) && <PayoffPanel rule={rule} edit={edit} />}
 
             {(parsed?.warnings.length || problems.length) ? (
               <div className="rounded border border-amber-500/40 bg-amber-900/20 p-3 text-sm">
