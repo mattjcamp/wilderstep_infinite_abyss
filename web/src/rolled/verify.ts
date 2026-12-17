@@ -56,16 +56,20 @@ export function checkPlayable(m: PlayableInput): PlayableReport {
   const entrances = new Set<string>();
   const boards = new Set<string>();
   const cellQuests = new Set<string>();
+  /** Lore the party can read: on a reachable map, or in a dungeon they can enter. */
+  const readable = new Set<string>();
   for (const id of reach) for (const row of grid(maps.get(id))) for (const cell of row ?? []) {
     if (str(cell?.npc)) placedNpcs.add(str(cell.npc));
     if (str(cell?.dungeon)) entrances.add(str(cell.dungeon));
     if (str(cell?.board)) boards.add(str(cell.board));
     if (str(cell?.quest)) cellQuests.add(str(cell.quest));
+    if (str(cell?.lore)) readable.add(str(cell.lore));
   }
   const dungeons = new Map(m.dungeons.map((d) => [str(d.id), d]));
   const reachableDungeon = (id: string) => entrances.has(id) && dungeons.has(id);
   // Prisoners can be met once their dungeon can be reached.
   for (const d of m.dungeons) if (str(d.prisoner_npc) && reachableDungeon(str(d.id))) placedNpcs.add(str(d.prisoner_npc));
+  for (const d of m.dungeons) if (reachableDungeon(str(d.id))) for (const l of (d.lore as unknown[] | undefined) ?? []) readable.add(String(l));
   const npcIds = new Set(m.npcs.map((n) => str(n.id)));
   const encounters = new Map(m.encounters.map((e) => [str(e.id), e]));
 
@@ -123,6 +127,7 @@ export function checkPlayable(m: PlayableInput): PlayableReport {
     const triggers = (q.start_triggers as Rec[] | undefined) ?? [];
     if (triggers.some((t) => t.kind === "game_start" || (t.kind === "enter_map" && reach.has(str(t.map_id))))) return true;
     if (triggers.some((t) => t.kind === "quest_done" && done.has(str(t.quest_id)))) return true;
+    if (triggers.some((t) => t.kind === "read_lore" && readable.has(str(t.lore_id)))) return true;
     if (((q.boards as string[] | undefined) ?? []).some((b) => boards.has(b))) return true;
     return cellQuests.has(id);
   };

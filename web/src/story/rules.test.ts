@@ -59,7 +59,7 @@ describe("payoff and reveal", () => {
     ID: "PX", Name: "False accusation", Category: "Twist", Description: "", Shape: "[accuser] blames [innocent] for [crime]",
     Roles: "crime: event; accuser: person; innocent: person; culprit: person, creature; clear name: quest", "Starts from": "crime",
     "Fits when": "has caused", Adds: "culprit caused crime; accuser accuses innocent", Payoff: payoff, Reveal: reveal,
-    Prompts: "", Fragments: "", Theme: "", Tone: "", Writer: "", Status: "Draft", Notes: "",
+    Prompts: "", Fragments: "", Theme: "", Tone: "", Writer: "", Status: "Draft", Notes: "", Openings: "",
   });
   it("reads a payoff and a reveal, and writes them back the same", () => {
     const { rule, warnings } = rowToRule(row("meet innocent; given by innocent", "culprit caused crime; told by innocent"));
@@ -84,6 +84,15 @@ describe("payoff and reveal", () => {
     expect(renamed.reveal?.by).toBe("scapegoat");
     const removed = removeRole(rule!, "culprit");
     expect(removed.reveal).toBeUndefined();
+  });
+  it("reads a premise's Openings and warns about unknown ones", () => {
+    const premise = { ...row(""), "Starts from": "", "Fits when": "", Openings: "bounty; writing" };
+    const { rule, warnings } = rowToRule(premise);
+    expect(warnings).toEqual([]);
+    expect(rule!.openings).toEqual(["bounty", "writing"]);
+    expect(ruleToRow(rule!).Openings).toBe("bounty; writing");
+    expect(rowToRule({ ...premise, Openings: "ambush" }).warnings.join(" ")).toMatch(/isn't one of/);
+    expect(rowToRule({ ...row(""), Openings: "plea" }).warnings.join(" ")).toMatch(/only matter for a premise/);
   });
   it("reads a choice: rescue one role or another", () => {
     const { rule, warnings } = rowToRule(row("rescue innocent or accuser; given by culprit"));

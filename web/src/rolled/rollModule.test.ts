@@ -317,6 +317,13 @@ describe("checkPlayable", () => {
     expect(r).toEqual({ ok: true, order: ["meet", "side", "kill"], problems: [] });
   });
 
+  it("starts a quest when its lore can be read", () => {
+    const maps = [{ ...base.maps[0], grid: [[...base.maps[0].grid[0], { id: "g", lore: "account" }]] }, ...base.maps.slice(1)];
+    const reads = q("read", { kind: "reach", dungeon_id: "d", dungeon_level: 1 }, { main_quest: true, start_triggers: [{ kind: "read_lore", lore_id: "account" }] });
+    expect(checkPlayable({ ...base, maps, quests: [reads] }).problems).toEqual([]);
+    expect(checkPlayable({ ...base, quests: [reads] }).problems).toEqual([`"read" can never start.`]);
+  });
+
   it("says what's unreachable or missing", () => {
     const r = checkPlayable({ ...base, quests: [
       q("meet", { kind: "meet", npc_id: "lost" }),
@@ -350,6 +357,7 @@ describe("rolling the real stage", () => {
 
   it("gives a playable module for 30 seeds in a row", async () => {
     let choices = 0;
+    const openings = new Set<string>();
     const real = globalThis.fetch;
     globalThis.fetch = fetchStub;
     try {
@@ -390,6 +398,7 @@ describe("rolling the real stage", () => {
         // quest that reveals a truth keeps it for the log.
         for (const q of r.cast.quests) expect(String(q.description ?? ""), `real${i} ${String(q.name)}`).not.toBe("");
         for (const q of r.cast.quests) if (/The truth:/.test(JSON.stringify(q))) expect(String(q.learned ?? ""), `real${i} ${String(q.name)}`).not.toBe("");
+        openings.add(r.cast.log.find((l) => l.startsWith("Opening:")) ?? "");
         // A choice (Impossible choice) goes to two people, and finding
         // either one finishes it.
         for (const q of r.cast.quests.filter((x) => x.complete_on === "any")) {
@@ -401,6 +410,8 @@ describe("rolling the real stage", () => {
         }
       }
       expect(choices).toBeGreaterThan(0);
+      // Adventures don't all open with a plea: the premises' Openings vary it.
+      expect(openings.size).toBeGreaterThanOrEqual(3);
       // Side quests vary: fights, rescues and meetings, not one shape.
       expect([...sideKinds].sort()).toEqual(expect.arrayContaining(["kill", "rescue", "meet"]));
     } finally {
