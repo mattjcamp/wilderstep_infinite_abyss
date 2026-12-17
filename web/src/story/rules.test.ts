@@ -44,12 +44,46 @@ describe("rule ↔ sheet row", () => {
 describe("ruleProblems", () => {
   it("flags roles nothing ties in, and roles the shape skips", () => {
     const r = newRule(new Set());
-    expect(ruleProblems(r)).toEqual([]);
+    expect(ruleProblems(r)).toEqual([expect.stringMatching(/^No payoff yet/)]);
     const loose = { ...r, roles: [...r.roles, { name: "witness", kinds: ["person"] }] };
     expect(ruleProblems(loose)).toEqual([
       "Nothing the rule adds ties [witness] to [hero].",
       "The shape doesn't mention [witness].",
+      expect.stringMatching(/^No payoff yet/),
     ]);
+  });
+});
+
+describe("payoff and reveal", () => {
+  const row = (payoff: string, reveal = "") => ({
+    ID: "PX", Name: "False accusation", Category: "Twist", Description: "", Shape: "[accuser] blames [innocent] for [crime]",
+    Roles: "crime: event; accuser: person; innocent: person; culprit: person, creature; clear name: quest", "Starts from": "crime",
+    "Fits when": "has caused", Adds: "culprit caused crime; accuser accuses innocent", Payoff: payoff, Reveal: reveal,
+    Prompts: "", Fragments: "", Theme: "", Tone: "", Writer: "", Status: "Draft", Notes: "",
+  });
+  it("reads a payoff and a reveal, and writes them back the same", () => {
+    const { rule, warnings } = rowToRule(row("meet innocent; given by innocent", "culprit caused crime; told by innocent"));
+    expect(warnings).toEqual([]);
+    expect(rule!.category).toBe("Twist");
+    expect(rule!.payoff).toEqual({ quest: "clear name", objective: "meet", target: "innocent", giver: "innocent" });
+    expect(rule!.reveal).toEqual({ hidden: [{ from: "culprit", rel: "caused", to: "crime" }], by: "innocent" });
+    // The editor keeps the payoff apart from Adds; the game reads both.
+    expect(rule!.adds).toHaveLength(2);
+    expect(rowToRule(ruleToRow(rule!)).rule).toEqual(rule);
+    expect(ruleProblems(rule!).some((m) => /payoff/i.test(m))).toBe(false);
+  });
+  it("warns about a payoff or reveal it can't read", () => {
+    expect(rowToRule(row("slay innocent")).warnings.join(" ")).toMatch(/isn't one of/);
+    expect(rowToRule(row("meet innocent", "accuser loves culprit")).warnings.join(" ")).toMatch(/isn't one of the Adds/);
+    expect(rowToRule(row("", "culprit caused crime")).warnings.join(" ")).toMatch(/needs a Payoff/);
+  });
+  it("renames and removes roles in the payoff and reveal too", () => {
+    const { rule } = rowToRule(row("meet innocent; given by innocent", "culprit caused crime; told by innocent"));
+    const renamed = renameRole(rule!, "innocent", "scapegoat");
+    expect(renamed.payoff).toMatchObject({ target: "scapegoat", giver: "scapegoat" });
+    expect(renamed.reveal?.by).toBe("scapegoat");
+    const removed = removeRole(rule!, "culprit");
+    expect(removed.reveal).toBeUndefined();
   });
 });
 
@@ -112,7 +146,7 @@ describe("ruleFromSelection", () => {
     expect(skipped).toEqual([{ label: "Gareth", why: "no string joins it to the other cards" }]);
     // It reads back cleanly as a sheet row.
     expect(rowToRule(ruleToRow(rule)).warnings).toEqual([]);
-    expect(ruleProblems(rule)).toEqual([]);
+    expect(ruleProblems(rule).filter((m) => !/^No payoff yet/.test(m))).toEqual([]);
   });
 
   it("fits the board it came from only where the story isn't yet", () => {

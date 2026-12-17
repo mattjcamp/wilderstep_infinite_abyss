@@ -91,6 +91,9 @@ export interface DrawnString {
   to: string;
   rel: string;
   note?: string;
+  /** A truth kept out of dialog until a quest is done (a situation's
+   *  Reveal): the quest card that reveals it, and who tells it. */
+  hidden?: { by_quest: string; told_by?: string };
 }
 
 export interface StoryAnnotations {
@@ -125,7 +128,9 @@ export function normalizeAnnotations(raw: unknown): StoryAnnotations {
     const to = str(e.to);
     const rel = str(e.rel);
     if (!id || !from || !to || !rel || from === to) return [];
-    return [{ id, from, to, rel, ...(str(e.note) ? { note: str(e.note) } : {}) }];
+    const h = e.hidden && typeof e.hidden === "object" ? (e.hidden as Rec) : null;
+    const hidden = h && str(h.by_quest) ? { by_quest: str(h.by_quest), ...(str(h.told_by) ? { told_by: str(h.told_by) } : {}) } : null;
+    return [{ id, from, to, rel, ...(str(e.note) ? { note: str(e.note) } : {}), ...(hidden ? { hidden } : {}) }];
   });
   const dismissed = Array.isArray(r.dismissed) ? (r.dismissed as unknown[]).map(str).filter(Boolean) : [];
   const written = Array.isArray(r.written) ? (r.written as unknown[]).map(str).filter(Boolean) : [];

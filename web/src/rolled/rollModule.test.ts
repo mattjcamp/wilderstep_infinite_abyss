@@ -258,6 +258,15 @@ describe("rewardItems", () => {
 
 describe("people", () => {
   const town = stageInput(true).maps[1];
+  it("keep a hidden truth to themselves until its quest is done", () => {
+    const story = { cards: [], strings: [
+      { id: "s1", from: "npc:a", to: "enc:x", rel: "fears" },
+      { id: "s2", from: "npc:a", to: "card:fire", rel: "caused", hidden: { by_quest: "quest:q" } },
+    ] };
+    const lines = dialogFor("npc:a", "Wenna", story, (id) => ({ "enc:x": "The Ogre", "card:fire": "The Fire" })[id]);
+    expect(lines.map((l) => l.text).join(" ")).toMatch(/fear The Ogre/);
+    expect(lines.map((l) => l.text).join(" ")).not.toMatch(/Fire/);
+  });
   it("seats people on open, reachable cells, apart from each other", () => {
     let n = 0;
     const seats = townSeats(town, (id) => id !== "town_market_stall", () => ((n = (n * 9301 + 49297) % 233280) / 233280), 5);

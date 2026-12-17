@@ -134,7 +134,8 @@ export function rollWorld(
     return title(`the ${role}`);
   };
   let sn = 0;
-  const addString = (from: string, rel: string, to: string) => story.strings.push({ id: `s${++sn}`, from, to, rel });
+  const addString = (from: string, rel: string, to: string, hidden?: { by_quest: string; told_by?: string }) =>
+    story.strings.push({ id: `s${++sn}`, from, to, rel, ...(hidden ? { hidden } : {}) });
   const takenCards = new Set<string>();
   /** A new drawn card for a role: one of its kinds (picked), named to fit. */
   const newCard = (role: string, kinds: string[], note?: string): string => {
@@ -239,7 +240,18 @@ export function rollWorld(
       takenCards.add(c.id);
       story.cards.push(c);
     }
-    for (const s of plan.strings) addString(s.from, s.rel, s.to);
+    for (const s of plan.strings) addString(s.from, s.rel, s.to, s.hidden);
+    // A Reveal on a string the story already had (the villain caused
+    // the harm everyone blames on the suspect): that string goes quiet
+    // until the payoff quest is done.
+    const byQuest = p.payoff ? plan.roleCards[p.payoff.quest] : undefined;
+    for (const h of p.reveal?.hidden ?? []) {
+      const from = plan.roleCards[h.from];
+      const to = plan.roleCards[h.to];
+      const s = story.strings.find((x) => x.from === from && x.to === to && x.rel === h.rel && !x.hidden);
+      const teller = p.reveal?.by ? plan.roleCards[p.reveal.by] : undefined;
+      if (s && byQuest) s.hidden = { by_quest: byQuest, ...(teller ? { told_by: teller } : {}) };
+    }
     story.dismissed!.push(chosen.key);
     const names: Record<string, string> = { [p.starts_from]: label(chosen.idea.anchor) };
     for (const [role, c] of Object.entries(form.roles)) names[role] = "card" in c ? label(c.card) : c.name;

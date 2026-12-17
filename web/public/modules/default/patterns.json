@@ -73,6 +73,7 @@
         "guardian": "Who wants it concealed?"
       },
       "fragments": [],
+      "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Propp: interdiction and violation; review graph predicates and conditions before use."
@@ -125,6 +126,7 @@
         "ally": "Who trusts them?"
       },
       "fragments": [],
+      "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Propp: unrecognized arrival; recognition; review graph predicates and conditions before use."
@@ -177,11 +179,6 @@
           "from": "debtor",
           "rel": "fears",
           "to": "creditor"
-        },
-        {
-          "from": "creditor",
-          "rel": "gives",
-          "to": "favor"
         }
       ],
       "prompts": {
@@ -190,6 +187,11 @@
         "favor": "What is demanded instead?"
       },
       "fragments": [],
+      "payoff": {
+        "quest": "favor",
+        "giver": "creditor"
+      },
+      "category": "Side quest",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Polti: obtaining; supplication; review graph predicates and conditions before use."
@@ -245,6 +247,7 @@
         "prize": "What do both want?"
       },
       "fragments": [],
+      "category": "Side quest",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Polti: rivalry; obtaining; review graph predicates and conditions before use."
@@ -332,6 +335,7 @@
           "kind": "history"
         }
       ],
+      "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Propp: trickery; Polti: revenge; review graph predicates and conditions before use."
@@ -415,6 +419,7 @@
           "kind": "history"
         }
       ],
+      "category": "Side quest",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Polti: supplication; folklore bargain motif; review graph predicates and conditions before use."
@@ -473,6 +478,7 @@
         "authority": "Who objects and why?"
       },
       "fragments": [],
+      "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Polti: obstacles to love; review graph predicates and conditions before use."
@@ -542,6 +548,7 @@
         "culprit": "Who really did it?"
       },
       "fragments": [],
+      "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Polti: erroneous judgment; Propp: unfounded claims; review graph predicates and conditions before use."
@@ -607,6 +614,7 @@
           "kind": "history"
         }
       ],
+      "category": "Side quest",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Propp: villainy; corrupted guardian motif; review graph predicates and conditions before use."
@@ -614,7 +622,7 @@
     {
       "id": "P218",
       "name": "Mistaken enemy",
-      "shape": "[victim] fears [suspect], but [culprit] caused [harm]",
+      "shape": "[victim] fears [suspect], but [culprit] caused [harm]; [inquiry] finds the truth",
       "roles": [
         {
           "name": "victim",
@@ -640,6 +648,12 @@
           "name": "harm",
           "kinds": [
             "event"
+          ]
+        },
+        {
+          "name": "inquiry",
+          "kinds": [
+            "quest"
           ]
         }
       ],
@@ -675,9 +689,27 @@
       "prompts": {
         "victim": "Who suffered?",
         "suspect": "Who seems responsible?",
-        "culprit": "Who actually caused it?"
+        "culprit": "Who actually caused it?",
+        "inquiry": "What is the search for the truth called?"
       },
       "fragments": [],
+      "payoff": {
+        "quest": "inquiry",
+        "objective": "meet",
+        "target": "suspect",
+        "giver": "victim"
+      },
+      "reveal": {
+        "hidden": [
+          {
+            "from": "culprit",
+            "rel": "caused",
+            "to": "harm"
+          }
+        ],
+        "by": "suspect"
+      },
+      "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Polti: erroneous judgment; review graph predicates and conditions before use."
@@ -731,16 +763,6 @@
           "from": "avenger",
           "rel": "hates",
           "to": "culprit"
-        },
-        {
-          "from": "avenger",
-          "rel": "gives",
-          "to": "revenge"
-        },
-        {
-          "from": "revenge",
-          "rel": "defeat",
-          "to": "culprit"
         }
       ],
       "prompts": {
@@ -749,6 +771,13 @@
         "revenge": "What do they demand?"
       },
       "fragments": [],
+      "payoff": {
+        "quest": "revenge",
+        "objective": "defeat",
+        "target": "culprit",
+        "giver": "avenger"
+      },
+      "category": "Side quest",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Polti: crime pursued by vengeance; review graph predicates and conditions before use."
@@ -820,6 +849,7 @@
         "crisis": "Why can only one be saved?"
       },
       "fragments": [],
+      "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Polti: necessity of sacrifice; review graph predicates and conditions before use."
@@ -910,6 +940,7 @@
           "type": "Theft"
         }
       ],
+      "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Propp: villainy; original P001; review graph predicates and conditions before use."
@@ -980,6 +1011,7 @@
           "kind": "history"
         }
       ],
+      "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Polti: fatal imprudence; betrayal motif; review graph predicates and conditions before use."
@@ -1037,11 +1069,6 @@
           "from": "captive",
           "rel": "knows",
           "to": "secret"
-        },
-        {
-          "from": "rescue",
-          "rel": "meet",
-          "to": "captive"
         }
       ],
       "prompts": {
@@ -1056,6 +1083,12 @@
           "type": "Thanks"
         }
       ],
+      "payoff": {
+        "quest": "rescue",
+        "objective": "rescue",
+        "target": "captive"
+      },
+      "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Polti: abduction; adapted P002; review graph predicates and conditions before use."
@@ -1140,6 +1173,7 @@
           "kind": "history"
         }
       ],
+      "category": "Premise",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Propp: villainy; adapted P102; review graph predicates and conditions before use."
@@ -1197,16 +1231,6 @@
           "from": "seeker",
           "rel": "wants",
           "to": "missing"
-        },
-        {
-          "from": "seeker",
-          "rel": "gives",
-          "to": "search"
-        },
-        {
-          "from": "search",
-          "rel": "meet",
-          "to": "missing"
         }
       ],
       "prompts": {
@@ -1220,6 +1244,13 @@
           "kind": "history"
         }
       ],
+      "payoff": {
+        "quest": "search",
+        "objective": "meet",
+        "target": "missing",
+        "giver": "seeker"
+      },
+      "category": "Side quest",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Propp: absentation; Polti: recovery; review graph predicates and conditions before use."
@@ -1288,6 +1319,7 @@
           "kind": "history"
         }
       ],
+      "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Folklore motif: cursed object; review graph predicates and conditions before use."
@@ -1345,6 +1377,7 @@
           "kind": "history"
         }
       ],
+      "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Polti: fatal imprudence; review graph predicates and conditions before use."
@@ -1414,6 +1447,7 @@
           "kind": "lore"
         }
       ],
+      "category": "Twist",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Propp: recognition; adapted P003; review graph predicates and conditions before use."
@@ -1471,11 +1505,6 @@
           "from": "witness",
           "rel": "knows",
           "to": "secret"
-        },
-        {
-          "from": "witness",
-          "rel": "gives",
-          "to": "favor"
         }
       ],
       "prompts": {
@@ -1490,6 +1519,11 @@
           "type": "Rumor"
         }
       ],
+      "payoff": {
+        "quest": "favor",
+        "giver": "witness"
+      },
+      "category": "Side quest",
       "writer": "ChatGPT",
       "status": "Ready",
       "notes": "Propp: reconnaissance; retained P006; review graph predicates and conditions before use."
@@ -1547,16 +1581,6 @@
           "from": "victim",
           "rel": "fears",
           "to": "beast"
-        },
-        {
-          "from": "victim",
-          "rel": "gives",
-          "to": "hunt"
-        },
-        {
-          "from": "hunt",
-          "rel": "defeat",
-          "to": "beast"
         }
       ],
       "prompts": {
@@ -1565,6 +1589,13 @@
         "hunt": "What is the hunt called?"
       },
       "fragments": [],
+      "payoff": {
+        "quest": "hunt",
+        "objective": "defeat",
+        "target": "beast",
+        "giver": "victim"
+      },
+      "category": "Side quest",
       "writer": "Claude",
       "status": "Ready",
       "notes": "Side quest. Drafted by Claude, Dec 2026; review before importing"
@@ -1633,16 +1664,6 @@
           "from": "kin",
           "rel": "fears",
           "to": "raider"
-        },
-        {
-          "from": "kin",
-          "rel": "gives",
-          "to": "rescue"
-        },
-        {
-          "from": "rescue",
-          "rel": "meet",
-          "to": "captive"
         }
       ],
       "prompts": {
@@ -1651,6 +1672,13 @@
         "hideout": "Where are they held?"
       },
       "fragments": [],
+      "payoff": {
+        "quest": "rescue",
+        "objective": "rescue",
+        "target": "captive",
+        "giver": "kin"
+      },
+      "category": "Side quest",
       "writer": "Claude",
       "status": "Ready",
       "notes": "Side quest. Drafted by Claude, Dec 2026; review before importing"
@@ -1719,16 +1747,6 @@
           "from": "seeker",
           "rel": "wants",
           "to": "treasure"
-        },
-        {
-          "from": "seeker",
-          "rel": "gives",
-          "to": "venture"
-        },
-        {
-          "from": "venture",
-          "rel": "defeat",
-          "to": "guardian"
         }
       ],
       "prompts": {
@@ -1737,6 +1755,13 @@
         "vault": "Where is it hidden?"
       },
       "fragments": [],
+      "payoff": {
+        "quest": "venture",
+        "objective": "defeat",
+        "target": "guardian",
+        "giver": "seeker"
+      },
+      "category": "Side quest",
       "writer": "Claude",
       "status": "Ready",
       "notes": "Side quest. Drafted by Claude, Dec 2026; review before importing"
@@ -1800,16 +1825,6 @@
           "from": "mourner",
           "rel": "fears",
           "to": "restless dead"
-        },
-        {
-          "from": "mourner",
-          "rel": "gives",
-          "to": "laying to rest"
-        },
-        {
-          "from": "laying to rest",
-          "rel": "defeat",
-          "to": "restless dead"
         }
       ],
       "prompts": {
@@ -1818,6 +1833,13 @@
         "mourner": "Who lost someone to it?"
       },
       "fragments": [],
+      "payoff": {
+        "quest": "laying to rest",
+        "objective": "defeat",
+        "target": "restless dead",
+        "giver": "mourner"
+      },
+      "category": "Side quest",
       "writer": "Claude",
       "status": "Ready",
       "notes": "Side quest. Drafted by Claude, Dec 2026; review before importing"
@@ -1874,16 +1896,6 @@
           "from": "merchant",
           "rel": "fears",
           "to": "bandit chief"
-        },
-        {
-          "from": "merchant",
-          "rel": "gives",
-          "to": "bounty"
-        },
-        {
-          "from": "bounty",
-          "rel": "defeat",
-          "to": "bandit chief"
         }
       ],
       "prompts": {
@@ -1892,6 +1904,13 @@
         "merchant": "Who has lost the most?"
       },
       "fragments": [],
+      "payoff": {
+        "quest": "bounty",
+        "objective": "defeat",
+        "target": "bandit chief",
+        "giver": "merchant"
+      },
+      "category": "Side quest",
       "writer": "Claude",
       "status": "Ready",
       "notes": "Side quest. Drafted by Claude, Dec 2026; review before importing"
@@ -1971,16 +1990,6 @@
           "from": "colleague",
           "rel": "loves",
           "to": "scholar"
-        },
-        {
-          "from": "colleague",
-          "rel": "gives",
-          "to": "search"
-        },
-        {
-          "from": "search",
-          "rel": "meet",
-          "to": "scholar"
         }
       ],
       "prompts": {
@@ -1989,6 +1998,13 @@
         "ruin": "Where did they go?"
       },
       "fragments": [],
+      "payoff": {
+        "quest": "search",
+        "objective": "rescue",
+        "target": "scholar",
+        "giver": "colleague"
+      },
+      "category": "Side quest",
       "writer": "Claude",
       "status": "Ready",
       "notes": "Side quest. Drafted by Claude, Dec 2026; review before importing"
@@ -2045,16 +2061,6 @@
           "from": "owner",
           "rel": "fears",
           "to": "spirit"
-        },
-        {
-          "from": "owner",
-          "rel": "gives",
-          "to": "cleansing"
-        },
-        {
-          "from": "cleansing",
-          "rel": "defeat",
-          "to": "spirit"
         }
       ],
       "prompts": {
@@ -2063,6 +2069,13 @@
         "cleansing": "What is the job called?"
       },
       "fragments": [],
+      "payoff": {
+        "quest": "cleansing",
+        "objective": "defeat",
+        "target": "spirit",
+        "giver": "owner"
+      },
+      "category": "Side quest",
       "writer": "Claude",
       "status": "Ready",
       "notes": "Side quest. Drafted by Claude, Dec 2026; review before importing"
@@ -2131,16 +2144,6 @@
           "from": "victim",
           "rel": "hates",
           "to": "thief"
-        },
-        {
-          "from": "victim",
-          "rel": "gives",
-          "to": "recovery"
-        },
-        {
-          "from": "recovery",
-          "rel": "defeat",
-          "to": "thief"
         }
       ],
       "prompts": {
@@ -2149,6 +2152,13 @@
         "hideout": "Where did they flee?"
       },
       "fragments": [],
+      "payoff": {
+        "quest": "recovery",
+        "objective": "defeat",
+        "target": "thief",
+        "giver": "victim"
+      },
+      "category": "Side quest",
       "writer": "Claude",
       "status": "Ready",
       "notes": "Side quest. Drafted by Claude, Dec 2026; review before importing"
@@ -2232,6 +2242,7 @@
           "type": "Theft"
         }
       ],
+      "category": "Premise",
       "writer": "Matt",
       "status": "Ready",
       "notes": "Premise. Generalized from The Crystal Skull"
@@ -2304,6 +2315,7 @@
           "kind": "history"
         }
       ],
+      "category": "Premise",
       "writer": "Matt",
       "status": "Ready",
       "notes": "Premise. The Orc King's shape, generalized"

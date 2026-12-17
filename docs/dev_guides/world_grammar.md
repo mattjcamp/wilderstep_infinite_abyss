@@ -445,6 +445,15 @@ the same board.
    module's `patterns` draft and **Publish** writes the file
    (`web/src/story/patternFile.ts`). The sheet's Patterns tab is no
    longer imported.
+   **Category, Payoff and Reveal (Dec 2026):** every situation can carry
+   a *Category* (a free label: Premise, Twist, Side quest…), a *Payoff*
+   (what the player does: one quest role's objective — meet, rescue or
+   defeat a role — who gives it and what it unlocks; the game reads it
+   as the matching gives / meet / defeat / unlocks strings) and a
+   *Reveal* (strings kept out of dialog until the payoff quest is done;
+   then the teller says them, or the quest's turn-in does). Edited with
+   pickers on the Story Situations screen; written in `patterns.json`
+   as `category`, `payoff` and `reveal`.
 5. **Make rule from a selection.** **Built (Dec 2026):** shift-click cards
    on the Story Board (numbered in pick order), then **Make rule**. Each
    card becomes a role named for its kind ("foe", "event", "thing", "other
