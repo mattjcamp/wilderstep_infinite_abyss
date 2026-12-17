@@ -235,6 +235,9 @@ interface QuestRecord {
    *  the quest in. Absent / false (the default) → rewards are granted
    *  the moment the last step completes. */
   return_to_giver?: boolean;
+  /** "any": a choice — the first step done finishes the quest and the
+   *  rest are left undone. Absent = every step must be done. */
+  complete_on?: "any";
   /** Events that start the quest automatically (no giver dialog). */
   start_triggers?: StartTrigger[];
   /** Quests to turn in before this one is offered at all (giver,
@@ -616,6 +619,7 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
           if (next.main_quest !== true) delete next.main_quest;
           if (next.side_quest !== true) delete next.side_quest;
           if (next.return_to_giver !== true) delete next.return_to_giver;
+          if (next.complete_on !== "any") delete next.complete_on;
           if (!next.start_triggers?.length) delete next.start_triggers;
           if (!next.requires?.length) delete next.requires;
           if (!next.boards?.length) delete next.boards;
@@ -1166,6 +1170,24 @@ function QuestEditor({
                   When on, the party must go back to the quest giver to turn
                   the quest in and collect the rewards. Off (default): rewards
                   are granted the moment the last step completes.
+                </span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                checked={quest.complete_on === "any"}
+                onChange={(e) => onUpdate({ complete_on: e.target.checked ? "any" : undefined })}
+                className="mt-0.5"
+              />
+              <span className="flex flex-col">
+                <span className="text-[13px] text-parchment/85">
+                  A choice: any one step finishes it
+                </span>
+                <span className="text-xs text-parchment/65">
+                  The first step the party finishes completes the quest, and
+                  the others are left undone for good (save one of two
+                  prisoners). Off (default): every step must be done.
                 </span>
               </span>
             </label>

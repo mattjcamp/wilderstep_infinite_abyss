@@ -71,6 +71,27 @@ describe("ideasFor: roles filled by relation", () => {
     expect(ideasFor("card:raid", accusation, cg, input).map((i) => i.pattern.id)).toEqual(["PA"]);
     expect(ideasFor("card:fire", accusation, cg, input).map((i) => i.pattern.id)).toEqual(["PA", "PR"]);
   });
+  it("never makes the main villain hand out a side quest", () => {
+    const pact = (payoff: Record<string, unknown>) => normalizePatterns([{
+      id: "PB", name: "Bargain", shape: "[patron] offers [deal]",
+      roles: [{ name: "patron", kinds: ["person", "creature"] }, { name: "deal", kinds: ["quest"] }],
+      starts_from: "patron", fits_when: [], adds: [], payoff,
+    }]);
+    expect(ideasFor("enc:king", pact({ quest: "deal", giver: "patron" }), cg, input)).toEqual([]);
+    expect(ideasFor("enc:king", pact({ quest: "deal" }), cg, input)).toHaveLength(1);
+  });
+  it("makes a payoff with two targets a choice quest", () => {
+    const choice = normalizePatterns([{
+      id: "PC", name: "Impossible choice", shape: "[decider] can save [first] or [second]",
+      roles: [{ name: "decider", kinds: ["person"] }, { name: "first", kinds: ["person"] }, { name: "second", kinds: ["person"] }, { name: "plea", kinds: ["quest"] }],
+      starts_from: "decider", fits_when: [], adds: [],
+      payoff: { quest: "plea", objective: "rescue", target: "first", or: "second", giver: "decider" },
+    }]);
+    const idea = ideasFor("npc:gareth", choice, cg, input)[0];
+    const plan = planIdea(idea, { roles: { first: { card: "npc:cercie" }, second: { card: "npc:bjorn" }, plea: { name: "Plea" } }, text: {} }, cg, input);
+    expect(plan.quests[0].complete_on).toBe("any");
+    expect((plan.quests[0].steps as Array<{ npc_id: string }>).map((st) => st.npc_id)).toEqual(["cercie", "bjorn"]);
+  });
   it("never puts an existing quest in the situation's own (payoff) quest role", () => {
     const love = normalizePatterns([{
       id: "PL", name: "Forbidden love", shape: "[lover] loves [beloved]; [lover] asks for [message]",

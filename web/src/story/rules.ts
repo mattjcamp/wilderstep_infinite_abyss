@@ -290,7 +290,12 @@ export function removeRole(p: Rule, name: string): Rule {
       const po = p.payoff;
       if (!po || po.quest === name) return undefined;
       const next = { ...po };
-      if (next.target === name) delete next.objective, delete next.target;
+      if (next.or === name) delete next.or;
+      if (next.target === name) {
+        // The choice's other side becomes the one target.
+        if (next.or) (next.target = next.or), delete next.or;
+        else delete next.objective, delete next.target;
+      }
       if (next.giver === name) delete next.giver;
       if (next.unlocks === name) delete next.unlocks;
       return next;

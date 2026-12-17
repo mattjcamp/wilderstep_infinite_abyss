@@ -343,6 +343,35 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
   const prisonOf = (npcKey: string) => dungeons.find((d) => `npc:${str(d.prisoner_npc)}` === npcKey);
   const foesTaken = new Set(antagonistEnc ? [`enc:${str(antagonistEnc.id)}`] : []);
   for (const q of quests) {
+    // A choice (complete_on "any"): one step per person it could save,
+    // and the first one reached is the one saved. With fewer than two
+    // to reach, it is an ordinary quest after all.
+    if (q !== main && q.complete_on === "any") {
+      const qid = `quest:${str(q.id)}`;
+      // The people sought: met by a step already (a townsperson the
+      // idea knew), or by a story string (someone the roll drew).
+      const stepNpcs = ((q.steps as Rec[] | undefined) ?? []).filter((st) => st.kind === "meet" && str(st.npc_id)).map((st) => `npc:${str(st.npc_id)}`);
+      const sides = [...new Set([...stepNpcs, ...story.strings.filter((s) => s.from === qid && s.rel.toLowerCase() === "meet" && s.to.startsWith("npc:")).map((s) => s.to)])]
+        .filter((k) => placedAt.has(k) || prisonOf(k));
+      if (sides.length >= 2) {
+        const names = sides.map((k) => labelOf(k) ?? k.slice(4));
+        q.name = `Save ${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
+        q.steps = sides.map((k, i) => {
+          const prison = prisonOf(k);
+          if (prison) used.add(String(prison.id));
+          return {
+            id: `${str(q.id)}_step_${i + 1}`, name: prison ? `Free ${names[i]} from ${str(prison.name)}` : `Find ${names[i]}`, kind: "meet", npc_id: k.slice(4),
+            description: `${prison ? `${names[i]} is held on the lowest floor of ${str(prison.name)}.` : `${names[i]} is somewhere in town.`} There's only time to save one.`,
+            meet_dialog: "You came for me. I won't forget it.",
+          };
+        });
+        situation.set(q, "choice");
+        log.push(`${str(q.name)}: a choice, whoever the party reaches first is saved`);
+        continue;
+      }
+      delete q.complete_on;
+      q.steps = (q.steps as Rec[] | undefined)?.slice(0, 1) ?? [];
+    }
     const first = (q.steps as Rec[] | undefined)?.[0];
     // An idea that already set a meeting with someone now held prisoner
     // is a rescue.
@@ -539,6 +568,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     const talk = questDialog({
       situation: kind, giver, town: townName,
       npc: soughtKey ? labelOf(soughtKey) : undefined,
+      other: kind === "choice" ? labelOf(`npc:${str(((q.steps as Rec[])[1] ?? {}).npc_id)}`) : undefined,
       villain: foeKey ? labelOf(foeKey) : undefined,
       place: placeId ? dungeonName(placeId) : undefined,
       item,

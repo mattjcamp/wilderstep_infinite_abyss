@@ -972,12 +972,25 @@
     {
       "id": "P220",
       "name": "Impossible choice",
-      "shape": "[crisis] forces [decider] to choose between saving [first] and saving [second]; [decider] asks for [plea]",
+      "shape": "In [crisis], [captor] dragged [first] down into [lair] and [accomplice] carried [second] off to [hideout]; [decider] loves them both and begs for [plea], but there is only time to save one",
       "roles": [
         {
-          "name": "decider",
+          "name": "crisis",
           "kinds": [
-            "person"
+            "event"
+          ]
+        },
+        {
+          "name": "captor",
+          "kinds": [
+            "creature"
+          ]
+        },
+        {
+          "name": "lair",
+          "kinds": [
+            "dungeon",
+            "place"
           ]
         },
         {
@@ -987,16 +1000,28 @@
           ]
         },
         {
+          "name": "accomplice",
+          "kinds": [
+            "creature"
+          ]
+        },
+        {
           "name": "second",
           "kinds": [
-            "person",
+            "person"
+          ]
+        },
+        {
+          "name": "hideout",
+          "kinds": [
+            "dungeon",
             "place"
           ]
         },
         {
-          "name": "crisis",
+          "name": "decider",
           "kinds": [
-            "event"
+            "person"
           ]
         },
         {
@@ -1006,32 +1031,52 @@
           ]
         }
       ],
-      "starts_from": "decider",
+      "starts_from": "crisis",
       "fits_when": [
         {
           "check": "has",
-          "arg": "wants"
+          "arg": "caused"
         }
       ],
       "adds": [
         {
+          "from": "captor",
+          "rel": "caused",
+          "to": "crisis"
+        },
+        {
+          "from": "captor",
+          "rel": "lives in",
+          "to": "lair"
+        },
+        {
+          "from": "first",
+          "rel": "captive of",
+          "to": "captor"
+        },
+        {
+          "from": "accomplice",
+          "rel": "serves",
+          "to": "captor"
+        },
+        {
+          "from": "accomplice",
+          "rel": "lives in",
+          "to": "hideout"
+        },
+        {
+          "from": "second",
+          "rel": "captive of",
+          "to": "accomplice"
+        },
+        {
           "from": "decider",
-          "rel": "wants",
+          "rel": "loves",
           "to": "first"
         },
         {
           "from": "decider",
-          "rel": "wants",
-          "to": "second"
-        },
-        {
-          "from": "crisis",
-          "rel": "threatens",
-          "to": "first"
-        },
-        {
-          "from": "crisis",
-          "rel": "threatens",
+          "rel": "loves",
           "to": "second"
         }
       ],
@@ -1043,8 +1088,9 @@
       "fragments": [],
       "payoff": {
         "quest": "plea",
-        "objective": "meet",
+        "objective": "rescue",
         "target": "first",
+        "or": "second",
         "giver": "decider"
       },
       "category": "Twist",
@@ -1487,6 +1533,11 @@
           "from": "disappearance",
           "rel": "took from",
           "to": "site"
+        },
+        {
+          "from": "disappearance",
+          "rel": "took",
+          "to": "missing"
         },
         {
           "from": "seeker",

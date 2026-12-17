@@ -349,6 +349,7 @@ describe("rolling the real stage", () => {
   const sideKinds = new Set<string>();
 
   it("gives a playable module for 30 seeds in a row", async () => {
+    let choices = 0;
     const real = globalThis.fetch;
     globalThis.fetch = fetchStub;
     try {
@@ -385,7 +386,17 @@ describe("rolling the real stage", () => {
           expect(["potion", "ammo", "general", "reagent"]).toContain(it.category);
         }
         for (const q of r.cast.quests) if (String(q.name).startsWith("Rescue ")) expect(names, `real${i} ${String(q.name)}`).toContain(String(q.name).slice(7));
+        // A choice (Impossible choice) goes to two people, and finding
+        // either one finishes it.
+        for (const q of r.cast.quests.filter((x) => x.complete_on === "any")) {
+          choices++;
+          const steps = q.steps as Rec[];
+          expect(steps.length, `real${i} ${String(q.name)}`).toBeGreaterThanOrEqual(2);
+          for (const st of steps) expect(st.kind).toBe("meet");
+          expect(String(q.start_dialog)).toMatch(/I'm \S/);
+        }
       }
+      expect(choices).toBeGreaterThan(0);
       // Side quests vary: fights, rescues and meetings, not one shape.
       expect([...sideKinds].sort()).toEqual(expect.arrayContaining(["kill", "rescue", "meet"]));
     } finally {

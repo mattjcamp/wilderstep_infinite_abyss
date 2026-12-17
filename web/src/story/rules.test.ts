@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { normalizePatterns } from "./ideas";
+import { normalizePatterns, payoffAdds } from "./ideas";
 import { deriveStoryGraph, normalizeAnnotations } from "./derive";
 import { exampleFor, importedRules, newRule, removeRole, renameRole, rowToRule, rowToTsv, ruleFits, ruleFromSelection, ruleProblems, ruleToRow, sameAsImported, SHEET_COLUMNS } from "./rules";
 
@@ -84,6 +84,22 @@ describe("payoff and reveal", () => {
     expect(renamed.reveal?.by).toBe("scapegoat");
     const removed = removeRole(rule!, "culprit");
     expect(removed.reveal).toBeUndefined();
+  });
+  it("reads a choice: rescue one role or another", () => {
+    const { rule, warnings } = rowToRule(row("rescue innocent or accuser; given by culprit"));
+    expect(warnings).toEqual([]);
+    expect(rule!.payoff).toEqual({ quest: "clear name", objective: "rescue", target: "innocent", or: "accuser", giver: "culprit" });
+    expect(ruleToRow(rule!).Payoff).toBe("rescue innocent or accuser; given by culprit; quest clear name");
+    expect(rowToRule(ruleToRow(rule!)).rule).toEqual(rule);
+    // The game reads both sides as the quest's meetings.
+    expect(payoffAdds(rule!.payoff)).toEqual(expect.arrayContaining([
+      { from: "clear name", rel: "meet", to: "innocent" },
+      { from: "clear name", rel: "meet", to: "accuser" },
+    ]));
+    // Losing one side leaves an ordinary rescue of the other.
+    expect(removeRole(rule!, "innocent").payoff).toEqual({ quest: "clear name", objective: "rescue", target: "accuser", giver: "culprit" });
+    expect(removeRole(rule!, "accuser").payoff).toEqual({ quest: "clear name", objective: "rescue", target: "innocent", giver: "culprit" });
+    expect(renameRole(rule!, "accuser", "witness").payoff?.or).toBe("witness");
   });
 });
 

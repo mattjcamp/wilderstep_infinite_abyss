@@ -28,6 +28,15 @@ export interface StepLike {
 export interface QuestLike {
   id: string;
   steps: ReadonlyArray<StepLike>;
+  /** "any": a choice, done when one step is (see QuestDef.completeOn). */
+  completeOn?: "all" | "any";
+}
+
+/** Whether `done` finishes the quest body: every step, or for a choice
+ *  (`completeOn: "any"`) any one. An empty step list never does. */
+export function stepsFinishQuest(def: Pick<QuestLike, "steps" | "completeOn">, done: ReadonlySet<string>): boolean {
+  if (def.steps.length === 0) return false;
+  return def.completeOn === "any" ? def.steps.some((s) => done.has(s.id)) : def.steps.every((s) => done.has(s.id));
 }
 
 /** The two save fields these helpers operate on, pulled out so callers
@@ -81,7 +90,8 @@ export function completedStepCount(
   return n;
 }
 
-/** True when EVERY step in the quest def is complete — the quest body
+/** True when every step in the quest def is complete (any one, for a
+ *  choice) — the quest body
  *  is done and the party can return to the giver to claim. An empty
  *  step list is treated as not-complete (matches the legacy
  *  `stepCount > 0 && idx >= stepCount` gate). */
@@ -89,9 +99,7 @@ export function isQuestBodyComplete(
   fields: QuestProgressFields,
   def: QuestLike,
 ): boolean {
-  if (def.steps.length === 0) return false;
-  const done = completedStepIds(fields, def);
-  return def.steps.every((s) => done.has(s.id));
+  return stepsFinishQuest(def, completedStepIds(fields, def));
 }
 
 /** Derive the legacy `questStepProgress` integer from a completed-id
@@ -147,8 +155,7 @@ export function markStepDone(
     ...(fields.questStepProgress ?? {}),
     [def.id]: leadingRunCount(nextDone, def),
   };
-  const questNowComplete =
-    def.steps.length > 0 && def.steps.every((s) => nextDone.has(s.id));
+  const questNowComplete = stepsFinishQuest(def, nextDone);
 
   return {
     questStepProgress: nextProgress,

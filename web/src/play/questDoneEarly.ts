@@ -33,7 +33,7 @@
  * Pure and save-shaped.
  */
 
-import { completedStepIds, markStepDone, type QuestProgressFields } from "./questSteps";
+import { completedStepIds, markStepDone, stepsFinishQuest, type QuestProgressFields } from "./questSteps";
 import { npcMeetKey } from "./explorationXp";
 
 export interface EarlyStep {
@@ -46,6 +46,8 @@ export interface EarlyStep {
 export interface EarlyQuest {
   id: string;
   steps: ReadonlyArray<EarlyStep>;
+  /** "any": a choice, done when one step is. */
+  completeOn?: "all" | "any";
   /** The npcs.json id of the person who gives the quest, when one
    *  does. A meet step on them is a "report back", never early. */
   giverNpcId?: string;
@@ -90,8 +92,7 @@ export function stepsDoneSoFar(fields: EarlyFields, def: EarlyQuest): Set<string
  *  done. */
 export function doneBeforeTaken(fields: EarlyFields, def: EarlyQuest): boolean {
   if (def.steps.length === 0 || !notYetTaken(fields, def.id)) return false;
-  const done = stepsDoneSoFar(fields, def);
-  return def.steps.every((s) => done.has(s.id));
+  return stepsFinishQuest(def, stepsDoneSoFar(fields, def));
 }
 
 /**
@@ -131,6 +132,6 @@ export function settleEarlySteps(
     questStepProgress: progress.questStepProgress ?? {},
     questStepsDone: progress.questStepsDone ?? {},
     doneStepIds,
-    complete: def.steps.length > 0 && doneStepIds.length === def.steps.length,
+    complete: stepsFinishQuest(def, new Set(doneStepIds)),
   };
 }
