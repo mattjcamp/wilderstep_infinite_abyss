@@ -38,6 +38,41 @@ const drawn = normalizeAnnotations({
 const g = deriveStoryGraph(input, drawn);
 const ids = (node: string) => ideasFor(node, patterns, g, input).map((i) => i.pattern.id);
 
+describe("ideasFor: roles filled by relation", () => {
+  // False accusation and Revenge start from a crime someone caused.
+  const accusation = normalizePatterns([
+    {
+      id: "PA", name: "False accusation", shape: "[accuser] blames [innocent] for [crime] committed by [culprit]",
+      roles: [{ name: "accuser", kinds: ["person"] }, { name: "innocent", kinds: ["person"] }, { name: "crime", kinds: ["event"] }, { name: "culprit", kinds: ["person", "creature"] }],
+      starts_from: "crime", fits_when: [{ check: "has", arg: "caused" }],
+      adds: [{ from: "culprit", rel: "caused", to: "crime" }, { from: "accuser", rel: "accuses", to: "innocent" }],
+    },
+    {
+      id: "PR", name: "Revenge", shape: "[avenger] seeks retribution against [culprit] for [wrong]",
+      roles: [{ name: "avenger", kinds: ["person"] }, { name: "culprit", kinds: ["person", "creature"] }, { name: "wrong", kinds: ["event"] }, { name: "revenge", kinds: ["quest"] }],
+      starts_from: "wrong", fits_when: [{ check: "has", arg: "caused" }],
+      adds: [{ from: "culprit", rel: "caused", to: "wrong" }, { from: "avenger", rel: "gives", to: "revenge" }, { from: "revenge", rel: "defeat", to: "culprit" }],
+    },
+  ]);
+  const crimes = normalizeAnnotations({
+    cards: [{ id: "card:fire", kind: "event", label: "The fire" }, { id: "card:raid", kind: "event", label: "The raid" }],
+    strings: [
+      { id: "c1", from: "npc:gareth", to: "card:fire", rel: "caused" },
+      { id: "c2", from: "enc:king", to: "card:raid", rel: "caused" },
+    ],
+  });
+  const cg = deriveStoryGraph(input, crimes);
+
+  it("puts whoever caused the crime in the culprit role, not the first person role", () => {
+    const idea = ideasFor("card:fire", accusation, cg, input).find((i) => i.pattern.id === "PA")!;
+    expect(idea.prefill).toEqual({ culprit: "npc:gareth" });
+  });
+  it("leaves out an idea whose own quest would defeat the main villain", () => {
+    expect(ideasFor("card:raid", accusation, cg, input).map((i) => i.pattern.id)).toEqual(["PA"]);
+    expect(ideasFor("card:fire", accusation, cg, input).map((i) => i.pattern.id)).toEqual(["PA", "PR"]);
+  });
+});
+
 describe("ideasFor", () => {
   it("reads the example patterns", () => {
     expect(patterns.map((p) => p.id)).toEqual(["P001", "P002", "P003", "P004", "P005", "P006", "P007"]);

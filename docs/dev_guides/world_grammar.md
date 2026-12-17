@@ -440,6 +440,11 @@ the same board.
    are a working copy in the browser, and **Copy sheet row** gives the
    line to paste into the Patterns tab before `npm run import-fragments`
    (`web/src/story/rules.ts`, `web/src/editor/RuleBoard.tsx`).
+   **Source of truth moved (Dec 2026):** Story Situations (this screen)
+   now own `patterns.json`: working copies are mirrored into the
+   module's `patterns` draft and **Publish** writes the file
+   (`web/src/story/patternFile.ts`). The sheet's Patterns tab is no
+   longer imported.
 5. **Make rule from a selection.** **Built (Dec 2026):** shift-click cards
    on the Story Board (numbered in pick order), then **Make rule**. Each
    card becomes a role named for its kind ("foe", "event", "thing", "other

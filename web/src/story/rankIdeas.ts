@@ -46,6 +46,13 @@ export function rankIdeas(patterns: StoryPattern[], graph: StoryGraph, input: St
     degree.set(e.from, (degree.get(e.from) ?? 0) + 1);
     degree.set(e.to, (degree.get(e.to) ?? 0) + 1);
   }
+  // The main quest and its villain belong to the main story: a link
+  // never hands the main quest to an idea (it would get a new giver or
+  // objective), nor the villain to a role the idea's own quest defeats.
+  const mainQuests = new Set(graph.nodes.filter((x) => x.kind === "quest" && x.flags.includes("main")).map((x) => x.id));
+  const mainVillains = new Set(graph.edges.filter((e) => mainQuests.has(e.from) && e.rel === "defeat").map((e) => e.to));
+  const offLimits = (p: StoryPattern, role: string, c: StoryNode) =>
+    mainQuests.has(c.id) || (mainVillains.has(c.id) && p.adds.some((a) => "rel" in a && a.rel.toLowerCase() === "defeat" && a.to === role));
   const usable = (n: StoryNode) => !n.flags.includes("missing") && n.id !== "dungeon:*" && n.kind !== "board" && LINK_KINDS.has(n.kind);
   const out: RankedIdea[] = [];
 
@@ -73,7 +80,7 @@ export function rankIdeas(patterns: StoryPattern[], graph: StoryGraph, input: St
         for (const r of p.roles) {
           if (r.name === p.starts_from || prefill[r.name]) continue;
           const cand = graph.nodes
-            .filter((c) => usable(c) && !taken.has(c.id) && r.kinds.includes(c.kind) && want(c) > 0)
+            .filter((c) => usable(c) && !taken.has(c.id) && r.kinds.includes(c.kind) && want(c) > 0 && !offLimits(p, r.name, c))
             .sort((a, b) => want(b) - want(a) || (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0) || a.label.localeCompare(b.label))[0];
           if (cand && (!linked || want(cand) > want(linked.card))) linked = { role: r.name, card: cand };
         }

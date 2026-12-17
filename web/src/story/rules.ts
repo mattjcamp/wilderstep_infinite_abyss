@@ -5,12 +5,11 @@
  *   Looks for — the role the rule starts from and its "fits when" checks
  *   Adds      — the other roles and the strings the rule draws
  *
- * The Fragment Library spreadsheet's Patterns tab stays the source of
- * truth: the board edits a working copy and hands back the sheet row to
- * paste in; `npm run import-fragments` brings it into patterns.json.
- * The text view IS the row's cells, read with the importer's own parser
- * (scripts/lib/patternSheet.mjs), so what the board shows is what the
- * import will produce.
+ * The Story Situations screen is the source of truth: the board edits a
+ * working copy and publishes it to patterns.json (see patternFile.ts).
+ * The text view is one row of cells (the old Patterns tab's columns),
+ * read with the sheet parser (scripts/lib/patternSheet.mjs), so the
+ * text and the boards always agree.
  *
  * Pure.
  */
@@ -86,7 +85,7 @@ export function sameAsImported(row: SheetRow, imported: Rule): boolean {
 
 /** Read a row with the importer's parser: the rule and its warnings. */
 export function rowToRule(row: SheetRow): { rule: Rule | null; warnings: string[] } {
-  const r = patternsFromSheets(new Map([[PATTERNS_TAB, [[...SHEET_COLUMNS], SHEET_COLUMNS.map((c) => row[c] ?? "")]]]));
+  const r = parseRow(row);
   const raw = r.patterns[0] as Record<string, unknown> | undefined;
   const warnings = (r.warnings as string[]).map((w) => w.replace(/^Patterns row 2 \([^)]*\): |^Patterns row 2: /, ""));
   if (!raw) return { rule: null, warnings: warnings.length ? warnings : ["Give the rule a name or a shape."] };
@@ -94,6 +93,32 @@ export function rowToRule(row: SheetRow): { rule: Rule | null; warnings: string[
   for (const k of ["description", "tone", "writer", "notes"] as const) if (typeof raw[k] === "string") rule[k] = raw[k] as string;
   if (raw.status === "Cut" || String(raw.status ?? "").toLowerCase() === "cut") rule.status = "Cut";
   return { rule, warnings };
+}
+
+/** Parse one row with the sheet parser. A Cut row is read like any
+ *  other (the parser skips Cut rows), with its status put back. */
+function parseRow(row: SheetRow): { patterns: Array<Record<string, unknown>>; warnings: string[] } {
+  const cut = (row.Status ?? "").trim().toLowerCase() === "cut";
+  const cells = SHEET_COLUMNS.map((c) => (cut && c === "Status" ? "" : row[c] ?? ""));
+  const r = patternsFromSheets(new Map([[PATTERNS_TAB, [[...SHEET_COLUMNS], cells]]])) as { patterns: Array<Record<string, unknown>>; warnings: string[] };
+  if (cut && r.patterns[0]) r.patterns[0].status = "Cut";
+  return r;
+}
+
+/** The patterns.json record for a row, exactly as the sheet import
+ *  wrote them (null when the row doesn't read as a situation). */
+export function rowToRecord(row: SheetRow): Record<string, unknown> | null {
+  return parseRow(row).patterns[0] ?? null;
+}
+
+/** Every rule in a patterns.json collection, Cut ones included (play
+ *  skips them; the board still lists them so they can be brought back). */
+export function allRules(raw: unknown): Rule[] {
+  const list = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? (raw as { patterns?: unknown }).patterns : null;
+  const recs = (Array.isArray(list) ? list : []).filter((x): x is Record<string, unknown> => !!x && typeof x === "object");
+  const live = importedRules(recs.map((r) => (String(r.status ?? "").toLowerCase() === "cut" ? { ...r, status: "" } : r)));
+  for (const r of live) if (recs.some((x) => String(x.id ?? "").trim() === r.id && String(x.status ?? "").toLowerCase() === "cut")) r.status = "Cut";
+  return live;
 }
 
 /** The row as one tab-separated line, to paste into the sheet. Cells

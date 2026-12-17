@@ -75,7 +75,7 @@ export async function setQuestRequirement(moduleId: string, questId: string, bef
 
 /** Models the Story Board reads that it (or the editor pages) may have
  *  changed in a draft. */
-const STORY_MODELS = ["quests", "lore", "maps", "dungeons", "npcs", "encounters", "items"] as const;
+const STORY_MODELS = ["quests", "lore", "maps", "dungeons", "npcs", "encounters", "items", "patterns"] as const;
 
 /** The module as the board should see it: published files with this
  *  module's unpublished drafts on top, so text and records saved from

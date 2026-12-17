@@ -89,7 +89,7 @@ export function StoryIdeas({
   }, []);
 
   if (!patterns.length) {
-    return <p className="text-[12px] text-parchment/55">No story patterns yet — add rows to the Patterns tab and run npm run import-fragments.</p>;
+    return <p className="text-[12px] text-parchment/55">No Story Situations yet — make some in Story Situations.</p>;
   }
 
   const open = (idea: StoryIdea) => {
