@@ -252,8 +252,16 @@
     {
       "id": "P209",
       "name": "Betrayed ally",
-      "shape": "[traitor] betrayed [ally], causing [loss]",
+      "shape": "[traitor] betrayed [ally] to serve [villain], causing [loss]",
       "roles": [
+        {
+          "name": "villain",
+          "kinds": [
+            "person",
+            "creature",
+            "faction"
+          ]
+        },
         {
           "name": "traitor",
           "kinds": [
@@ -280,14 +288,22 @@
           ]
         }
       ],
-      "starts_from": "traitor",
+      "starts_from": "villain",
       "fits_when": [
         {
-          "check": "has",
+          "check": "main villain"
+        },
+        {
+          "check": "lacks",
           "arg": "serves"
         }
       ],
       "adds": [
+        {
+          "from": "traitor",
+          "rel": "serves",
+          "to": "villain"
+        },
         {
           "from": "traitor",
           "rel": "caused",
@@ -300,11 +316,12 @@
         },
         {
           "from": "ally",
-          "rel": "fears",
+          "rel": "hates",
           "to": "traitor"
         }
       ],
       "prompts": {
+        "traitor": "Who changed sides?",
         "ally": "Who trusted them?",
         "betrayal": "How was trust broken?",
         "loss": "What was lost?"
@@ -851,7 +868,7 @@
         },
         {
           "check": "lacks",
-          "arg": "caused"
+          "arg": "holds"
         }
       ],
       "adds": [
@@ -973,16 +990,16 @@
       "shape": "[captive] is held by [villain] and knows [secret]",
       "roles": [
         {
-          "name": "captive",
-          "kinds": [
-            "person"
-          ]
-        },
-        {
           "name": "villain",
           "kinds": [
             "person",
             "creature"
+          ]
+        },
+        {
+          "name": "captive",
+          "kinds": [
+            "person"
           ]
         },
         {
@@ -1000,13 +1017,14 @@
           ]
         }
       ],
-      "starts_from": "captive",
+      "starts_from": "villain",
       "fits_when": [
         {
-          "check": "prisoner"
+          "check": "main villain"
         },
         {
-          "check": "in no quest"
+          "check": "lacks",
+          "arg": "captive of"
         }
       ],
       "adds": [
@@ -1027,7 +1045,7 @@
         }
       ],
       "prompts": {
-        "villain": "Who holds them?",
+        "captive": "Who do they hold?",
         "secret": "What do they know?",
         "rescue": "How might they be freed?"
       },
@@ -1045,12 +1063,13 @@
     {
       "id": "P102",
       "name": "Ancient evil",
-      "shape": "[order] sealed [power] beneath [site]; [cult] wants it free",
+      "shape": "[cult] wants [power] free from beneath [site], where [order] sealed it",
       "roles": [
         {
-          "name": "order",
+          "name": "cult",
           "kinds": [
-            "faction"
+            "faction",
+            "person"
           ]
         },
         {
@@ -1074,10 +1093,9 @@
           ]
         },
         {
-          "name": "cult",
+          "name": "order",
           "kinds": [
-            "faction",
-            "person"
+            "faction"
           ]
         }
       ],

@@ -140,6 +140,8 @@ export function ideasFor(nodeId: string, patterns: StoryPattern[], g: StoryGraph
   if (!n) return [];
   const facts = questFacts(input);
   const holes = g.checks.filter((c) => c.level === "hole" && c.nodes.includes(nodeId)).map((c) => c.message);
+  const mainQuests = g.nodes.filter((x) => x.kind === "quest" && x.flags.includes("main")).map((x) => x.id);
+  const mainVillains = new Set(g.edges.filter((e) => mainQuests.includes(e.from) && e.rel === "defeat").map((e) => e.to));
   const out: StoryIdea[] = [];
   for (const p of patterns) {
     const anchorRole = p.roles.find((r) => r.name === p.starts_from);
@@ -153,14 +155,53 @@ export function ideasFor(nodeId: string, patterns: StoryPattern[], g: StoryGraph
       ...p.fits_when.filter((c) => c.check === "has" && c.arg).map((c) => (c.arg as string).toLowerCase()),
     ]);
     const prefill: Record<string, string> = {};
+    const heldRoles = new Set(p.adds.flatMap((a) => ("rel" in a && a.rel.toLowerCase() === "captive of" ? [a.from] : [])));
     for (const e of g.edges) {
-      if (!rels.has(e.rel.toLowerCase())) continue;
+      const rel = e.rel.toLowerCase();
+      if (!rels.has(rel)) continue;
       const other = e.from === n.id ? e.to : e.to === n.id ? e.from : null;
       const on = other ? g.nodes.find((x) => x.id === other) : undefined;
       if (!on) continue;
-      const role = p.roles.find((r) => r.name !== p.starts_from && !prefill[r.name] && kindOk(r, on.kind));
+      const open = (name: string) =>
+        name !== p.starts_from &&
+        !prefill[name] &&
+        !Object.values(prefill).includes(on.id) &&
+        // Someone already held captive can't be carried off again.
+        !(heldRoles.has(name) && g.edges.some((x) => x.from === on.id && x.rel.toLowerCase() === "captive of"));
+      // The role the pattern joins to the anchor by this same relation,
+      // in the same direction: whoever caused the crime is the culprit,
+      // not the first person role (the accuser).
+      const byRel = p.adds.find(
+        (a) =>
+          "rel" in a &&
+          a.rel.toLowerCase() === rel &&
+          (e.to === n.id ? a.to === p.starts_from && a.from !== p.starts_from : a.from === p.starts_from && a.to !== p.starts_from),
+      ) as { from: string; to: string } | undefined;
+      const relRole = byRel ? p.roles.find((r) => r.name === (e.to === n.id ? byRel.from : byRel.to)) : undefined;
+      if (byRel) {
+        // The pattern says which role this card plays: take it if the
+        // card fits, and never put it in another role.
+        if (relRole && open(relRole.name) && kindOk(relRole, on.kind)) prefill[relRole.name] = on.id;
+        continue;
+      }
+      // The pattern uses this relation on the anchor, but the other way
+      // round (it caused something; the pattern wants who caused it):
+      // the card plays no role here.
+      if (p.adds.some((a) => "rel" in a && a.rel.toLowerCase() === rel && (a.from === p.starts_from || a.to === p.starts_from))) continue;
+      // A relation only a "has" check names: the first open role whose
+      // kinds allow the card.
+      const role = p.roles.find((r) => open(r.name) && kindOk(r, on.kind));
       if (role) prefill[role.name] = on.id;
     }
+    // Defeating the main villain is the main quest's job: an idea whose
+    // own quest would set out to defeat them (Revenge on the villain's
+    // crime) is left out rather than doubling it.
+    const defeatsMain = p.adds.some((a) => {
+      if (!("rel" in a) || a.rel.toLowerCase() !== "defeat") return false;
+      const target = a.to === p.starts_from ? nodeId : prefill[a.to];
+      return !!target && mainVillains.has(target);
+    });
+    if (defeatsMain) continue;
     out.push({ pattern: p, anchor: nodeId, prefill, closes: holes });
   }
   return out.sort((a, b) => Number(b.closes.length > 0) - Number(a.closes.length > 0));
