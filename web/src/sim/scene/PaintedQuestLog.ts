@@ -73,6 +73,9 @@ export interface PaintedQuestLogQuest {
   /** quests.json `complete_on`: "any" makes the quest a choice, done
    *  when one step is. */
   complete_on?: string;
+  /** What the party learned by finishing the quest (a rolled
+   *  situation's reveal). Shown once the quest's steps are done. */
+  learned?: string;
   /** Authored flag (quests.json `main_quest`). The main quest is
    *  pinned to its own section at the top of the log and starts
    *  expanded. One per module — if several are flagged, the first
@@ -768,6 +771,19 @@ export class PaintedQuestLog {
           .setScrollFactor(0);
         rows.push(desc);
         rowY += desc.height + 4;
+      }
+      if (quest.learned && (complete || state !== "active")) {
+        const learned = this.scene.add
+          .text(entryX + 22, rowY, `Learned: ${quest.learned}`, {
+            fontFamily: FONT,
+            fontSize: "16px",
+            color: COLOR_HEADER_TEXT,
+            fontStyle: "italic",
+            wordWrap: { width: innerWidth - 22 },
+          })
+          .setScrollFactor(0);
+        rows.push(learned);
+        rowY += learned.height + 4;
       }
       // Full per-step checklist: every step with its description
       // (current step's detail in body color, the rest dim).

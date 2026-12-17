@@ -390,7 +390,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     if (q !== main && first?.kind === "meet" && (q.steps as Rec[]).length === 1 && placedAt.has(`npc:${str(first.npc_id)}`)) {
       const who = labelOf(`npc:${str(first.npc_id)}`) ?? str(first.npc_id);
       q.name = `Find ${who}`;
-      q.steps = [{ ...first, name: `Find ${who}` }];
+      q.steps = [{ ...first, name: `Find ${who}`, description: `${who} is somewhere in ${str(town?.name) || "town"}.` }];
       situation.set(q, "find");
       log.push(`${str(q.name)}: meet them in town`);
       continue;
@@ -412,7 +412,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
       q.name = prison ? `Rescue ${who}` : confront ? `Confront ${who}` : `Find ${who}`;
       q.steps = [{
         id: `${str(q.id)}_step_1`, name: prison ? `Free ${who} from ${str(prison.name)}` : `${confront ? "Confront" : "Find"} ${who}`, kind: "meet", npc_id: sought.slice(4),
-        ...(prison ? { description: `${who} is held on the lowest floor of ${str(prison.name)}.` } : {}),
+        description: prison ? `${who} is held on the lowest floor of ${str(prison.name)}.` : `${who} is somewhere in ${str(town?.name) || "town"}.`,
       }];
       if (prison) used.add(String(prison.id));
       situation.set(q, prison ? "rescue" : confront ? "confront" : "find");
@@ -447,7 +447,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
       continue;
     }
     q.name = `Delve into ${str(target.name)}`;
-    q.steps = [{ id: `${str(q.id)}_step_1`, name: `Reach the bottom of ${str(target.name)}`, kind: "reach", dungeon_id: target.id, dungeon_level: levels }];
+    q.steps = [{ id: `${str(q.id)}_step_1`, name: `Reach the bottom of ${str(target.name)}`, kind: "reach", dungeon_id: target.id, dungeon_level: levels, description: `Go down to floor ${levels}, the lowest of ${str(target.name)}.` }];
     story.strings.push({ id: `s_${str(q.id)}_reach`, from: qid, to: `dungeon:${target.id}`, rel: "delve into" });
     situation.set(q, "delve");
     log.push(`${str(q.name)}: reach the bottom of ${str(target.name)}`);
@@ -506,6 +506,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
         start_triggers: [{ kind: "game_start", message: `${giverName} in ${townName} is asking for help.` }],
         steps: [{
           id: `${str(main.id)}_plea_step_1`, name: `Hear ${giverName} out`, kind: "meet", npc_id: giverKey.slice(4), ...(town ? { map_id: town.id } : {}),
+          description: `${giverName} is in ${townName}.`,
         }],
         rewards: { xp: 25 },
       });
@@ -515,7 +516,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     beats.push({
       id: `${str(main.id)}_find`, name: `Find ${lairName}`, description: `${antName} lairs in ${lairName}.`, tags: [ROLLED_TAG], storyline,
       start_triggers: prev ? [{ kind: "quest_done", quest_id: prev.id }] : [{ kind: "game_start", message: `${antName} lairs in ${lairName}.` }],
-      steps: [{ id: `${str(main.id)}_find_step_1`, name: `Enter ${lairName}`, kind: "reach", location_kind: "dungeon", dungeon_id: lairDungeon.id, dungeon_level: 1 }],
+      steps: [{ id: `${str(main.id)}_find_step_1`, name: `Enter ${lairName}`, kind: "reach", location_kind: "dungeon", dungeon_id: lairDungeon.id, dungeon_level: 1, description: `${lairName} is out in the wilds, beyond ${townName}.` }],
       rewards: { xp: 50 },
     });
     story.strings.push({ id: `s_${str(main.id)}_find`, from: `quest:${str(main.id)}_find`, to: `dungeon:${str(lairDungeon.id)}`, rel: "delve into" });
@@ -577,6 +578,16 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     q.start_dialog = talk.start;
     q.end_dialog = talk.end;
     q.done_dialog = talk.done;
+    // The quest log's reminder of who asked and why, in their words.
+    q.description = `Asked by ${giver} in ${townName}: “${talk.start}”`;
+  }
+  // A quest no one in town gives (a notice-board posting) keeps its
+  // offer as its quest log reminder.
+  // One no one gives or posts says where its first step leads.
+  for (const q of quests) {
+    if (str(q.description)) continue;
+    const first = ((q.steps as Rec[] | undefined) ?? [])[0];
+    q.description = str(q.start_dialog) || str(first?.description) || `${str(q.name)}.`;
   }
   // The main story's opening plea, in the same voice.
   // (meet_dialog: said when the party finds them.)
@@ -591,6 +602,10 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
       ties: tiesOf(giverKey, new Set([antKey])),
     }, fragments, talkRand);
     pleaStep.meet_dialog = talk.start;
+    const pleaGiver = labelOf(giverKey) ?? "a townsperson";
+    if (pleaQuest && !str(pleaQuest.description)) pleaQuest.description = `${pleaGiver} in ${townName} has something to tell you.`;
+    // Once heard, the main quest keeps their words.
+    main!.description = `${pleaGiver} told you: “${talk.start}”`;
   }
 
   // Reveals: a truth hidden by a situation comes out when its quest is
@@ -612,6 +627,9 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     const step = ((q.steps as Rec[] | undefined) ?? []).find((st) => st.kind === "meet" && truths.some((t) => t.hidden?.told_by === `npc:${str(st.npc_id)}`));
     if (step) step.meet_dialog = [str(step.meet_dialog), truth].filter(Boolean).join(" ");
     else q.end_dialog = [str(q.end_dialog), truth].filter(Boolean).join(" ");
+    // Kept in the quest log once the quest is done, so the party can
+    // look it up later.
+    q.learned = said.join(" ");
     log.push(`${str(q.name)}: reveals "${said.join(" ")}"`);
   }
 

@@ -384,6 +384,23 @@ describe("PaintedQuestLog — lifecycle", () => {
     ); // current step's detail
   });
 
+  it("paints what a quest revealed only once its steps are done", () => {
+    const paintedFor = (progress: number) => {
+      const scene = makeFakeScene();
+      const screen = makeScreen(scene, () => {});
+      screen.open({
+        ...dataOf({ accepted: ["rescue-cat"], progress: { "rescue-cat": progress } }),
+        quests: QUESTS.map((q) => (q.id === "rescue-cat" ? { ...q, learned: "The cat was never stuck." } : q)),
+      });
+      screen.toggleQuest("rescue-cat");
+      return scene.created
+        .map((o) => (o as FakeObject & { str?: string }).str)
+        .filter((x): x is string => typeof x === "string");
+    };
+    expect(paintedFor(1).some((x) => x.includes("never stuck"))).toBe(false);
+    expect(paintedFor(2)).toContain("Learned: The cat was never stuck.");
+  });
+
   it("paints pending-step descriptions too (not just the current one)", () => {
     const scene = makeFakeScene();
     const screen = makeScreen(scene, () => {});
