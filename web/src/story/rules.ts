@@ -14,7 +14,7 @@
  * Pure.
  */
 
-import { CATEGORIES, CHECKS, FRAGMENT_KINDS, OBJECTIVES, patternsFromSheets, PATTERNS_TAB, payoffText, revealText, ROLE_KINDS, SETS } from "../../scripts/lib/patternSheet.mjs";
+import { CATEGORIES, CHECKS, FRAGMENT_KINDS, OBJECTIVES, OPENINGS, patternsFromSheets, PATTERNS_TAB, payoffText, revealText, ROLE_KINDS, SETS } from "../../scripts/lib/patternSheet.mjs";
 import type { StoryGraph, StoryInput } from "./derive";
 import { ideasFor, normalizePatterns, withPayoffAdds, type StoryPattern } from "./ideas";
 
@@ -24,12 +24,13 @@ export const RULE_CHECKS = CHECKS as Record<string, boolean>;
 export const RULE_SETS = SETS as string[];
 export const RULE_FRAGMENT_KINDS = FRAGMENT_KINDS as string[];
 export const RULE_CATEGORIES = CATEGORIES as string[];
+export const RULE_OPENINGS = OPENINGS as string[];
 /** Payoff objectives: what the player does to the target role. */
 export const RULE_OBJECTIVES = Object.keys(OBJECTIVES) as Array<"meet" | "rescue" | "defeat">;
 
 /** The Patterns tab's columns, in the sheet's order. */
 export const SHEET_COLUMNS = [
-  "ID", "Name", "Category", "Description", "Shape", "Roles", "Starts from", "Fits when", "Adds", "Payoff", "Reveal", "Prompts", "Fragments", "Theme", "Tone", "Writer", "Status", "Notes",
+  "ID", "Name", "Category", "Description", "Shape", "Roles", "Starts from", "Fits when", "Adds", "Payoff", "Reveal", "Openings", "Prompts", "Fragments", "Theme", "Tone", "Writer", "Status", "Notes",
 ] as const;
 export type SheetColumn = (typeof SHEET_COLUMNS)[number];
 export type SheetRow = Record<SheetColumn, string>;
@@ -51,6 +52,7 @@ export function ruleToRow(p: Rule): SheetRow {
     Adds: p.adds.map((a) => ("set" in a ? `set: ${a.set}` : `${a.from} ${a.rel} ${a.to}`)).join("; "),
     Payoff: payoffText(p.payoff ?? null),
     Reveal: revealText(p.reveal ?? null),
+    Openings: (p.openings ?? []).join("; "),
     Prompts: Object.entries(p.prompts).map(([k, v]) => `${k}: ${v}`).join("; "),
     Fragments: p.fragments.map((f) => `${f.role}: ${f.kind}${f.type ? ` ${f.type}` : ""}`).join("; "),
     Theme: p.theme ?? "",

@@ -54,6 +54,13 @@ export const SETS = ["locked line"];
 /** What a payoff quest asks of the player, as a quest relation. */
 export const OBJECTIVES = { meet: "meet", rescue: "meet", defeat: "defeat" };
 
+/** How a premise's adventure can open (the roll picks one):
+ *  plea — a townsperson asks for help (the default);
+ *  bounty — a notice on the town board offers a reward for the villain;
+ *  arrival — word of the villain reaches the party when they set out;
+ *  writing — something readable in town tells of the villain. */
+export const OPENINGS = ["plea", "bounty", "arrival", "writing"];
+
 /** Suggested Category labels (any text is allowed). */
 export const CATEGORIES = ["Premise", "Twist", "Side quest"];
 
@@ -77,6 +84,7 @@ const COLS = {
   status: "status",
   notes: "notes",
   category: "category",
+  openings: "openings",
   payoff: "payoff",
   reveal: "reveal",
 };
@@ -330,6 +338,14 @@ export function patternsFromSheets(sheets) {
     const reveal = raw.reveal ? parseReveal(raw.reveal, roleNames, [...adds, ...payoffAdds(payoff)], (m) => warn(`${at}: ${m}`)) : null;
     if (reveal && !payoff) warn(`${at}: a Reveal needs a Payoff (the truth comes out when its quest is done).`);
 
+    const openings = [];
+    for (const it of items(raw.openings)) {
+      const o = lc(it);
+      if (!OPENINGS.includes(o)) warn(`${at}: opening "${it}" isn't one of: ${OPENINGS.join(", ")}.`);
+      else if (!openings.includes(o)) openings.push(o);
+    }
+    if (openings.length && startsFrom) warn(`${at}: Openings only matter for a premise (a blank Starts from).`);
+
     const rec = {
       id,
       name: raw.name || id,
@@ -342,6 +358,7 @@ export function patternsFromSheets(sheets) {
       fragments,
       ...(payoff ? { payoff } : {}),
       ...(reveal ? { reveal } : {}),
+      ...(openings.length ? { openings } : {}),
     };
     for (const k of ["category", "description", "theme", "tone", "writer", "status", "notes"]) if (raw[k]) rec[k] = raw[k];
     out.patterns.push(rec);

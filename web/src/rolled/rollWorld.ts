@@ -31,6 +31,10 @@ export interface RollOptions {
 export interface RollResult {
   seed: string;
   premise: string;
+  /** How the adventure opens, from the premise's Openings: plea,
+   *  bounty, arrival or writing (castRoll falls back to a plea when
+   *  the stage can't stage it). */
+  opening?: string;
   /** story.json for the rolled module. */
   story: StoryAnnotations;
   /** New quest records (tagged rolled). */
@@ -167,6 +171,10 @@ export function rollWorld(
   const antagonist = roleCard[premise.roles[0].name];
   const shape = premise.shape.replace(/\[([^\]]+)\]/g, (_m, r: string) => label(roleCard[r.toLowerCase()] ?? r));
   log.push(`Premise ${premise.id} ${premise.name}: ${shape}`);
+  // Its own random stream, so the choice changes nothing else in the roll.
+  const openings = premise.openings?.length ? premise.openings : ["plea"];
+  const opening = openings[Math.floor(layerRng(opts.seed, "roll", "opening")() * openings.length)];
+  log.push(`Opening: ${opening}`);
 
   // ── Main quest: defeat the antagonist ─────────────────────────────
   const mainId = `defeat_${slug(label(antagonist))}`;
@@ -272,5 +280,5 @@ export function rollWorld(
   const ok = !separate && !cantStart;
   log.push(ok ? "Valid: one main story, every quest can start." : `Not valid yet:${separate ? " separate story threads;" : ""}${cantStart ? " a quest can't start;" : ""}`);
   if (!story.dismissed!.length) delete story.dismissed;
-  return { seed: opts.seed, premise: premise.id, story, quests, lore, npcNames, log, checks, ok };
+  return { seed: opts.seed, premise: premise.id, opening, story, quests, lore, npcNames, log, checks, ok };
 }

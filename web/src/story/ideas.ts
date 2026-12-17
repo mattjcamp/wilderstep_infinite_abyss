@@ -57,6 +57,9 @@ export interface StoryPattern {
   status?: string;
   theme?: string;
   category?: string;
+  /** For a premise: how its adventure can open (plea, bounty, arrival,
+   *  writing); the roll picks one. None = a plea. */
+  openings?: string[];
   payoff?: PatternPayoff;
   reveal?: PatternReveal;
 }
@@ -102,6 +105,7 @@ export function normalizePatterns(raw: unknown, opts: { payoff?: boolean } = {})
         ...(str(r.status) ? { status: str(r.status) } : {}),
         ...(str(r.theme) ? { theme: str(r.theme) } : {}),
         ...(str(r.category) ? { category: str(r.category) } : {}),
+        ...(Array.isArray(r.openings) && r.openings.length ? { openings: (r.openings as unknown[]).map(str).filter(Boolean) } : {}),
         ...(payoff ? { payoff } : {}),
         ...(reveal ? { reveal } : {}),
       };

@@ -1487,6 +1487,11 @@
           "kind": "history"
         }
       ],
+      "openings": [
+        "writing",
+        "arrival",
+        "plea"
+      ],
       "category": "Premise",
       "writer": "ChatGPT",
       "status": "Ready",
@@ -2687,6 +2692,11 @@
           "type": "Theft"
         }
       ],
+      "openings": [
+        "plea",
+        "bounty",
+        "writing"
+      ],
       "category": "Premise",
       "writer": "Matt",
       "status": "Ready",
@@ -2759,6 +2769,11 @@
           "role": "raids",
           "kind": "history"
         }
+      ],
+      "openings": [
+        "plea",
+        "bounty",
+        "arrival"
       ],
       "category": "Premise",
       "writer": "Matt",

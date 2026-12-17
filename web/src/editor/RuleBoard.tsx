@@ -36,6 +36,7 @@ import {
   renameRole,
   rowToRule,
   RULE_CATEGORIES,
+  RULE_OPENINGS,
   RULE_CHECKS,
   RULE_OBJECTIVES,
   RULE_ROLE_KINDS,
@@ -143,6 +144,40 @@ function AddsBoard({ rule, selected, onSelect }: { rule: Rule; selected: string 
 /** Payoff (what the player does) and Reveal (what stays hidden until
  *  then), edited with pickers. Payoff strings show green on the board,
  *  hidden ones dotted. */
+const OPENING_HELP: Record<string, string> = {
+  plea: "a townsperson asks for help",
+  bounty: "a notice on the town board offers a reward",
+  arrival: "word reaches the party as they set out",
+  writing: "something readable in town tells of it",
+};
+
+/** How a premise's adventure can open; the roll picks one of those
+ *  ticked (none ticked = a plea). */
+function OpeningsPanel({ rule, edit }: { rule: Rule; edit: (fn: (r: Rule) => Rule) => void }) {
+  const on = new Set(rule.openings ?? []);
+  const toggle = (o: string) =>
+    edit((r) => {
+      const next = RULE_OPENINGS.filter((x) => (x === o ? !on.has(x) : on.has(x)));
+      const { openings: _old, ...rest } = r;
+      return next.length ? { ...rest, openings: next } : rest;
+    });
+  return (
+    <section className="rounded border border-sky-400/25 bg-ink/30 p-3 text-sm">
+      <p className="text-[12px] uppercase tracking-wide text-parchment/55">
+        Openings <span className="normal-case tracking-normal text-parchment/35">(how the adventure can begin; a roll picks one of those ticked, a plea when none are)</span>
+      </p>
+      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-parchment/85">
+        {RULE_OPENINGS.map((o) => (
+          <label key={o} className="flex items-center gap-1" title={OPENING_HELP[o]}>
+            <input type="checkbox" checked={on.has(o)} onChange={() => toggle(o)} />
+            {o} <span className="text-[12px] text-parchment/45">— {OPENING_HELP[o]}</span>
+          </label>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function PayoffPanel({ rule, edit }: { rule: Rule; edit: (fn: (r: Rule) => Rule) => void }) {
   const quests = rule.roles.filter((r) => r.kinds.length === 1 && r.kinds[0] === "quest");
   const others = rule.roles.filter((r) => !(r.kinds.length === 1 && r.kinds[0] === "quest"));
@@ -614,6 +649,7 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
             )}
 
             {rule && !isPremise(rule) && <PayoffPanel rule={rule} edit={edit} />}
+            {rule && isPremise(rule) && <OpeningsPanel rule={rule} edit={edit} />}
 
             {(parsed?.warnings.length || problems.length) ? (
               <div className="rounded border border-amber-500/40 bg-amber-900/20 p-3 text-sm">

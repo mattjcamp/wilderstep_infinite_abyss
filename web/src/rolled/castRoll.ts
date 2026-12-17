@@ -500,9 +500,20 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     const giverName = giverKey ? labelOf(giverKey) ?? "a townsperson" : "";
     const townName = town?.name ?? "town";
     const beats: Rec[] = [];
-    if (giverKey) {
+    // How the story opens (the premise's Openings, picked by the roll),
+    // falling back to a plea when the stage can't stage it.
+    const boardId = stage.boards[0]?.boardId;
+    const loreNeedingSpots = lore.filter((l) => !story.strings.some((s) => s.from === `lore:${str(l.id)}` && s.rel === "found in" && s.to.startsWith("dungeon:"))).length;
+    const spareLoreSpot = stage.loreSpots.filter((l) => !l.loreId).length > loreNeedingSpots;
+    let opening = roll.opening ?? "plea";
+    if ((opening === "bounty" && !boardId) || (opening === "arrival" && !overview) || (opening === "writing" && !spareLoreSpot)) opening = "plea";
+    if (opening === "plea" && !giverKey) opening = boardId ? "bounty" : "none";
+    const premiseText = str(main.description);
+    let findStart: Rec[] | undefined;
+    let findExtra: Rec = {};
+    if (opening === "plea" && giverKey) {
       beats.push({
-        id: `${str(main.id)}_plea`, name: `${giverName}'s Plea`, description: str(main.description), tags: [ROLLED_TAG], storyline,
+        id: `${str(main.id)}_plea`, name: `${giverName}'s Plea`, description: premiseText, tags: [ROLLED_TAG], storyline,
         start_triggers: [{ kind: "game_start", message: `${giverName} in ${townName} is asking for help.` }],
         steps: [{
           id: `${str(main.id)}_plea_step_1`, name: `Hear ${giverName} out`, kind: "meet", npc_id: giverKey.slice(4), ...(town ? { map_id: town.id } : {}),
@@ -511,11 +522,36 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
         rewards: { xp: 25 },
       });
       story.strings.push({ id: `s_${str(main.id)}_plea`, from: `quest:${str(main.id)}_plea`, to: giverKey, rel: "meet" });
+    } else if (opening === "bounty") {
+      // A notice on the town board: taking it starts the hunt.
+      const notice = `A notice on the board in ${townName}: “REWARD for whoever puts an end to ${antName}. Last seen near ${lairName}.”`;
+      findExtra = { boards: [boardId], start_dialog: notice, description: `${notice}${premiseText ? ` ${premiseText}.` : ""}` };
+      main.description = notice;
+    } else if (opening === "arrival") {
+      // Word reaches the party once they set out into the wilds.
+      const word = `A frightened traveller on the road: “Turn back! ${antName} is abroad, out of ${lairName}.”`;
+      findStart = [{ kind: "enter_map", map_id: overview!.id, message: word }];
+      findExtra = { description: `${word}${premiseText ? ` ${premiseText}.` : ""}` };
+      main.description = word;
+    } else if (opening === "writing") {
+      // Something readable in town tells the tale; reading it starts the hunt.
+      const loreId = `${str(main.id)}_account`;
+      lore.push({
+        id: loreId, name: `An Account of ${antName}`, tags: [ROLLED_TAG], xp: 25,
+        paragraphs: [...(premiseText ? [`${premiseText}.`] : []), `Whoever reads this: ${antName} lairs in ${lairName}. Someone must go.`],
+      });
+      const read = `You read An Account of ${antName}: ${antName} lairs in ${lairName}.`;
+      findStart = [{ kind: "read_lore", lore_id: loreId, message: read }];
+      findExtra = { description: `${read}${premiseText ? ` ${premiseText}.` : ""}` };
+      main.description = read;
     }
+    log.push(`Opening: ${opening}${roll.opening && roll.opening !== opening ? ` (the stage can't stage ${roll.opening})` : ""}`);
     const prev = beats[0];
     beats.push({
       id: `${str(main.id)}_find`, name: `Find ${lairName}`, description: `${antName} lairs in ${lairName}.`, tags: [ROLLED_TAG], storyline,
-      start_triggers: prev ? [{ kind: "quest_done", quest_id: prev.id }] : [{ kind: "game_start", message: `${antName} lairs in ${lairName}.` }],
+      // A bounty starts when taken from the board, so it has no trigger.
+      ...(findExtra.boards && !prev ? {} : { start_triggers: prev ? [{ kind: "quest_done", quest_id: prev.id }] : findStart ?? [{ kind: "game_start", message: `${antName} lairs in ${lairName}.` }] }),
+      ...findExtra,
       steps: [{ id: `${str(main.id)}_find_step_1`, name: `Enter ${lairName}`, kind: "reach", location_kind: "dungeon", dungeon_id: lairDungeon.id, dungeon_level: 1, description: `${lairName} is out in the wilds, beyond ${townName}.` }],
       rewards: { xp: 50 },
     });
