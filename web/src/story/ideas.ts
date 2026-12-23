@@ -186,6 +186,45 @@ export function villainFreeRoles(p: StoryPattern): Set<string> {
   return out;
 }
 
+/** Relations that put a thing in someone's keeping. */
+const KEEPS = new Set(["holds", "guards", "took"]);
+/** Is this card a person who isn't at home: held captive, or missing
+ *  (an event took them)? */
+const isAway = (n: StoryNode, g: StoryGraph): boolean =>
+  n.kind === "person" &&
+  g.edges.some((e) => {
+    const rel = e.rel.toLowerCase();
+    return (e.from === n.id && (rel === "captive of" || rel === "held prisoner in")) || (e.to === n.id && rel === "took");
+  });
+
+/** Would putting card `n` in `role` contradict the story so far?
+ *
+ *   - Someone held captive or missing can't be the one who gives the
+ *     pattern's quest or is sought by it, nor be taken again.
+ *   - Someone who gives a quest, or is sought by one, stays where the
+ *     party can find them: the pattern can't take them away.
+ *   - A thing has one keeper: what somebody holds, guards or took
+ *     can't also be held, guarded or taken by somebody else.
+ *
+ * `cards` is the roles filled so far, so a keeper the story already has
+ * may play the pattern's keeper. */
+export function contradicts(p: StoryPattern, role: string, n: StoryNode, g: StoryGraph, cards: Record<string, string> = {}): boolean {
+  const adds = p.adds.flatMap((a) => ("rel" in a ? [{ ...a, rel: a.rel.toLowerCase() }] : []));
+  if (n.kind === "person") {
+    const takenAway = adds.some((a) => (a.from === role && a.rel === "captive of") || (a.to === role && a.rel === "took"));
+    const inQuest = role === p.payoff?.giver || role === p.payoff?.target || role === p.payoff?.or;
+    // A pattern about a prisoner (its Fits when says so) starts from one.
+    const aboutPrisoner = role === p.starts_from && p.fits_when.some((c) => c.check === "prisoner" || (c.check === "has" && c.arg?.toLowerCase() === "captive of"));
+    if ((takenAway || inQuest) && !aboutPrisoner && isAway(n, g)) return true;
+    return takenAway && g.edges.some((e) => {
+      const rel = e.rel.toLowerCase();
+      return (e.from === n.id && rel === "gives") || (e.to === n.id && e.from.startsWith("quest:") && (rel === "meet" || rel === "defeat"));
+    });
+  }
+  const keepers = g.edges.filter((e) => e.to === n.id && KEEPS.has(e.rel.toLowerCase())).map((e) => e.from);
+  return keepers.length > 0 && adds.some((a) => a.to === role && KEEPS.has(a.rel) && !keepers.includes(cards[a.from]));
+}
+
 /** The patterns that fit card `nodeId`, ideas that close a hole first. */
 export function ideasFor(nodeId: string, patterns: StoryPattern[], g: StoryGraph, input: StoryInput): StoryIdea[] {
   const n = g.nodes.find((x) => x.id === nodeId);
@@ -199,6 +238,7 @@ export function ideasFor(nodeId: string, patterns: StoryPattern[], g: StoryGraph
     const anchorRole = p.roles.find((r) => r.name === p.starts_from);
     if (!anchorRole || !kindOk(anchorRole, n.kind)) continue;
     if (!p.fits_when.every((c) => checkHolds(c, n, g, facts))) continue;
+    if (contradicts(p, p.starts_from, n, g)) continue;
     // Prefill: a card already joined to the anchor by a relation the
     // pattern uses (in its adds or a "has" check) fills the first open
     // role whose kinds allow it.
@@ -207,7 +247,6 @@ export function ideasFor(nodeId: string, patterns: StoryPattern[], g: StoryGraph
       ...p.fits_when.filter((c) => c.check === "has" && c.arg).map((c) => (c.arg as string).toLowerCase()),
     ]);
     const prefill: Record<string, string> = {};
-    const heldRoles = new Set(p.adds.flatMap((a) => ("rel" in a && a.rel.toLowerCase() === "captive of" ? [a.from] : [])));
     for (const e of g.edges) {
       const rel = e.rel.toLowerCase();
       if (!rels.has(rel)) continue;
@@ -220,8 +259,7 @@ export function ideasFor(nodeId: string, patterns: StoryPattern[], g: StoryGraph
         name !== p.payoff?.quest &&
         !prefill[name] &&
         !Object.values(prefill).includes(on.id) &&
-        // Someone already held captive can't be carried off again.
-        !(heldRoles.has(name) && g.edges.some((x) => x.from === on.id && x.rel.toLowerCase() === "captive of"));
+        !contradicts(p, name, on, g, { ...prefill, [p.starts_from]: n.id });
       // The role the pattern joins to the anchor by this same relation,
       // in the same direction: whoever caused the crime is the culprit,
       // not the first person role (the accuser).

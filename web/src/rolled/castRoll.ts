@@ -265,10 +265,13 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     return rec;
   };
   const antagonistEnc = antagonist ? makeEncounter(antagonist, true) : null;
-  // Creatures, and anyone a quest sets out to defeat (a culprit, a
-  // bandit chief, a rival band), are fights rather than townsfolk.
+  // Creatures, and any band or bandit chief a quest sets out to defeat,
+  // are fights. A person is one only with a den of their own; anyone
+  // else lives in town, and is confronted there (Objectives, below).
   const defeated = new Set(story.strings.filter((s) => s.rel.toLowerCase() === "defeat" && s.from.startsWith("quest:")).map((s) => s.to));
-  for (const c of [...story.cards]) if (c.kind === "creature" || (defeated.has(c.id) && (c.kind === "person" || c.kind === "faction"))) makeEncounter(c, false);
+  const hasDen = (id: string) => story.strings.some((s) => s.from === id && s.rel.toLowerCase() === "lives in" && s.to.startsWith("dungeon:"));
+  const isFoe = (c: DrawnCard) => defeated.has(c.id) && (c.kind === "faction" || (c.kind === "person" && hasDen(c.id)));
+  for (const c of [...story.cards]) if (c.kind === "creature" || isFoe(c)) makeEncounter(c, false);
 
   // ── People the stage had no townsperson for → new NPCs ────────────
   // A captive is held in the dungeon of their captor (the lair, for the
@@ -341,6 +344,10 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
   /** What kind of ask each side quest is, for its giver's words. */
   const situation = new Map<Rec, QuestSituation>();
   const prisonOf = (npcKey: string) => dungeons.find((d) => `npc:${str(d.prisoner_npc)}` === npcKey);
+  /** Meeting someone in town: a search when something took them, else a
+   *  word with a neighbor everyone can see is right there. */
+  const meetingWith = (npcKey: string): "find" | "talk" => (story.strings.some((s) => s.to === npcKey && s.rel.toLowerCase() === "took") ? "find" : "talk");
+  const MEETING = { find: "Find", talk: "Speak with", confront: "Confront" };
   const foesTaken = new Set(antagonistEnc ? [`enc:${str(antagonistEnc.id)}`] : []);
   for (const q of quests) {
     // A choice (complete_on "any"): one step per person it could save,
@@ -385,13 +392,14 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
       log.push(`${str(q.name)}: free them on the bottom floor of ${str(prison.name)}`);
       continue;
     }
-    // A meeting with someone who stands in town is a search, named for
-    // them (not for whoever the idea started from: "Rescue <monster>").
+    // A meeting with someone who stands in town is named for them (not
+    // for whoever the idea started from: "Rescue <monster>").
     if (q !== main && first?.kind === "meet" && (q.steps as Rec[]).length === 1 && placedAt.has(`npc:${str(first.npc_id)}`)) {
       const who = labelOf(`npc:${str(first.npc_id)}`) ?? str(first.npc_id);
-      q.name = `Find ${who}`;
-      q.steps = [{ ...first, name: `Find ${who}`, description: `${who} is somewhere in ${str(town?.name) || "town"}.` }];
-      situation.set(q, "find");
+      const kind = meetingWith(`npc:${str(first.npc_id)}`);
+      q.name = `${MEETING[kind]} ${who}`;
+      q.steps = [{ ...first, name: str(q.name), description: `${who} is somewhere in ${str(town?.name) || "town"}.` }];
+      situation.set(q, kind);
       log.push(`${str(q.name)}: meet them in town`);
       continue;
     }
@@ -408,14 +416,14 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     if (sought && placedAt.has(sought) || (sought && prisonOf(sought))) {
       const who = labelOf(sought) ?? sought.slice(4);
       const prison = prisonOf(sought);
-      const confront = !!aim("defeat", "npc:");
-      q.name = prison ? `Rescue ${who}` : confront ? `Confront ${who}` : `Find ${who}`;
+      const kind = aim("defeat", "npc:") ? "confront" : meetingWith(sought);
+      q.name = prison ? `Rescue ${who}` : `${MEETING[kind]} ${who}`;
       q.steps = [{
-        id: `${str(q.id)}_step_1`, name: prison ? `Free ${who} from ${str(prison.name)}` : `${confront ? "Confront" : "Find"} ${who}`, kind: "meet", npc_id: sought.slice(4),
+        id: `${str(q.id)}_step_1`, name: prison ? `Free ${who} from ${str(prison.name)}` : str(q.name), kind: "meet", npc_id: sought.slice(4),
         description: prison ? `${who} is held on the lowest floor of ${str(prison.name)}.` : `${who} is somewhere in ${str(town?.name) || "town"}.`,
       }];
       if (prison) used.add(String(prison.id));
-      situation.set(q, prison ? "rescue" : confront ? "confront" : "find");
+      situation.set(q, prison ? "rescue" : kind);
       log.push(`${str(q.name)}: ${prison ? `free them on the bottom floor of ${str(prison.name)}` : "meet them in town"}`);
       continue;
     }

@@ -8,7 +8,8 @@
  *   - "I'm <name>." and one line on what ties them to it (they love
  *     the captive, fear the beast, want the stolen thing back);
  *   - a plea line for the kind of quest, from the sheet's Dialog tab
- *     with Line type "Rescue plea", "Hunt plea", "Find plea",
+ *     with Line type "Rescue plea", "Hunt plea", "Find plea"
+ *     (someone missing), "Talk plea" (someone in town to speak with),
  *     "Confront plea", "Delve plea", "Villain plea" (the main
  *     quest's opening) or "Choice plea" (save {npc} or {other}). Tokens: {npc} the person sought, {villain} the
  *     foe, {place} the dungeon, {item} the thing at stake, {town}.
@@ -26,12 +27,13 @@
 
 import { fillFragment } from "../fragments/fill";
 
-export type QuestSituation = "rescue" | "find" | "confront" | "hunt" | "delve" | "villain" | "choice";
+export type QuestSituation = "rescue" | "find" | "talk" | "confront" | "hunt" | "delve" | "villain" | "choice";
 
 /** The sheet's Line type for each kind of quest offer. */
 export const PLEA_LINE_TYPES: Record<QuestSituation, string> = {
   rescue: "Rescue plea",
   find: "Find plea",
+  talk: "Talk plea",
   confront: "Confront plea",
   hunt: "Hunt plea",
   delve: "Delve plea",
@@ -73,6 +75,7 @@ export interface DialogFragment {
 const FALLBACK: Record<QuestSituation, string[]> = {
   rescue: ["{villain} has {npc} down in {place}. Please, bring them home.", "{npc} is held somewhere at the bottom of {place}. Please, bring them home."],
   find: ["I need {npc} found. They're somewhere in {town}. Will you look?"],
+  talk: ["{npc} is here in {town}. Would you speak with them for me?"],
   confront: ["{npc} has a lot to answer for. Go and make them answer."],
   hunt: ["Something has to be done about {villain}. Go down to the bottom of {place} and end this."],
   delve: ["Something waits at the bottom of {place}. Go down and find out what."],
@@ -83,6 +86,7 @@ const FALLBACK: Record<QuestSituation, string[]> = {
 const THANKS: Record<QuestSituation, string[]> = {
   rescue: ["You brought {npc} back to me. I'll never be able to repay you."],
   find: ["You found {npc}. Thank you. I can rest easier now."],
+  talk: ["You spoke with {npc}? Thank you. That was more than I could manage alone."],
   confront: ["So {npc} finally had to answer. Thank you."],
   hunt: ["No more {villain}? Then we can sleep again. Thank you."],
   delve: ["You came back from {place}! Sit, tell me everything."],
