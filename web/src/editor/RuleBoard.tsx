@@ -15,7 +15,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { deriveStoryGraph, storyInputFromModule, SUGGESTED_RELATIONS, type StoryNodeKind } from "@/story/derive";
-import { payoffAdds, type PatternPayoff, type StoryPattern } from "@/story/ideas";
+import { MAIN_QUEST, payoffAdds, type PatternPayoff, type StoryPattern } from "@/story/ideas";
 import { loadModuleWithDrafts } from "@/story/questEdits";
 import { loadStory } from "@/story/storyFile";
 import { loadRuleWork as loadWork, saveRuleWork } from "@/story/ruleWork";
@@ -233,7 +233,7 @@ function PayoffPanel({ rule, edit }: { rule: Rule; edit: (fn: (r: Rule) => Rule)
               <span>· given by</span>
               {sel(po.giver ?? "", (v) => setPayoff({ giver: v || undefined }), people.map((r) => r.name), "the notice board")}
               <span>· unlocks</span>
-              {sel(po.unlocks ?? "", (v) => setPayoff({ unlocks: v || undefined }), quests.filter((q) => q.name !== po.quest).map((q) => q.name), "nothing")}
+              {sel(po.unlocks ?? "", (v) => setPayoff({ unlocks: v || undefined }), [...quests.filter((q) => q.name !== po.quest && q.name !== MAIN_QUEST).map((q) => q.name), MAIN_QUEST], "nothing")}
             </>
           )}
         </div>

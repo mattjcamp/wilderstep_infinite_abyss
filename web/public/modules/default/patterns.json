@@ -353,10 +353,6 @@
       "fits_when": [
         {
           "check": "main villain"
-        },
-        {
-          "check": "lacks",
-          "arg": "serves"
         }
       ],
       "adds": [
@@ -397,7 +393,8 @@
         "quest": "unmasking",
         "objective": "defeat",
         "target": "traitor",
-        "giver": "ally"
+        "giver": "ally",
+        "unlocks": "main quest"
       },
       "reveal": {
         "hidden": [
@@ -2126,7 +2123,8 @@
         "quest": "rescue",
         "objective": "rescue",
         "target": "captive",
-        "giver": "kin"
+        "giver": "kin",
+        "unlocks": "main quest"
       },
       "category": "Side quest",
       "writer": "Claude",

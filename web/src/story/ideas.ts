@@ -17,7 +17,7 @@
 
 import type { StoryGraph, StoryInput, StoryNode, StoryNodeKind } from "./derive";
 import { DRAWN_KINDS } from "./derive";
-import { payoffAdds as sheetPayoffAdds } from "../../scripts/lib/patternSheet.mjs";
+import { MAIN_QUEST as SHEET_MAIN_QUEST, payoffAdds as sheetPayoffAdds } from "../../scripts/lib/patternSheet.mjs";
 
 type Rec = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "");
@@ -37,8 +37,11 @@ export interface PatternPayoff {
    *  whichever the party reaches first is the one saved. */
   or?: string;
   giver?: string;
+  /** Another quest role, or MAIN_QUEST: in a roll, this quest can be
+   *  the lead that tells the party where the main villain lairs. */
   unlocks?: string;
 }
+export const MAIN_QUEST: string = SHEET_MAIN_QUEST;
 /** Strings kept hidden until the payoff quest is done, and who tells. */
 export interface PatternReveal {
   hidden: Array<{ from: string; rel: string; to: string }>;

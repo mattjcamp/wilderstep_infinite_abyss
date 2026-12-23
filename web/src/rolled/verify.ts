@@ -122,8 +122,11 @@ export function checkPlayable(m: PlayableInput): PlayableReport {
   const done = new Set<string>();
   const order: string[] = [];
   const blocked = new Map<string, string>();
+  const questIds = new Set(m.quests.map((q) => str(q.id)));
   const canStart = (q: Rec): boolean => {
     const id = str(q.id);
+    // Not offered until every quest it requires (that exists) is done.
+    if (((q.requires as unknown[] | undefined) ?? []).some((r) => questIds.has(String(r)) && !done.has(String(r)))) return false;
     const triggers = (q.start_triggers as Rec[] | undefined) ?? [];
     if (triggers.some((t) => t.kind === "game_start" || (t.kind === "enter_map" && reach.has(str(t.map_id))))) return true;
     if (triggers.some((t) => t.kind === "quest_done" && done.has(str(t.quest_id)))) return true;
@@ -152,6 +155,27 @@ export function checkPlayable(m: PlayableInput): PlayableReport {
     const id = str(q.id);
     if (done.has(id)) continue;
     problems.push(blocked.has(id) ? `"${str(q.name) || id}" ${blocked.get(id)}.` : `"${str(q.name) || id}" can never start.`);
+  }
+  // A quest to find a dungeon can't wait on work inside that dungeon:
+  // the party would need the way there to learn the way there.
+  const byId = new Map(m.quests.map((q) => [str(q.id), q]));
+  const waitsOn = (q: Rec) => [
+    ...((q.requires as unknown[] | undefined) ?? []).map(String),
+    ...((q.start_triggers as Rec[] | undefined) ?? []).filter((t) => t.kind === "quest_done").map((t) => str(t.quest_id)),
+  ];
+  const goesInto = (q: Rec) =>
+    ((q.steps as Rec[] | undefined) ?? []).flatMap((s) => [str(s.dungeon_id), ...(s.kind === "meet" ? m.dungeons.filter((d) => str(d.prisoner_npc) === str(s.npc_id)).map((d) => str(d.id)) : [])]).filter(Boolean);
+  for (const q of m.quests) {
+    const entry = ((q.steps as Rec[] | undefined) ?? []).find((s) => s.kind === "reach" && Number(s.dungeon_level ?? 1) === 1);
+    if (!entry) continue;
+    const before = new Set<string>();
+    for (const todo = waitsOn(q); todo.length;) {
+      const id = todo.pop()!;
+      if (before.has(id) || !byId.has(id)) continue;
+      before.add(id);
+      todo.push(...waitsOn(byId.get(id)!));
+    }
+    for (const id of before) if (goesInto(byId.get(id)!).includes(str(entry.dungeon_id))) problems.push(`"${str(q.name)}" waits on "${str(byId.get(id)!.name)}", which already goes there.`);
   }
   const mains = m.quests.filter((q) => q.main_quest === true);
   if (!mains.length) problems.push("No main quest.");

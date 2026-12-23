@@ -703,6 +703,7 @@ import {
   notYetTaken,
   settleEarlySteps,
 } from "@/play/questDoneEarly";
+import { meetsGiverFirst } from "@/play/meetFirst";
 import {
   creditKillSteps,
   isKernelQuestKill,
@@ -6626,6 +6627,15 @@ export function PlayHost() {
                   setGiverChatter({ questId: ev.questId, name: giverName, sprite: giverSprite, text: generic });
                 }
               };
+              // Another quest sent the party to meet this giver: hear
+              // them out first (meetFirst.ts), their own quest next.
+              if (
+                ev.npcId && sim && saveRef.current &&
+                meetsGiverFirst(saveRef.current, questDefsRef.current, ev.npcId, ev.questId)
+              ) {
+                sim.talkToNpc(ev.npcId, ev.pos);
+                return;
+              }
               // A turn-in trip this quest granted and the player put
               // off ("Later") — talking to the giver offers it again.
               // (Mid-quest trips leave the giver's dialog alone; the
@@ -7082,9 +7092,10 @@ export function PlayHost() {
                   };
                   saveRef.current = nextSave;
                   saveWorld(nextSave);
-                  creditMeetStepsRef.current(npc.id, who);
+                  const told = creditMeetStepsRef.current(npc.id, who);
                   prisonerLeavingRef.current = { npcId: npc.id, name: who };
-                  const thanks = ((npc.dialogs ?? []) as Array<{ text?: string }>).find((d) => d?.text)?.text;
+                  // What their rescue quest has them say comes first.
+                  const thanks = told.map((l) => l.text).join(" ") || ((npc.dialogs ?? []) as Array<{ text?: string }>).find((d) => d?.text)?.text;
                   setPrisonerFreed({
                     name: who,
                     sprite: npc.sprite,

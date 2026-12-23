@@ -16,7 +16,7 @@
 
 import { CATEGORIES, CHECKS, FRAGMENT_KINDS, OBJECTIVES, OPENINGS, patternsFromSheets, PATTERNS_TAB, payoffText, revealText, ROLE_KINDS, SETS } from "../../scripts/lib/patternSheet.mjs";
 import type { StoryGraph, StoryInput } from "./derive";
-import { ideasFor, normalizePatterns, withPayoffAdds, type StoryPattern } from "./ideas";
+import { ideasFor, MAIN_QUEST, normalizePatterns, withPayoffAdds, type StoryPattern } from "./ideas";
 
 export const RULE_ROLE_KINDS = ROLE_KINDS as string[];
 /** Checks a rule can look for; `true` = takes an argument ("has fears"). */
@@ -272,7 +272,7 @@ export function renameRole(p: Rule, from: string, to: string): Rule {
     prompts: Object.fromEntries(Object.entries(p.prompts).map(([k, v]) => [r(k), v])),
     fragments: p.fragments.map((f) => ({ ...f, role: r(f.role) })),
     ...(p.payoff
-      ? { payoff: Object.fromEntries(Object.entries(p.payoff).map(([k, v]) => [k, k === "objective" ? v : r(v as string)])) as Rule["payoff"] }
+      ? { payoff: Object.fromEntries(Object.entries(p.payoff).map(([k, v]) => [k, k === "objective" || (k === "unlocks" && v === MAIN_QUEST) ? v : r(v as string)])) as Rule["payoff"] }
       : {}),
     ...(p.reveal ? { reveal: { hidden: p.reveal.hidden.map((a) => ({ ...a, from: r(a.from), to: r(a.to) })), ...(p.reveal.by ? { by: r(p.reveal.by) } : {}) } } : {}),
   };

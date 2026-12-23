@@ -116,6 +116,10 @@ export function parseAdd(text, roleNames) {
   return rel ? { from, rel, to } : null;
 }
 
+/** "unlocks main quest": the payoff quest can be the one that tells the
+ *  party where the main villain lairs. Not a role of the pattern. */
+export const MAIN_QUEST = "main quest";
+
 /**
  * Read a Payoff cell. Returns the payoff ({ quest, objective?, target?,
  * or?, giver?, unlocks? }); "rescue first or second" makes the quest a
@@ -149,8 +153,8 @@ export function parsePayoff(text, roles, warn) {
       if (!giver) warn(`payoff "${it}" needs a role after "given by".`);
       else out.giver = giver;
     } else if (t.startsWith("unlocks")) {
-      const next = roleAfter(t, "unlocks");
-      if (!next) warn(`payoff "${it}" needs a role after "unlocks".`);
+      const next = roleAfter(t, "unlocks") ?? (t.slice("unlocks".length).trim() === MAIN_QUEST ? MAIN_QUEST : null);
+      if (!next) warn(`payoff "${it}" needs a role, or "${MAIN_QUEST}", after "unlocks".`);
       else out.unlocks = next;
     } else if (t.startsWith("quest")) {
       const q = roleAfter(t, "quest");
@@ -176,7 +180,8 @@ export function payoffAdds(payoff) {
     ...(payoff.giver ? [{ from: payoff.giver, rel: "gives", to: payoff.quest }] : []),
     ...(payoff.objective ? [{ from: payoff.quest, rel: OBJECTIVES[payoff.objective], to: payoff.target }] : []),
     ...(payoff.objective && payoff.or ? [{ from: payoff.quest, rel: OBJECTIVES[payoff.objective], to: payoff.or }] : []),
-    ...(payoff.unlocks ? [{ from: payoff.quest, rel: "unlocks", to: payoff.unlocks }] : []),
+    // The main quest isn't a role: a roll makes that link (rollWorld.ts).
+    ...(payoff.unlocks && payoff.unlocks !== MAIN_QUEST ? [{ from: payoff.quest, rel: "unlocks", to: payoff.unlocks }] : []),
   ];
 }
 

@@ -2207,6 +2207,78 @@
       "notes": "Quest giver's offer (rolled quests)"
     },
     {
+      "id": "D084",
+      "kind": "dialog",
+      "text": "It all goes back to {villain}, and nobody can say where to look. Help me with my own trouble first. I've a feeling it leads the same way.",
+      "line_type": "Lead plea",
+      "speaker_role": "Any",
+      "mood": "Afraid",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Opening when the lair is unknown (rolled quests)"
+    },
+    {
+      "id": "D085",
+      "kind": "dialog",
+      "text": "Everyone wants {villain} gone. No one knows where to start. Start with me, and see what you turn up.",
+      "line_type": "Lead plea",
+      "speaker_role": "Any",
+      "mood": "Friendly",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Opening when the lair is unknown (rolled quests)"
+    },
+    {
+      "id": "D086",
+      "kind": "dialog",
+      "text": "You came for me! Listen. {monster} answers to {villain}. I heard talk of {place}, and I can tell you the way.",
+      "line_type": "Freed tells the lair",
+      "speaker_role": "Any",
+      "mood": "Friendly",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Rescued prisoner shows the way (rolled quests)"
+    },
+    {
+      "id": "D087",
+      "kind": "dialog",
+      "text": "They talk as if prisoners have no ears. {monster} does the bidding of {villain}, and I know the road to {place} now. Give me your map.",
+      "line_type": "Freed tells the lair",
+      "speaker_role": "Any",
+      "mood": "Friendly",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Rescued prisoner shows the way (rolled quests)"
+    },
+    {
+      "id": "D088",
+      "kind": "dialog",
+      "text": "All right, yes! I serve {villain}. I'll mark the way to {place} for you. Only don't say it came from me.",
+      "line_type": "Confronted tells the lair",
+      "speaker_role": "Any",
+      "mood": "Afraid",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Exposed servant shows the way (rolled quests)"
+    },
+    {
+      "id": "D089",
+      "kind": "dialog",
+      "text": "You think I chose this? {villain} doesn't ask. Take the road to {place}, and finish it. Then maybe I'm free too.",
+      "line_type": "Confronted tells the lair",
+      "speaker_role": "Any",
+      "mood": "Afraid",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Exposed servant shows the way (rolled quests)"
+    },
+    {
       "id": "L001",
       "kind": "lore",
       "text": "By order of {faction}: what sleeps here pays no tithe. Let it sleep.",
