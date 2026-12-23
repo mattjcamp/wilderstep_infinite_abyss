@@ -35,11 +35,13 @@
 import {
   generateDungeonLevel,
   normalizeDungeonStyle,
+  ROLE_PASSABLE,
   TILE_PIT,
+  TILE_PROP,
   type DungeonLevel,
 } from "@/battle/world/Dungeon";
 import type { EncounterTemplate } from "@/battle/world/Encounters";
-import { TILE_DFLOOR } from "@/battle/world/Tiles";
+import { TILE_DFLOOR, TILE_LOCKED_DOOR } from "@/battle/world/Tiles";
 import {
   clampDungeonSize,
   cleanTrapPicks,
@@ -183,6 +185,7 @@ export function generateDungeonFromRecord(
     if (Object.keys(landings).length > 0) out[i].pitLandings = landings;
   }
   assignPropLore(out, record.lore);
+  placeWritings(out, record.writings, opts.seed);
   // The prisoner's floor remembers who they are and what freeing them
   // gives (the play host grants it once, on the first talk).
   const prisoner = (record.prisoner_npc ?? "").trim();
@@ -236,6 +239,104 @@ export function assignPropLore(
       f.propLore = { ...(f.propLore ?? {}), [cell]: queue.shift()! };
     }
   }
+}
+
+const STEPS = [[0, -1], [0, 1], [-1, 0], [1, 0]] as const;
+
+/**
+ * Give every one of the dungeon's `writings` a place, spread over the
+ * floors. Furniture that suits it comes first (a library's book for a
+ * book; a shrine's statue or a gravestone for a carving); otherwise a
+ * book or stone is set down in a room. The spot can be reached without
+ * passing a locked door, and never cuts anything off: bumping it reads
+ * it, so the party can't walk through it. Draws no random numbers, so
+ * the rest of the dungeon is the same with or without writings.
+ */
+export function placeWritings(
+  floors: DungeonLevel[],
+  writings: DungeonRecord["writings"],
+  seed: number,
+): void {
+  (writings ?? []).forEach((w, i) => {
+    for (let k = 0; k < floors.length; k++) {
+      const at = (i + k) % floors.length;
+      if (placeWriting(floors[at], floors[at - 1], w, seed + i)) return;
+    }
+  });
+}
+
+function placeWriting(
+  f: DungeonLevel,
+  above: DungeonLevel | undefined,
+  w: { lore: string; on: "book" | "stone" },
+  pickBy: number,
+): boolean {
+  const key = (c: number, r: number) => `${c},${r}`;
+  const reach = (blocked?: string): Set<string> => {
+    const start = key(f.entryCol, f.entryRow);
+    const seen = new Set([start]);
+    const q: Array<[number, number]> = [[f.entryCol, f.entryRow]];
+    for (const [c, r] of q) {
+      for (const [dc, dr] of STEPS) {
+        const k = key(c + dc, r + dr);
+        const t = f.tiles[r + dr]?.[c + dc];
+        if (t === undefined || seen.has(k) || k === blocked || f.propLore?.[k]) continue;
+        if (!ROLE_PASSABLE.has(t) || t === TILE_LOCKED_DOOR) continue;
+        seen.add(k);
+        q.push([c + dc, r + dr]);
+      }
+    }
+    return seen;
+  };
+  const open = reach();
+  const besideOpen = (k: string) => {
+    const [c, r] = k.split(",").map(Number);
+    return STEPS.some(([dc, dr]) => open.has(key(c + dc, r + dr)));
+  };
+  const keepsWay = (k: string) => !open.has(k) || reach(k).size === open.size - 1;
+  const put = (k: string) => {
+    f.propLore = { ...(f.propLore ?? {}), [k]: w.lore };
+    return true;
+  };
+  const suits = w.on === "book" ? ["book", "book_closed"] : ["statue_top", "gravestone"];
+  const ready = Object.entries(f.props ?? {})
+    .filter(([k, kind]) => suits.includes(kind) && !f.propLore?.[k] && besideOpen(k) && keepsWay(k))
+    .map(([k]) => k)
+    .sort();
+  if (ready.length) return put(ready[0]);
+
+  const taken = new Set([
+    ...f.monsters.map((m) => key(m.col, m.row)),
+    ...Object.keys(f.items ?? {}), ...Object.keys(f.npcs ?? {}), ...Object.keys(f.props ?? {}), ...Object.keys(f.decorations),
+    ...Object.values(above?.pitLandings ?? {}).map(([c, r]) => key(c, r)),
+    key(f.entryCol, f.entryRow),
+  ]);
+  const spots: string[] = [];
+  // Rooms past the entrance, else any room.
+  const rooms = f.rooms ?? [];
+  for (const list of [rooms.slice(1), rooms.slice(0, 1)]) {
+    for (const rm of list) {
+      for (let r = rm.y; r < rm.y + rm.h; r++) {
+        for (let c = rm.x; c < rm.x + rm.w; c++) {
+          const k = key(c, r);
+          // Against a wall, out of the way.
+          const walled = STEPS.some(([dc, dr]) => !ROLE_PASSABLE.has(f.tiles[r + dr]?.[c + dc] ?? -1));
+          if (f.tiles[r]?.[c] === TILE_DFLOOR && walled && open.has(k) && !taken.has(k) && besideOpen(k)) spots.push(k);
+        }
+      }
+    }
+    for (let n = 0; n < spots.length; n++) {
+      const k = spots[((pickBy >>> 0) * 7 + n) % spots.length];
+      if (!keepsWay(k)) continue;
+      f.props = { ...(f.props ?? {}), [k]: w.on === "book" ? "book" : "gravestone" };
+      if (w.on === "stone") {
+        const [c, r] = k.split(",").map(Number);
+        f.tiles[r][c] = TILE_PROP;
+      }
+      return put(k);
+    }
+  }
+  return false;
 }
 
 /**

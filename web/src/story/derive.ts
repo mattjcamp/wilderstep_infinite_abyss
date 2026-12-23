@@ -422,6 +422,9 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
     for (const l of Array.isArray(d.lore) ? (d.lore as unknown[]) : []) {
       if (str(l)) edge(loreNode(str(l)).id, n.id, "found in", "space");
     }
+    for (const w of Array.isArray(d.writings) ? (d.writings as Rec[]) : []) {
+      if (str(w?.lore)) edge(loreNode(str(w.lore)).id, n.id, "found in", "space");
+    }
     if (str(d.prisoner_npc)) edge(npcNode(str(d.prisoner_npc)).id, n.id, "held prisoner in", "story");
     if (str(d.sanctuary_npc)) edge(npcNode(str(d.sanctuary_npc)).id, n.id, "keeps sanctuary in", "space");
     if (str(d.trader_npc)) edge(npcNode(str(d.trader_npc)).id, n.id, "trades in", "space");

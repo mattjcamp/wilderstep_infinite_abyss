@@ -57,7 +57,15 @@ A module turns fragments on in `module.json`, resolved up the extends chain (`we
 
 ## Used in play
 
-Only `Ready` dialog fragments of type Greeting, Rumor or Chat (and not Hostile) are used, as rolled NPC chatter (`web/src/fragments/npcChatter.ts`). Lines are chosen per NPC per in-game day. The other kinds are previewable (DM Mode → Simulations → Fragment Preview) but not used in play yet.
+Only `Ready` dialog fragments of type Greeting, Rumor or Chat (and not Hostile) are used, as rolled NPC chatter (`web/src/fragments/npcChatter.ts`). Lines are chosen per NPC per in-game day. Names and quest-giver Dialog also go into rolled adventures, and so do `Ready` History and Lore, as the books and carvings the party finds (`web/src/rolled/writings.ts`):
+
+- **A History of <town>**, on a book in town: two history events, of different event types.
+- **Two writings in each dungeon**: lore whose `ties_to` matches one of those two events first, then any that fits the theme. `Inscription` is cut in stone; every other `lore_type` is a book. The `title` is its name in the journal.
+- **Records of the story's own events** (the Buried secret situation): what the story tells openly about the event, then a history or letter that mentions `{disaster}`.
+
+One theme per roll (`Any` always fits; Deep Ones halls use Deep Ones). `{npc}` is someone from the past who isn't in the story, `{item}` a thing the story doesn't use (except on the spot its own relic was stolen from), and `{place}` a dungeon a quest sends the party to, never the villain's lair. A `Notice` with `{npc}` in it (a missing person) is left out: it reads as a quest the game doesn't have.
+
+Plots and twists are design notes and aren't shown to players. Those, NPCs and Places are previewable (DM Mode → Simulations → Fragment Preview) but not used in play.
 
 ## Adventure Roll (DM Mode → Simulations)
 
