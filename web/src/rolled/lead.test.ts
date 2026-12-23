@@ -6,6 +6,7 @@ import { normalizeFragments } from "../fragments/types";
 import { storyInputFromModule, type StoryInput } from "../story/derive";
 import { MAIN_QUEST, normalizePatterns, payoffAdds, type StoryPattern } from "../story/ideas";
 import { removeRole, renameRole, rowToRule, ruleToRow, type Rule } from "../story/rules";
+import { bearing } from "./castRoll";
 import { rollModule, unrollStage, type RollModuleResult } from "./rollModule";
 import { checkPlayable } from "./verify";
 
@@ -73,6 +74,27 @@ describe("the lead: a side quest that shows the way to the lair", () => {
       expect(r.cast.story.strings, seed).toContainEqual(expect.objectContaining({ from: `npc:${String(stepOf(hear).npc_id)}`, rel: "gives", to: `quest:${String(lead!.id)}` }));
       expect(r.mapEdits.some((e) => e.patch.quest === lead!.id), seed).toBe(true);
     }
+  });
+
+  it("names the lair for a place, and says where it is", () => {
+    for (const { seed, r } of rolls) {
+      const { main, find, lead, lair } = parts(r);
+      const villain = String(main.name).replace(/^Defeat /, "");
+      expect(String(lair.name), seed).not.toContain(villain);
+      const where = /to the (north|south|east|west)/;
+      expect(String(find.description), seed).toMatch(where);
+      expect(String(stepOf(find).description), seed).toMatch(where);
+      expect(String(stepOf(lead!).meet_dialog), seed).toMatch(where);
+      // Its name belongs to it alone.
+      expect(r.cast.dungeons.filter((d) => d.name === lair.name), seed).toHaveLength(1);
+    }
+  });
+
+  it("puts a direction in words", () => {
+    expect(bearing(12, -1)).toBe("far to the east");
+    expect(bearing(-4, -4)).toBe("to the north-west");
+    expect(bearing(0, 3)).toBe("to the south");
+    expect(bearing(0, 0)).toBe("");
   });
 
   it("never names the lair before the lead is done", () => {

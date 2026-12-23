@@ -85,6 +85,17 @@ export function rewardItems(items: readonly Rec[], cap: number): Rec[] {
   });
 }
 
+/** A direction in words, from map steps (rows run south): "to the
+ *  east", "far to the north-west". "" when there's no distance. */
+export function bearing(dc: number, dr: number): string {
+  const [x, y] = [Math.abs(dc), Math.abs(dr)];
+  if (!x && !y) return "";
+  // A side counts when it's at least half as long as the other.
+  const ns = y * 2 >= x && y ? (dr < 0 ? "north" : "south") : "";
+  const ew = x * 2 >= y && x ? (dc < 0 ? "west" : "east") : "";
+  return `${Math.max(x, y) >= 8 ? "far " : ""}to the ${[ns, ew].filter(Boolean).join("-")}`;
+}
+
 /** Sprites for people the stage has no townsperson for. */
 const FALLBACK_SPRITES = [
   "person/person_male_villager_normal.png", "person/person_female_villager_normal.png",
@@ -128,9 +139,10 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
   const overview = stage.maps.find((m) => m.kind === "overview");
   const ovMap = input.maps.find((m) => str(m.id) === overview?.id);
   let gate = { col: 0, row: 0 };
+  let gateFound = false;
   for (const [r, row] of ((ovMap?.grid as Rec[][] | undefined) ?? []).entries()) {
     for (const [c, cell] of (row ?? []).entries()) {
-      if (str((cell?.link as Rec | undefined)?.map_id) === town?.id) gate = { col: c, row: r };
+      if (str((cell?.link as Rec | undefined)?.map_id) === town?.id) (gate = { col: c, row: r }), (gateFound = true);
     }
   }
   const sites = stage.dungeonSites
@@ -172,7 +184,14 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
   let places = story.cards.filter((c) => c.kind === "place" || c.kind === "dungeon");
   let lair = antagonistId ? places.find((p) => touching(p.id).some((s) => other(s, p.id) === antagonistId)) : undefined;
   if (!lair && antagonist) {
-    lair = { id: `card:${slug(antagonist.label)}_lair`, kind: "dungeon", label: `${antagonist.label}'s Lair` };
+    // A place name of its own: "The Ash Queen lairs in The Ash Queen's
+    // Lair" tells the party nothing.
+    const taken = new Set(story.cards.map((c) => c.label.toLowerCase()));
+    const unused = (names: string[]) => names.filter((n) => !taken.has(n.toLowerCase()));
+    const written = unused((opts.fragments ?? []).filter((f) => f.kind === "name" && (f as { name_kind?: string }).name_kind?.toLowerCase() === "place" && f.status !== "Cut").map((f) => f.text));
+    const names = written.length ? written : unused(["The Black Stair", "The Bone Cellars", "The Howling Deep"]);
+    const label = names.length ? names[Math.floor(layerRng(seed, "cast", "lair")() * names.length)] : `${antagonist.label}'s Lair`;
+    lair = { id: `card:${slug(antagonist.label)}_lair`, kind: "dungeon", label };
     story.cards.push(lair);
     story.strings.push({ id: `s${story.strings.length + 1}_lair`, from: antagonistId as string, to: lair.id, rel: "lives in" });
     places = [...places, lair];
@@ -236,6 +255,12 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     return placeDungeon(card, site, false);
   };
   const lairDungeon = lair ? dungeonOf.get(lair.id) : undefined;
+  /** Where the lair lies from town, as people would say it: "far to the
+   *  north-east" ("" when the town isn't on the lair's map). */
+  const lairWhere = (() => {
+    const at = mapEdits.find((e) => lairDungeon && e.patch.dungeon === lairDungeon.id);
+    return at && gateFound && at.map === overview?.id ? bearing(at.col - gate.col, at.row - gate.row) : "";
+  })();
 
   // ── Antagonist (and other creatures) → encounters ─────────────────
   const pool = input.encounters.filter((e) => Array.isArray(e.monsters) && (e.monsters as unknown[]).length > 0 && (str(e.area) || "dungeon") === "dungeon");
@@ -528,6 +553,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     const antKey = `enc:${str(antagonistEnc.id)}`;
     const antName = str(antagonistEnc.name);
     const lairName = str(lairDungeon.name);
+    const whereabouts = lairWhere ? `${lairWhere} of ${str(town?.name) || "town"}` : `out in the wilds, beyond ${str(town?.name) || "town"}`;
     const inStory = (k: string) => story.strings.some((s) => s.from === k || s.to === k);
     const townSpot = (k: string) => placedAt.get(k)?.map === town?.id;
     const wronged = touching(antKey).map((s) => other(s, antKey)).filter((k) => k.startsWith("npc:") && townSpot(k));
@@ -600,7 +626,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
       }
       const step = (lead.steps as Rec[])[0];
       const teller = str(step.npc_id) ? labelOf(`npc:${str(step.npc_id)}`) : undefined;
-      const word = `${teller ? `${teller} told you` : "Now you know"} the way: ${antName} lairs in ${lairName}.`;
+      const word = `${teller ? `${teller} told you` : "Now you know"} where ${antName} hides: ${lairName}, ${whereabouts}.`;
       leadFind = { description: word, start_triggers: [{ kind: "quest_done", quest_id: str(lead.id), message: word }] };
       story.strings.push({ id: `s_${str(main.id)}_lead`, from: `quest:${str(lead.id)}`, to: `quest:${str(main.id)}_find`, rel: "unlocks" });
     }
@@ -611,7 +637,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
       ...(findExtra.boards && !prev ? {} : { start_triggers: prev ? [{ kind: "quest_done", quest_id: prev.id }] : findStart ?? [{ kind: "game_start", message: `${antName} lairs in ${lairName}.` }] }),
       ...findExtra,
       ...leadFind,
-      steps: [{ id: `${str(main.id)}_find_step_1`, name: `Enter ${lairName}`, kind: "reach", location_kind: "dungeon", dungeon_id: lairDungeon.id, dungeon_level: 1, description: `${lairName} is out in the wilds, beyond ${townName}.` }],
+      steps: [{ id: `${str(main.id)}_find_step_1`, name: `Enter ${lairName}`, kind: "reach", location_kind: "dungeon", dungeon_id: lairDungeon.id, dungeon_level: 1, description: `The way in is ${whereabouts}.` }],
       rewards: { xp: 50 },
     });
     story.strings.push({ id: `s_${str(main.id)}_find`, from: `quest:${str(main.id)}_find`, to: `dungeon:${str(lairDungeon.id)}`, rel: "delve into" });
@@ -741,11 +767,12 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     const place = str(lairDungeon.name);
     if (step.kind === "meet") {
       const line = lairLine(kind, { villain, place, other: captor ? labelOf(captor) : undefined }, fragments, layerRng(seed, "cast", "lead"));
-      step.meet_dialog = [line, str(step.meet_dialog)].filter(Boolean).join(" ");
+      const tip = lairWhere ? `${place} is ${lairWhere} of ${townName}.` : "";
+      step.meet_dialog = [line, tip, str(step.meet_dialog)].filter(Boolean).join(" ");
     } else lead.end_dialog = [str(lead.end_dialog), `And now we know the way to ${place}, where ${villain} hides.`].filter(Boolean).join(" ");
     const serves = story.strings.find((s) => s.hidden?.by_quest === `quest:${str(lead!.id)}` && s.rel.toLowerCase() === "serves");
     const servant = serves ? labelOf(serves.from) : undefined;
-    lead.learned = [servant ? `${servant} serves ${villain}.` : "", `${villain} lairs in ${place}.`, str(lead.learned)].filter(Boolean).join(" ");
+    lead.learned = [servant ? `${servant} serves ${villain}.` : "", `${villain} hides in ${place}${lairWhere ? `, ${lairWhere} of ${townName}` : ""}.`, str(lead.learned)].filter(Boolean).join(" ");
     log.push(`${str(lead.name)}: shows the way to ${place}`);
   }
 
