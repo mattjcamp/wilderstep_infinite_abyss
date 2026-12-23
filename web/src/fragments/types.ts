@@ -1,17 +1,16 @@
 /**
  * Fragment library — the short, hand-written pieces (history events,
  * plot shapes, twists, NPC types, dialog lines, lore, place notes and
- * names) that the roguelike generator combines. Authored in the
- * "Wilderstep Fragment Library" spreadsheet and brought into a module
- * with `npm run import-fragments` (scripts/import-fragments.mjs), which
- * writes `fragments.json`. Records merge by id across the module
+ * names) that the roguelike generator combines. Edited in DM Mode →
+ * Story → Story Details, which publishes `fragments.json`; that file is
+ * the source of truth. Records merge by id across the module
  * extends chain like every other model, so a library module can carry
  * a shared fragment set and a child module can add or override lines.
  *
  * One flat record shape serves every kind: `text` is always the
  * player-facing text (the line, the hook, the reveal, the intro line,
- * the description, the name) and the optional fields carry each
- * spreadsheet tab's extra columns.
+ * the description, the name) and the optional fields are each
+ * kind's own (see fields.ts).
  */
 
 export const FRAGMENT_KINDS = [
@@ -37,7 +36,7 @@ export const FRAGMENT_KIND_LABELS: Record<FragmentKind, string> = {
   name: "Names",
 };
 
-/** Review state from the sheet's Status column. Play only uses
+/** Review state. Play only uses
  *  "Ready" fragments; the editor preview shows them all. */
 export const FRAGMENT_STATUSES = ["Draft", "Needs edit", "Ready", "Cut"] as const;
 

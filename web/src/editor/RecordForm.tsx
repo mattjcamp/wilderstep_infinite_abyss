@@ -20,6 +20,16 @@
  * those would arrive with a Zod layer.
  */
 
+import {
+  cleanFragment,
+  FRAGMENT_CHOICES,
+  FRAGMENT_HELP,
+  FRAGMENT_LONG_FIELDS,
+  fragmentErrors,
+  fragmentFieldsFor,
+  fragmentSuggestions,
+  newFragmentId,
+} from "@/fragments/fields";
 import { useMemo, useState } from "react";
 import { SpritePicker } from "./SpritePicker";
 import { getSpriteFieldConfig } from "./spriteFields";
@@ -120,6 +130,7 @@ const CHOICE_FIELDS: Record<
   Record<string, ReadonlyArray<{ value: string; label: string }>>
 > = {
   npcs: { behavior: NPC_BEHAVIORS },
+  fragments: FRAGMENT_CHOICES,
   log_events: { repeat: LOG_EVENT_REPEAT_CHOICES },
   monster_abilities: {
     effect_type: MONSTER_ABILITY_BEHAVIORS,
@@ -188,6 +199,10 @@ function inferKind(
   if (key === "tags") return "json";
   // Multi-choice fields are always string[] (JSON).
   if (getMultiChoiceField(key, modelKey) !== null) return "json";
+  // Story Details are all text; which fields show depends on the kind.
+  if (modelKey === "fragments") {
+    return FRAGMENT_LONG_FIELDS.has(key) ? "string-long" : "string";
+  }
   // Known sprite-typed fields are always strings, so the picker can
   // render even when the field is currently null/empty (e.g., a
   // freshly-added `avatar` on Party).
@@ -332,6 +347,7 @@ export function RecordForm({
   modelKey,
   moduleId,
   existingTags = [],
+  existingRecords = [],
 }: {
   record: Record<string, unknown>;
   /** A peer record used to fill in field types when `record` has nulls. */
@@ -351,10 +367,23 @@ export function RecordForm({
    *  picker's autocomplete — keeps tag spelling consistent so the
    *  grouping doesn't fragment. */
   existingTags?: string[];
+  /** The model's other records. Story Details use them for value
+   *  suggestions and to pick an unused id for a new one. */
+  existingRecords?: ReadonlyArray<Record<string, unknown>>;
 }) {
+  const isFragment = modelKey === "fragments";
+  // A Story Detail's fields follow its kind, which can change in the form.
+  const [fragmentKind, setFragmentKind] = useState(() => String(record.kind || "dialog"));
   const fields = useMemo(
-    () => buildFieldList(record, template ?? record, modelKey),
-    [record, template, modelKey],
+    () =>
+      isFragment
+        ? fragmentFieldsFor(fragmentKind).map((key): FieldSpec => ({ key, kind: inferKind(key, record[key], undefined, modelKey) }))
+        : buildFieldList(record, template ?? record, modelKey),
+    [record, template, modelKey, isFragment, fragmentKind],
+  );
+  const suggestions = useMemo(
+    () => (isFragment ? fragmentSuggestions(existingRecords) : {}),
+    [isFragment, existingRecords],
   );
 
   // String state per field — every input is a string, coerced on submit.
@@ -377,6 +406,15 @@ export function RecordForm({
 
   const update = (key: string, raw: string) => {
     setDrafts((d) => ({ ...d, [key]: raw }));
+    if (isFragment && key === "kind") {
+      // Values the record already has in the new kind's fields come back.
+      setDrafts((d) => {
+        const next = { ...d };
+        for (const k of fragmentFieldsFor(raw)) next[k] ??= valueToInput("string", record[k]);
+        return next;
+      });
+      setFragmentKind(raw);
+    }
     setErrors((e) => {
       if (!e[key]) return e;
       const { [key]: _drop, ...rest } = e;
@@ -385,6 +423,21 @@ export function RecordForm({
   };
 
   const handleSubmit = () => {
+    if (isFragment) {
+      const values: Record<string, unknown> = {};
+      for (const f of fields) {
+        values[f.key] = drafts[f.key] ?? "";
+      }
+      values.kind = fragmentKind;
+      const problems = fragmentErrors(values);
+      if (Object.keys(problems).length) {
+        setErrors(problems);
+        return;
+      }
+      const id = String(record.id || "") || newFragmentId(fragmentKind, existingRecords);
+      onSave(cleanFragment(values, record, id));
+      return;
+    }
     const next: Record<string, unknown> = {};
     const nextErrors: Record<string, string> = {};
     for (const f of fields) {
@@ -428,6 +481,8 @@ export function RecordForm({
             modelKey={modelKey}
             moduleId={moduleId}
             existingTags={existingTags}
+            suggestions={suggestions[f.key]}
+            help={isFragment ? FRAGMENT_HELP[f.key] : undefined}
             onChange={(v) => update(f.key, v)}
           />
         ))}
@@ -465,6 +520,8 @@ function FieldRow({
   modelKey,
   moduleId,
   existingTags = [],
+  suggestions,
+  help,
   onChange,
 }: {
   spec: FieldSpec;
@@ -473,6 +530,10 @@ function FieldRow({
   modelKey?: string;
   moduleId?: string;
   existingTags?: string[];
+  /** Values offered while typing in a plain text field. */
+  suggestions?: string[];
+  /** A line shown under the field. */
+  help?: string;
   onChange: (v: string) => void;
 }) {
   const labelClasses =
@@ -912,8 +973,9 @@ function FieldRow({
             value={value}
             onChange={(e) => onChange(e.target.value)}
             rows={spec.kind === "json" ? Math.min(10, value.split("\n").length + 1) : 3}
-            className={`${inputBase} ${inputColor} font-mono`}
+            className={`${inputBase} ${inputColor} ${modelKey === "fragments" ? "w-full" : "font-mono"}`}
           />
+          {help ? <p className="mt-1 text-xs text-parchment/60">{help}</p> : null}
           {error ? (
             <p className="mt-1 text-[13px] text-ember">{error}</p>
           ) : null}
@@ -1039,6 +1101,7 @@ function FieldRow({
               </option>
             ))}
           </select>
+          {help ? <p className="mt-1 text-xs text-parchment/60">{help}</p> : null}
           {error ? <p className="mt-1 text-[13px] text-ember">{error}</p> : null}
         </div>
       </div>
@@ -1080,8 +1143,17 @@ function FieldRow({
           type={spec.kind === "number" ? "number" : "text"}
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          list={suggestions?.length ? `${spec.key}-suggestions` : undefined}
           className={`${inputBase} ${inputColor}`}
         />
+        {suggestions?.length ? (
+          <datalist id={`${spec.key}-suggestions`}>
+            {suggestions.map((s) => (
+              <option key={s} value={s} />
+            ))}
+          </datalist>
+        ) : null}
+        {help ? <p className="mt-1 text-xs text-parchment/60">{help}</p> : null}
         {error ? <p className="mt-1 text-[13px] text-ember">{error}</p> : null}
       </div>
     </div>

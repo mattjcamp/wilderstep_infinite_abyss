@@ -80,9 +80,8 @@ export interface ModelDef {
   docKey: string;
   /** Short one-line description shown on the module landing page. */
   blurb: string;
-  /** Set when the file is generated from elsewhere (an import): the
-   *  editor shows this note and offers no editing, since edits made here
-   *  would be overwritten on the next import. */
+  /** Set when the records are edited on another screen: this one shows
+   *  the note and offers no editing. */
   readOnlyNote?: string;
   /** Dropdown filters over the browse table, one per field: the values
    *  present in the data, plus "(none)" for records without one. */
@@ -595,14 +594,14 @@ const DEFS: Record<ModelKey, ModelDef> = {
       { field: "kind", label: "Kind" },
       { field: "text", label: "Text" },
       { field: "theme", label: "Theme" },
+      { field: "status", label: "Status" },
     ],
     filters: [
       { field: "kind", label: "kind" },
       { field: "theme", label: "theme" },
       { field: "tone", label: "tone" },
+      { field: "status", label: "status" },
     ],
-    readOnlyNote:
-      "Story Details come from the Fragment Library spreadsheet. Edit them there, then run `npm run import-fragments` — changes made here would be overwritten by the next import.",
   },
   patterns: {
     key: "patterns",

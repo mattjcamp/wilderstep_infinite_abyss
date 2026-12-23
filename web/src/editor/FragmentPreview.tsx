@@ -2,7 +2,7 @@
 
 /**
  * Fragment Preview — DM Mode page for the fragment library
- * (fragments.json, imported from the Fragment Library spreadsheet).
+ * (fragments.json, edited in Story Details).
  * Each line shows five random fills using this module's token values
  * (settings.fragments.tokens) and samples for the rest, so awkward
  * lines show up before they reach players. Lines are flagged when they
@@ -115,9 +115,8 @@ export function FragmentPreview({ moduleId }: { moduleId: string }) {
       <header>
         <h1 className="font-display text-3xl text-parchment">Fragment Preview</h1>
         <p className="mt-1 max-w-3xl text-sm text-parchment/80">
-          {fragments.length} fragments from the Fragment Library spreadsheet
-          (<code className="text-parchment/80">fragments.json</code>, imported with{" "}
-          <code className="text-parchment/80">npm run import-fragments</code>). Each line shows five
+          {fragments.length} fragments, edited in
+          Story → Story Details. Each line shows five
           random fills. Play only uses <b>Ready</b> lines. Tokens marked{" "}
           <span className="text-amber-300">sample</span> have no value in this module yet.
         </p>
@@ -152,7 +151,7 @@ export function FragmentPreview({ moduleId }: { moduleId: string }) {
         <select value={status} onChange={(e) => setStatus(e.target.value)}
           className="rounded border border-parchment/20 bg-ink/40 px-2 py-1 text-parchment">
           <option value="all">Any status</option>
-          {FRAGMENT_STATUSES.filter((s) => s !== "Cut").map((s) => <option key={s} value={s}>{s}</option>)}
+          {FRAGMENT_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search text, ID, writer"
           className="rounded border border-parchment/20 bg-ink/40 px-2 py-1 text-parchment placeholder:text-parchment/50" />

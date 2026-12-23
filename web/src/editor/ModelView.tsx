@@ -50,6 +50,7 @@ import {
   loadDraft,
   saveDraft,
 } from "@/data_model/draft";
+import { NEW_FRAGMENT } from "@/fragments/fields";
 import { extractRecords, mergeModel } from "@/data_model/merge";
 import {
   MODELS,
@@ -812,15 +813,20 @@ export function ModelView({
             <div className="mt-4">
               <p className="mb-2 text-sm text-parchment/85">New record</p>
               <RecordForm
-                record={{
-                  ...blankFromTemplate(template),
-                  ...structuredClone(EXTRA_FIELD_DEFAULTS[modelKey] ?? {}),
-                }}
+                record={
+                  modelKey === "fragments"
+                    ? NEW_FRAGMENT
+                    : {
+                        ...blankFromTemplate(template),
+                        ...structuredClone(EXTRA_FIELD_DEFAULTS[modelKey] ?? {}),
+                      }
+                }
                 template={template}
                 submitLabel="Create"
                 modelKey={modelKey}
                 moduleId={moduleId}
                 existingTags={existingTags}
+                existingRecords={derived.records}
                 onSave={(rec) => {
                   const newId = String(rec.id ?? "");
                   if (newId) upsertRecord(newId, rec);
@@ -1072,6 +1078,7 @@ export function ModelView({
                       def={def}
                       template={template ?? r}
                       existingTags={existingTags}
+                      existingRecords={derived.records}
                       readOnly={!!def.readOnlyNote}
                     />
                   );
@@ -1693,6 +1700,7 @@ function RowGroup({
   def,
   template,
   existingTags = [],
+  existingRecords,
   readOnly = false,
 }: {
   record: Record_;
@@ -1711,6 +1719,7 @@ function RowGroup({
   def: (typeof MODELS)[ModelKey];
   template: Record_;
   existingTags?: string[];
+  existingRecords?: ReadonlyArray<Record_>;
   readOnly?: boolean;
 }) {
   return (
@@ -1761,6 +1770,7 @@ function RowGroup({
                 modelKey={modelKey}
                 moduleId={moduleId}
                 existingTags={existingTags}
+                existingRecords={existingRecords}
                 onSave={onSaveEdit}
                 onCancel={onCancelEdit}
               />
