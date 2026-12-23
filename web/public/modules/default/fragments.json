@@ -2075,6 +2075,42 @@
       "notes": "Quest giver's offer (rolled quests)"
     },
     {
+      "id": "D081",
+      "kind": "dialog",
+      "text": "I can't go to {npc} myself. You could. They're here in {town}. Would you speak with them for me?",
+      "line_type": "Talk plea",
+      "speaker_role": "Any",
+      "mood": "Afraid",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
+      "id": "D082",
+      "kind": "dialog",
+      "text": "{npc} will listen to a stranger before they listen to me. They're somewhere in {town}. Talk to them, would you?",
+      "line_type": "Talk plea",
+      "speaker_role": "Any",
+      "mood": "Friendly",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
+      "id": "D083",
+      "kind": "dialog",
+      "text": "There are things {npc} and I should have said to each other long ago. Would you go to them, and hear their side?",
+      "line_type": "Talk plea",
+      "speaker_role": "Any",
+      "mood": "Friendly",
+      "theme": "Any",
+      "writer": "Claude",
+      "status": "Ready",
+      "notes": "Quest giver's offer (rolled quests)"
+    },
+    {
       "id": "D065",
       "kind": "dialog",
       "text": "{npc} knows more than they let on. Go and put it to them plainly.",

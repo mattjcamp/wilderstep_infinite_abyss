@@ -18,7 +18,7 @@
  */
 
 import type { StoryGraph, StoryInput, StoryNode } from "./derive";
-import { ideasFor, villainFreeRoles, type StoryIdea, type StoryPattern } from "./ideas";
+import { contradicts, ideasFor, villainFreeRoles, type StoryIdea, type StoryPattern } from "./ideas";
 
 export interface RankedIdea {
   /** `idea:<pattern>><anchor>` — also the key stored when dismissed. */
@@ -91,7 +91,7 @@ export function rankIdeas(
         for (const r of p.roles) {
           if (r.name === p.starts_from || prefill[r.name]) continue;
           const cand = graph.nodes
-            .filter((c) => usable(c) && !taken.has(c.id) && r.kinds.includes(c.kind) && want(c) > 0 && !offLimits(p, r.name, c))
+            .filter((c) => usable(c) && !taken.has(c.id) && r.kinds.includes(c.kind) && want(c) > 0 && !offLimits(p, r.name, c) && !contradicts(p, r.name, c, graph, { ...prefill, [p.starts_from]: n.id }))
             .sort((a, b) => want(b) - want(a) || (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0) || a.label.localeCompare(b.label))[0];
           if (cand && (!linked || want(cand) > want(linked.card))) linked = { role: r.name, card: cand };
         }
