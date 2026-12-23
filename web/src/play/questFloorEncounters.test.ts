@@ -35,6 +35,15 @@ describe("questEncountersByFloor", () => {
     expect(questEncountersByFloor("lair", quests, encounters, {}).size).toBe(0);
   });
 
+  it("puts a prisoner's keeper on the bottom floor until the prisoner is freed", () => {
+    const prison = { prisoner_npc: "maren", prisoner_keeper: "saltwardens", levels: [{}, {}] };
+    const m = questEncountersByFloor("den", [], encounters, {}, prison);
+    expect([...m.keys()]).toEqual([1]);
+    expect(m.get(1)!.map((e) => e.id)).toEqual(["saltwardens"]);
+    expect(questEncountersByFloor("den", [], encounters, { rescuedPrisoners: ["den:maren"] }, prison).size).toBe(0);
+    expect(questEncountersByFloor("den", [], encounters, {}, { ...prison, prisoner_npc: undefined }).size).toBe(0);
+  });
+
   it("lists a shared encounter once per floor", () => {
     const m = questEncountersByFloor("lair", [villain, { ...villain, id: "again" }], encounters, {});
     expect(m.get(2)).toHaveLength(1);

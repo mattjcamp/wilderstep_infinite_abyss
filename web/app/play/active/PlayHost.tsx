@@ -7397,6 +7397,7 @@ export function PlayHost() {
         cat.quests as unknown as Parameters<typeof questEncountersByFloor>[1],
         cat.encounters as unknown as Parameters<typeof questEncountersByFloor>[2],
         save,
+        record,
       );
       for (const q of cat.quests) {
         if (!accepted.has(q.id)) continue;

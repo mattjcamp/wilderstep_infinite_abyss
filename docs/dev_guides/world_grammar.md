@@ -572,6 +572,8 @@ the same board.
    encounters, not townsfolk), one that *meets* a captive is a rescue
    (a captive townsperson leaves town to be the prisoner of their
    captor's dungeon), one that meets anyone else is a meeting in town.
+   A captor no quest hunts still guards their prisoner (the dungeon's
+   `prisoner_keeper`), so every rescue has its captor to fight.
    Each is renamed for its objective ("Defeat The Beast", "Rescue
    Brokk", "Confront Reed"). A giver offers one quest from their cell;
    a second goes on the notice board or opens after the first. Eight

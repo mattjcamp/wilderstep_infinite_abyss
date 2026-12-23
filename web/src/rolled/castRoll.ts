@@ -381,6 +381,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
    *  word with a neighbor everyone can see is right there. */
   const meetingWith = (npcKey: string): "find" | "talk" => (story.strings.some((s) => s.to === npcKey && s.rel.toLowerCase() === "took") ? "find" : "talk");
   const MEETING = { find: "Find", talk: "Speak with", confront: "Confront" };
+  const captorOf = (npcId: string) => story.strings.find((s) => s.from === `npc:${npcId}` && s.rel.toLowerCase() === "captive of")?.to;
   const foesTaken = new Set(antagonistEnc ? [`enc:${str(antagonistEnc.id)}`] : []);
   for (const q of quests) {
     // A choice (complete_on "any"): one step per person it could save,
@@ -465,7 +466,9 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     const isTied = (d: Rec) => [...near].some((n) => touching(n).some((s) => other(s, n) === `dungeon:${d.id}`)) || near.has(`dungeon:${d.id}`);
     // The lair belongs to the main quest: a side quest goes there only
     // when no other dungeon is left.
-    const tied = dungeons.find((d) => d !== lairDungeon && isTied(d));
+    // A foe with several dungeons is hunted where they hold a prisoner.
+    const holdsForFoe = (d: Rec) => !!foe && !!d.prisoner_npc && captorOf(str(d.prisoner_npc)) === foe;
+    const tied = dungeons.find((d) => d !== lairDungeon && holdsForFoe(d)) ?? dungeons.find((d) => d !== lairDungeon && isTied(d));
     const target = tied ?? dungeons.find((d) => !used.has(String(d.id))) ?? dungeons.find((d) => d !== lairDungeon) ?? spareDungeon();
     if (!target) {
       log.push(`${str(q.name)}: no dungeon to send the party to; it has no objective yet.`);
@@ -513,6 +516,22 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     log.push(`${str(lead.name)} can't lead to the lair; the opening names it instead`);
     lead = undefined;
   }
+
+  // ── Captors no quest hunts → on guard over their prisoner ─────────
+  // A captor with a quest to defeat them is placed by that quest. Any
+  // other would never appear, so their prison names them as its keeper.
+  // Each is in one place only: with two prisoners, the lead's comes first.
+  const present = new Set(quests.flatMap((q) => ((q.steps as Rec[] | undefined) ?? []).filter((s) => s.kind === "kill").map((s) => str(s.encounter_id))));
+  const leadNpc = str((lead?.steps as Rec[] | undefined)?.[0]?.npc_id);
+  for (const d of [...dungeons].sort((a, b) => Number(!!leadNpc && b.prisoner_npc === leadNpc) - Number(!!leadNpc && a.prisoner_npc === leadNpc))) {
+    const captor = d.prisoner_npc ? captorOf(str(d.prisoner_npc)) : undefined;
+    const enc = encounters.find((e) => `enc:${str(e.id)}` === captor);
+    if (!enc || present.has(str(enc.id))) continue;
+    present.add(str(enc.id));
+    d.prisoner_keeper = enc.id;
+    log.push(`${str(enc.name)} → guards their prisoner on the bottom floor of ${str(d.name)}`);
+  }
+
   // Work inside the lair waits until someone knows where it is.
   if (lead) for (const q of quests) {
     if (q === main || !inLair(q)) continue;

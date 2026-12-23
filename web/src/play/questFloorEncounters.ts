@@ -11,6 +11,10 @@
  * from the start: every quest that hasn't been turned in, and whose
  * step isn't done, puts its encounter on its floor.
  *
+ * A prisoner's keeper (the dungeon's `prisoner_keeper`) waits on the
+ * bottom floor the same way, quest or no quest, until the prisoner has
+ * been freed.
+ *
  * Pure: PlayHost passes the result to generateDungeonFromRecord as
  * `requiredEncountersByFloor` (0-based floor index → encounters).
  */
@@ -35,6 +39,14 @@ export interface QuestLike {
 export interface QuestProgressLike {
   turnedInQuests?: ReadonlyArray<string>;
   questStepsDone?: Record<string, ReadonlyArray<string>>;
+  /** `<dungeon id>:<npc id>` of each prisoner already freed. */
+  rescuedPrisoners?: ReadonlyArray<string>;
+}
+
+export interface PrisonLike {
+  prisoner_npc?: string;
+  prisoner_keeper?: string;
+  levels?: ReadonlyArray<unknown>;
 }
 
 export function questEncountersByFloor(
@@ -42,8 +54,19 @@ export function questEncountersByFloor(
   quests: ReadonlyArray<QuestLike>,
   encounters: ReadonlyArray<{ id?: string }>,
   progress: QuestProgressLike,
+  prison?: PrisonLike,
 ): Map<number, EncounterTemplate[]> {
   const out = new Map<number, EncounterTemplate[]>();
+  const place = (encounterId: string, floorIdx: number) => {
+    const raw = encounters.find((e) => e.id === encounterId);
+    // Hydrate the raw record (monster_party_tile → monsterPartyTile)
+    // so the placed fight draws its own sprite.
+    const enc = raw ? encounterTemplateFromRaw(raw as RawEncounter) : null;
+    if (!enc) return;
+    const list = out.get(floorIdx) ?? [];
+    if (!list.some((e) => e.id === enc.id)) list.push(enc);
+    out.set(floorIdx, list);
+  };
   const turnedIn = new Set(progress.turnedInQuests ?? []);
   for (const q of quests) {
     if (turnedIn.has(q.id)) continue;
@@ -52,16 +75,13 @@ export function questEncountersByFloor(
       if (s.kind !== "kill" || s.dungeon_id !== dungeonId || !s.encounter_id) continue;
       if (typeof s.dungeon_level !== "number" || !Number.isFinite(s.dungeon_level)) continue;
       if (s.id && done.has(s.id)) continue;
-      const raw = encounters.find((e) => e.id === s.encounter_id);
-      // Hydrate the raw record (monster_party_tile → monsterPartyTile)
-      // so the placed fight draws its own sprite.
-      const enc = raw ? encounterTemplateFromRaw(raw as RawEncounter) : null;
-      if (!enc) continue;
-      const fi = Math.max(0, s.dungeon_level - 1);
-      const list = out.get(fi) ?? [];
-      if (!list.some((e) => e.id === enc.id)) list.push(enc);
-      out.set(fi, list);
+      place(s.encounter_id, Math.max(0, s.dungeon_level - 1));
     }
+  }
+  const floors = prison?.levels?.length ?? 0;
+  if (prison?.prisoner_npc && prison.prisoner_keeper && floors > 0 &&
+    !(progress.rescuedPrisoners ?? []).includes(`${dungeonId}:${prison.prisoner_npc}`)) {
+    place(prison.prisoner_keeper, floors - 1);
   }
   return out;
 }
