@@ -15,16 +15,21 @@
  *     (one cell holds both: bumping the person offers the quest).
  *   - Rolled lore → a dungeon's lore list when it's "found in" one, else
  *     a free lore spot (a drawn book or signpost).
+ *   - The library's History and Lore → a history of the town on a lore
+ *     spot, and books and carved stones in the dungeons (writings.ts).
  *
  * Pure and seeded. Everything made here is marked rolled.
  */
 
 import type { DrawnCard, StoryAnnotations, StoryInput } from "../story/derive";
+import { UNWRITTEN } from "../story/ideas";
 import { ROLLED_TAG, type RollResult } from "./rollWorld";
 import { lairLine, questDialog, type DialogFragment, type GiverTie, type QuestSituation } from "./questDialog";
 import { dialogFor, townSeats, walkableFromTiles, type Seat, type Walkable } from "./people";
 import type { Stage } from "./stage";
 import { layerRng } from "../worldgen/seed";
+import { lowerThe, midName, writeWritings } from "./writings";
+import type { Fragment } from "../fragments/types";
 
 type Rec = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "");
@@ -630,10 +635,10 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
       // Something readable in town tells the tale; reading it starts the hunt.
       const loreId = `${str(main.id)}_account`;
       lore.push({
-        id: loreId, name: `An Account of ${antName}`, tags: [ROLLED_TAG], xp: 25,
-        paragraphs: [...(premiseText ? [`${premiseText}.`] : []), lead ? `${antName} must be stopped, but the lair was never found. ${giverName} in ${townName} may know more.` : `Whoever reads this: ${antName} lairs in ${lairName}. Someone must go.`],
+        id: loreId, name: `An Account of ${midName(antName)}`, tags: [ROLLED_TAG], xp: 25,
+        paragraphs: [...(premiseText ? [`${premiseText}.`] : []), lead ? `${antName} must be stopped, but the lair was never found. ${giverName} in ${townName} may know more.` : `Whoever reads this: ${antName} lairs in ${lairName}. Someone must go.`].map(lowerThe),
       });
-      const read = `You read An Account of ${antName}: ${lead ? `the lair was never found. ${giverName} in ${townName} may know more.` : `${antName} lairs in ${lairName}.`}`;
+      const read = `You read An Account of ${midName(antName)}: ${lead ? `the lair was never found. ${giverName} in ${townName} may know more.` : `${antName} lairs in ${lairName}.`}`;
       findStart = [{ kind: "read_lore", lore_id: loreId, message: read }];
       findExtra = { description: told(read) };
       main.description = read;
@@ -839,12 +844,45 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     if (items.length) main.rewards = { ...(main.rewards as Rec), items };
   }
 
+  // ── Books and carvings, from the library's History and Lore ───────
+  // Their own random stream, so they change nothing else in the roll.
+  const writings = writeWritings({
+    fragments: fragments as unknown as Fragment[], story, town: townName,
+    villain: antagonistEnc ? str(antagonistEnc.name) : undefined,
+    dungeons: dungeons.map((d) => ({ id: str(d.id), name: str(d.name), style: str(d.style), lair: d === lairDungeon, quest: quests.some((q) => ((q.steps as Rec[] | undefined) ?? []).some((s) => s.dungeon_id === d.id || (str(s.npc_id) && str(s.npc_id) === d.prisoner_npc))) })),
+    taken: new Set([
+      ...story.cards.map((c) => c.label), ...Object.values(npcNames),
+      ...[...npcs, ...input.npcs, ...encounters, ...dungeons].map((r) => str(r.name)),
+    ]),
+    labelOf, rand: layerRng(seed, "cast", "writings"),
+  });
+  for (const l of lore) {
+    const about = story.strings.find((s) => s.from === `lore:${str(l.id)}` && s.rel.toLowerCase() === "tells of")?.to;
+    if ((l.paragraphs as string[])[0] === UNWRITTEN) l.paragraphs = writings.accountOf(about ?? "");
+  }
+  const newLore = (name: string, type: string, xp: number, paragraphs: string[]): string => {
+    let id = `rolled_${slug(name)}`;
+    for (let n = 2; [...input.lore, ...lore].some((l) => str(l.id) === id); n++) id = `rolled_${slug(name)}_${n}`;
+    lore.push({ id, name, tags: [ROLLED_TAG, type], xp, paragraphs });
+    return id;
+  };
+  if (writings.history) newLore(`A History of ${townName}`, "History", 25, writings.history);
+  const inDungeon = new Set<string>();
+  for (const d of dungeons) {
+    const list = (writings.inDungeons[str(d.id)] ?? []).map((x) => ({ lore: newLore(x.title, x.type, 10, x.paragraphs), on: x.on, title: x.title }));
+    if (!list.length) continue;
+    d.writings = list.map(({ lore: id, on }) => ({ lore: id, on }));
+    for (const x of list) inDungeon.add(x.lore);
+    log.push(`${str(d.name)}: ${list.map((x) => `${x.title} (${x.on === "stone" ? "a carved stone" : "a book"})`).join(", ")}`);
+  }
+
   // ── Lore → a dungeon it's found in, else a free lore spot ─────────
   const freeSpots = stage.loreSpots.filter((l) => !l.loreId).sort(() => rand() - 0.5);
   for (const l of lore) {
+    if (inDungeon.has(str(l.id))) continue;
     const lid = `lore:${str(l.id)}`;
-    const inDungeon = story.strings.find((s) => s.from === lid && s.rel === "found in" && s.to.startsWith("dungeon:"));
-    const d = inDungeon ? dungeons.find((x) => `dungeon:${x.id}` === inDungeon.to) : undefined;
+    const foundIn = story.strings.find((s) => s.from === lid && s.rel === "found in" && s.to.startsWith("dungeon:"));
+    const d = foundIn ? dungeons.find((x) => `dungeon:${x.id}` === foundIn.to) : undefined;
     if (d) {
       d.lore = [...((d.lore as string[]) ?? []), l.id];
       log.push(`${str(l.name)}: readable in ${str(d.name)}`);

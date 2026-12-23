@@ -530,4 +530,45 @@ describe("sanctuary — a safe bottom floor with its keeper", () => {
       expect(ids.filter((x) => x === "deep_cleric").length).toBe(1);
     }
   });
+
+  it("every writing gets a spot the party can bump, and cuts nothing off", () => {
+    const writings = [{ lore: "w1", on: "stone" }, { lore: "w2", on: "book" }, { lore: "w3", on: "stone" }] as const;
+    for (const style of ["dungeon", "cavern", "deep_ones_hall", "manor"] as const) {
+      for (let seed = 0; seed < 25; seed++) {
+        const rec = { style, pit_falls: true, room_roles: 0.4 };
+        const plain = generateDungeonFromRecord(record(rec), { seed });
+        const floors = generateDungeonFromRecord(record({ ...rec, writings: [...writings] }), { seed });
+        const found: string[] = [];
+        floors.forEach((f, i) => {
+          const map = dungeonLevelToMap(f, { dungeonId: "rr", floorIdx: i, totalFloors: floors.length, paletteSprites: palette });
+          const cells = map.grid as Array<Array<{ lore?: string; sprite?: string; walkable?: boolean }>>;
+          const walk = (read: boolean) => {
+            const seen = new Set([`${f.entryCol},${f.entryRow}`]);
+            for (const k of seen) {
+              const [c, r] = k.split(",").map(Number);
+              for (const [dc, dr] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+                const cell = cells[r + dr]?.[c + dc];
+                const n = `${c + dc},${r + dr}`;
+                if (cell?.lore && read) found.push(cell.lore);
+                if (cell && !cell.lore && cell.walkable) seen.add(n);
+              }
+            }
+            return seen;
+          };
+          const after = walk(true);
+          // Everything walkable before still is, but for the spots themselves.
+          for (const k of Object.keys(f.propLore ?? {})) {
+            const [c, r] = k.split(",").map(Number);
+            expect(["book", "book_closed", "statue_top", "gravestone"]).toContain(f.props![k]);
+            expect(cells[r][c].sprite).toBeTruthy();
+            delete cells[r][c].lore;
+            cells[r][c].walkable = plain[i].tiles[r][c] === f.tiles[r][c] ? cells[r][c].walkable : true;
+          }
+          const before = walk(false);
+          for (const k of before) if (!f.propLore?.[k]) expect(after.has(k), `${style} ${seed} floor ${i} ${k}`).toBe(true);
+        });
+        expect([...new Set(found)].sort(), `${style} ${seed}`).toEqual(["w1", "w2", "w3"]);
+      }
+    }
+  });
 });

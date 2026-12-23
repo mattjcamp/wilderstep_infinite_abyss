@@ -69,7 +69,10 @@ export function checkPlayable(m: PlayableInput): PlayableReport {
   const reachableDungeon = (id: string) => entrances.has(id) && dungeons.has(id);
   // Prisoners can be met once their dungeon can be reached.
   for (const d of m.dungeons) if (str(d.prisoner_npc) && reachableDungeon(str(d.id))) placedNpcs.add(str(d.prisoner_npc));
-  for (const d of m.dungeons) if (reachableDungeon(str(d.id))) for (const l of (d.lore as unknown[] | undefined) ?? []) readable.add(String(l));
+  for (const d of m.dungeons) if (reachableDungeon(str(d.id))) {
+    for (const l of (d.lore as unknown[] | undefined) ?? []) readable.add(String(l));
+    for (const w of (d.writings as Rec[] | undefined) ?? []) readable.add(str(w.lore));
+  }
   const npcIds = new Set(m.npcs.map((n) => str(n.id)));
   const encounters = new Map(m.encounters.map((e) => [str(e.id), e]));
 

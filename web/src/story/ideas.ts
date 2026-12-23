@@ -41,6 +41,8 @@ export interface PatternPayoff {
    *  the lead that tells the party where the main villain lairs. */
   unlocks?: string;
 }
+/** Stands in for a new lore record's text until someone writes it. */
+export const UNWRITTEN = "(To be written.)";
 export const MAIN_QUEST: string = SHEET_MAIN_QUEST;
 /** Strings kept hidden until the payoff quest is done, and who tells. */
 export interface PatternReveal {
@@ -421,7 +423,7 @@ export function planIdea(idea: StoryIdea, form: IdeaForm, g: StoryGraph, input: 
       cardFor[role.name] = `quest:${id}`;
     } else if (role.kinds.includes("lore") && role.kinds.length === 1) {
       const id = uniqueId(slug(label.replace(/[[\]]/g, "")), takenLore);
-      plan.lore.push({ id, name: label, tags: [], xp: 25, paragraphs: [text || "(To be written.)"] });
+      plan.lore.push({ id, name: label, tags: [], xp: 25, paragraphs: [text || UNWRITTEN] });
       cardFor[role.name] = `lore:${id}`;
     } else {
       const kind = (role.kinds.find((k) => (DRAWN_KINDS as string[]).includes(k)) ?? "secret") as StoryNodeKind;

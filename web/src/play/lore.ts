@@ -92,7 +92,8 @@ export function normalizeLore(raw: unknown): LoreRecord[] {
             rec.tags
               .filter((t): t is string => typeof t === "string")
               .map((t) => t.trim())
-              .filter(Boolean),
+              // "rolled" is the editor's mark, for clearing a roll.
+              .filter((t) => t && t !== "rolled"),
           ),
         ]
       : [];

@@ -265,6 +265,12 @@ export interface DungeonRecord {
    *  and each shrine's statue, in floor order, takes the next entry
    *  (each used once). Dungeon-wide. */
   lore?: string[];
+  /** Books and carved stones the party can always find, unlike `lore`,
+   *  which needs a library or shrine to roll. Each entry gets a place
+   *  of its own, spread over the floors: a book goes on a library's
+   *  book when there is one, a carving on a shrine's statue or a
+   *  gravestone, else one is set down in a room. Dungeon-wide. */
+  writings?: Array<{ lore: string; on: "book" | "stone" }>;
   /** Default loot for every floor (Levels override per-floor). Absent
    *  → no procedural chests anywhere in the dungeon unless a Level
    *  sets its own `loot.chest_item`. */
