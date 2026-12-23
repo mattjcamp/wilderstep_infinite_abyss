@@ -567,6 +567,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     log.push(`${str(q.name)}: given by the townsperson at ${spot.map} (${spot.col}, ${spot.row})`);
   }
 
+  let stakes = "";
   // ── The main quest as a chain of beats ────────────────────────────
   // One objective per quest, chained by "starts after": hear the plea
   // of someone the antagonist wrongs, find the lair, defeat the
@@ -595,14 +596,19 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     if (opening === "plea" && !giverKey) opening = boardId ? "bounty" : "none";
     // With a lead, nobody can name the lair yet: not the opening, and
     // not a premise that says where the villain strikes from.
-    const premiseText = lead ? str(main.description).split(lairName).join("a hidden lair") : str(main.description);
+    const unnamed = (text: string) => (lead ? text.split(lairName).join("a hidden lair") : text);
+    const premiseText = unnamed(str(main.description));
+    // What the villain is up to. People and the quest log say this, not
+    // the premise, which can name places with nothing to do there.
+    stakes = roll.stakes ? `${unnamed(roll.stakes)}.` : "";
+    const told = (text: string) => [text, stakes].filter(Boolean).join(" ");
     const ask = `Ask ${giverName}.`;
     let hearStart: Rec = { start_triggers: [{ kind: "game_start", message: `${giverName} in ${townName} is asking for help.` }] };
     let findStart: Rec[] | undefined;
     let findExtra: Rec = {};
     const hearOut = () => {
       beats.push({
-        id: `${str(main.id)}_plea`, name: `${giverName}'s Plea`, description: premiseText, tags: [ROLLED_TAG], storyline,
+        id: `${str(main.id)}_plea`, name: `${giverName}'s Plea`, description: `${giverName} in ${townName} is asking for help.`, tags: [ROLLED_TAG], storyline,
         ...hearStart,
         steps: [{
           id: `${str(main.id)}_plea_step_1`, name: `Hear ${giverName} out`, kind: "meet", npc_id: giverKey!.slice(4), ...(town ? { map_id: town.id } : {}),
@@ -616,25 +622,25 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
       hearOut();
     } else if (opening === "bounty") {
       // A notice on the town board: taking it starts the hunt.
-      const notice = `A notice on the board in ${townName}: “REWARD for whoever puts an end to ${antName}. ${lead ? `Lair unknown. ${ask}` : `Last seen near ${lairName}.`}”`;
-      findExtra = { boards: [boardId], start_dialog: notice, description: `${notice}${premiseText ? ` ${premiseText}.` : ""}` };
+      const notice = `A notice on the board in ${townName}: “REWARD for whoever puts an end to ${antName}. ${stakes ? `${stakes} ` : ""}${lead ? `Lair unknown. ${ask}` : `Last seen near ${lairName}.`}”`;
+      findExtra = { boards: [boardId], start_dialog: notice, description: notice };
       main.description = notice;
     } else if (opening === "arrival") {
       // Word reaches the party once they set out into the wilds.
-      const word = `A frightened traveller on the road: “Turn back! ${antName} is abroad${lead ? `, and nobody knows from where. ${giverName} in ${townName} may know more.` : `, out of ${lairName}.`}”`;
+      const word = `A frightened traveller on the road: “Turn back! ${antName} is abroad${lead ? `, and nobody knows from where. ${giverName} in ${townName} may know more.` : `, out of ${lairName}.`}${stakes ? ` ${stakes}` : ""}”`;
       findStart = [{ kind: "enter_map", map_id: overview!.id, message: word }];
-      findExtra = { description: `${word}${premiseText ? ` ${premiseText}.` : ""}` };
+      findExtra = { description: word };
       main.description = word;
     } else if (opening === "writing") {
       // Something readable in town tells the tale; reading it starts the hunt.
       const loreId = `${str(main.id)}_account`;
       lore.push({
         id: loreId, name: `An Account of ${midName(antName)}`, tags: [ROLLED_TAG], xp: 25,
-        paragraphs: [...(premiseText ? [`${premiseText}.`] : []), lead ? `The lair of ${antName} was never found. ${giverName} in ${townName} may know more.` : `Whoever reads this: ${antName} lairs in ${lairName}. Someone must go.`].map(lowerThe),
+        paragraphs: [...(premiseText ? [`${premiseText}.`] : []), lead ? `${antName} must be stopped, but the lair was never found. ${giverName} in ${townName} may know more.` : `Whoever reads this: ${antName} lairs in ${lairName}. Someone must go.`].map(lowerThe),
       });
       const read = `You read An Account of ${midName(antName)}: ${lead ? `the lair was never found. ${giverName} in ${townName} may know more.` : `${antName} lairs in ${lairName}.`}`;
       findStart = [{ kind: "read_lore", lore_id: loreId, message: read }];
-      findExtra = { description: `${read}${premiseText ? ` ${premiseText}.` : ""}` };
+      findExtra = { description: told(read) };
       main.description = read;
     }
     log.push(`Opening: ${opening}${roll.opening && roll.opening !== opening ? ` (the stage can't stage ${roll.opening})` : ""}`);
@@ -650,6 +656,10 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
       }
       const step = (lead.steps as Rec[])[0];
       const teller = str(step.npc_id) ? labelOf(`npc:${str(step.npc_id)}`) : undefined;
+      // Hearing the giver out starts the lead itself, so the party always
+      // has a quest under way: what to do next is in the quest log.
+      lead.start_triggers = [{ kind: "quest_done", quest_id: `${str(main.id)}_plea`, message: `It may lead you to ${antName}.` }];
+      lead.storyline = storyline;
       const word = `${teller ? `${teller} told you` : "Now you know"} where ${antName} hides: ${lairName}, ${whereabouts}.`;
       leadFind = { description: word, start_triggers: [{ kind: "quest_done", quest_id: str(lead.id), message: word }] };
       story.strings.push({ id: `s_${str(main.id)}_lead`, from: `quest:${str(lead.id)}`, to: `quest:${str(main.id)}_find`, rel: "unlocks" });
@@ -673,6 +683,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
   // ── What each quest giver says ────────────────────────────────────
   // The offer and the thanks, in the giver's voice, from the story
   // around the quest and the fragment library's Dialog lines.
+  let leadAsk = "";
   const talkRand = layerRng(seed, "cast", "dialog");
   const fragments = opts.fragments ?? [];
   const townName = str(town?.name) || "town";
@@ -725,6 +736,10 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     q.done_dialog = talk.done;
     // The quest log's reminder of who asked and why, in their words.
     q.description = `Asked by ${giver} in ${townName}: “${talk.start}”`;
+    if (q === lead) {
+      leadAsk = talk.ask;
+      q.description = `Asked by ${giver} in ${townName}: “${talk.ask}” This may lead you to ${str(antagonistEnc?.name)}.`;
+    }
   }
   // A quest no one in town gives (a notice-board posting) keeps its
   // offer as its quest log reminder.
@@ -744,13 +759,21 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     const talk = questDialog({
       situation: lead ? "lead" : "villain", giver: labelOf(giverKey) ?? "a townsperson", town: townName,
       villain: str(antagonistEnc.name), place: str(lairDungeon.name),
-      ties: tiesOf(giverKey, new Set([antKey])),
+      // With a lead, their own trouble comes next, with its own tie.
+      ties: lead ? [] : tiesOf(giverKey, new Set([antKey])),
+      stakes,
     }, fragments, talkRand);
-    pleaStep.meet_dialog = talk.start;
+    // With a lead, they go straight on to what they need done.
+    pleaStep.meet_dialog = [talk.start, leadAsk].filter(Boolean).join(" ");
     const pleaGiver = labelOf(giverKey) ?? "a townsperson";
-    if (pleaQuest && !str(pleaQuest.description)) pleaQuest.description = `${pleaGiver} in ${townName} has something to tell you.`;
-    // Once heard, the main quest keeps their words.
-    main!.description = `${pleaGiver} told you: “${talk.start}”`;
+    const villain = str(antagonistEnc.name);
+    if (lead) {
+      pleaQuest!.learned = `${stakes ? `${stakes} ` : ""}${villain} must be stopped, but nobody knows where to look. Start with what ${pleaGiver} asked of you: ${str(lead.name)}.`;
+      main!.description = `${stakes ? `${stakes} ` : ""}Put an end to it.`;
+    } else {
+      // Once heard, the main quest keeps their words.
+      main!.description = `${pleaGiver} told you: “${talk.start}”`;
+    }
   }
 
   // Reveals: a truth hidden by a situation comes out when its quest is

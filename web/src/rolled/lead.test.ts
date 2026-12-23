@@ -102,6 +102,33 @@ describe("the lead: a side quest that shows the way to the lair", () => {
     }
   });
 
+  it("always leaves a quest under way, and says the goal and the next step", () => {
+    for (const { seed, r } of rolls) {
+      const { main, qs, lead } = parts(r);
+      const villain = String(main.name).replace(/^Defeat /, "");
+      const hear = qs.find((q) => q.id === `${String(main.id)}_plea`)!;
+      // Hearing them out starts the lead, asked for in the same breath.
+      expect(lead!.start_triggers, seed).toEqual([expect.objectContaining({ kind: "quest_done", quest_id: hear.id })]);
+      const said = String(stepOf(hear).meet_dialog);
+      const asked = /“(.+)” This may lead you to /.exec(String(lead!.description))![1];
+      expect(said, seed).toContain(asked);
+      expect(said, seed).toContain(r.roll.stakes!);
+      expect(String(lead!.description), seed).toContain(villain);
+      expect(String(hear.learned), seed).toContain(`${villain} must be stopped`);
+      expect(String(hear.learned), seed).toContain(String(lead!.name));
+    }
+  });
+
+  it("never sends the party to a place in the opening that isn't the next step", () => {
+    for (const { seed, r } of rolls) {
+      const { main, qs, lead } = parts(r);
+      const hear = qs.find((q) => q.id === `${String(main.id)}_plea`)!;
+      const asked = String(lead!.description);
+      const log = JSON.stringify([hear.name, hear.description, hear.start_dialog, hear.start_triggers, hear.learned, main.description, String(stepOf(hear).meet_dialog)]);
+      for (const d of r.cast.dungeons) if (!asked.includes(String(d.name))) expect(log, `${seed} ${String(d.name)}`).not.toContain(String(d.name));
+    }
+  });
+
   it("puts a direction in words", () => {
     expect(bearing(12, -1)).toBe("far to the east");
     expect(bearing(-4, -4)).toBe("to the north-west");

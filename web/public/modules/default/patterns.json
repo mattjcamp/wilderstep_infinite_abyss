@@ -1489,6 +1489,7 @@
         "arrival",
         "plea"
       ],
+      "stakes": "[cult] means to set [power] loose",
       "category": "Premise",
       "writer": "ChatGPT",
       "status": "Ready",
@@ -2695,6 +2696,7 @@
         "bounty",
         "writing"
       ],
+      "stakes": "[villain] stole [relic], and nothing has gone right since",
       "category": "Premise",
       "writer": "Matt",
       "status": "Ready",
@@ -2773,6 +2775,7 @@
         "bounty",
         "arrival"
       ],
+      "stakes": "[warlord] raids us again and again, and nobody here is safe",
       "category": "Premise",
       "writer": "Matt",
       "status": "Ready",

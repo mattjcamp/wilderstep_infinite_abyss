@@ -36,6 +36,9 @@ export interface RollResult {
    *  bounty, arrival or writing (castRoll falls back to a plea when
    *  the stage can't stage it). */
   opening?: string;
+  /** What the villain is up to, in a townsperson's words (the
+   *  premise's Stakes, filled in). */
+  stakes?: string;
   /** story.json for the rolled module. */
   story: StoryAnnotations;
   /** New quest records (tagged rolled). */
@@ -174,7 +177,9 @@ export function rollWorld(
   });
   for (const a of premise.adds) if ("rel" in a && roleCard[a.from] && roleCard[a.to]) addString(roleCard[a.from], a.rel, roleCard[a.to]);
   const antagonist = roleCard[premise.roles[0].name];
-  const shape = premise.shape.replace(/\[([^\]]+)\]/g, (_m, r: string) => label(roleCard[r.toLowerCase()] ?? r));
+  const named = (text: string) => text.replace(/\[([^\]]+)\]/g, (_m, r: string) => label(roleCard[r.trim().toLowerCase()] ?? r));
+  const shape = named(premise.shape);
+  const stakes = named(premise.stakes ?? "");
   log.push(`Premise ${premise.id} ${premise.name}: ${shape}`);
   // Its own random stream, so the choice changes nothing else in the roll.
   const openings = premise.openings?.length ? premise.openings : ["plea"];
@@ -333,5 +338,5 @@ export function rollWorld(
   const ok = !separate && !cantStart;
   log.push(ok ? "Valid: one main story, every quest can start." : `Not valid yet:${separate ? " separate story threads;" : ""}${cantStart ? " a quest can't start;" : ""}`);
   if (!story.dismissed!.length) delete story.dismissed;
-  return { seed: opts.seed, premise: premise.id, opening, ...(lead ? { lead } : {}), story, quests, lore, npcNames, log, checks, ok };
+  return { seed: opts.seed, premise: premise.id, opening, ...(stakes ? { stakes } : {}), ...(lead ? { lead } : {}), story, quests, lore, npcNames, log, checks, ok };
 }

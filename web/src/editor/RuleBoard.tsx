@@ -174,6 +174,23 @@ function OpeningsPanel({ rule, edit }: { rule: Rule; edit: (fn: (r: Rule) => Rul
           </label>
         ))}
       </div>
+      <label className="mt-2 block">
+        <span className="text-[12px] uppercase tracking-wide text-parchment/55">
+          Stakes <span className="normal-case tracking-normal text-parchment/35">(what the villain is up to, as a townsperson would say it; roles in [brackets]. Name only the villain and what they want, not places)</span>
+        </span>
+        <input
+          value={rule.stakes ?? ""}
+          onChange={(e) => {
+            const stakes = e.target.value;
+            edit((r) => {
+              const { stakes: _old, ...rest } = r;
+              return stakes ? { ...rest, stakes } : rest;
+            });
+          }}
+          placeholder={`[${rule.roles[0]?.name ?? "villain"}] means to…`}
+          className="mt-0.5 block w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-parchment/90"
+        />
+      </label>
     </section>
   );
 }

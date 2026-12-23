@@ -551,6 +551,11 @@ the same board.
      <Villain>* (kill on the bottom floor; the `main_quest`). Every rolled
      quest has rewards (XP, gold by dungeon difficulty). Side quests go to
      a dungeon other than the lair when one is free.
+   - **Always a next step.** With a lead, the plea says what the villain
+     is up to (the premise's *Stakes*, a townsperson's sentence that names
+     no place) and goes straight on to the lead, which starts by itself
+     when the plea is done. The quest log repeats what was said, never the
+     premise's Shape, which can name places with nothing to do there.
    - **Playthrough check** (`checkPlayable`): walks the module from the
      start position along links, then quest by quest (game start, a
      reachable board or giver, or a finished quest it follows), and checks

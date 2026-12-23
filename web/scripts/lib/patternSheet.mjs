@@ -85,6 +85,7 @@ const COLS = {
   notes: "notes",
   category: "category",
   openings: "openings",
+  stakes: "stakes",
   payoff: "payoff",
   reveal: "reveal",
 };
@@ -364,6 +365,7 @@ export function patternsFromSheets(sheets) {
       ...(payoff ? { payoff } : {}),
       ...(reveal ? { reveal } : {}),
       ...(openings.length ? { openings } : {}),
+      ...(cellText(raw.stakes) ? { stakes: cellText(raw.stakes) } : {}),
     };
     for (const k of ["category", "description", "theme", "tone", "writer", "status", "notes"]) if (raw[k]) rec[k] = raw[k];
     out.patterns.push(rec);
