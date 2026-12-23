@@ -255,6 +255,10 @@ export interface DungeonRecord {
    *  and talking to them grants their meeting XP and `prisoner_reward`
    *  once; then they leave. Dungeon-wide. */
   prisoner_npc?: string;
+  /** Encounter id of whoever holds the prisoner: a named fight that
+   *  waits on the bottom floor until the prisoner is freed, with or
+   *  without a quest to defeat them. */
+  prisoner_keeper?: string;
   /** Item id the freed prisoner gives the party. Optional. */
   prisoner_reward?: string;
   /** Lore ids made readable in furnished rooms: each library's book

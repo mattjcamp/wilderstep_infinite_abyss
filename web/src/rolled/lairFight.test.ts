@@ -38,7 +38,8 @@ describe("the rolled villain's fight", () => {
       const monsters = d.monsters?.monsters ?? [];
       const tier = new Map(monsters.map((x) => [String(x.id), String(x.difficulty ?? "")]));
       const ids = new Set(tier.keys());
-      for (let i = 0; i < 10; i++) {
+      let rescues = 0;
+      for (let i = 0; i < 40; i++) {
         const seed = `lair${i}`;
         const r = rollModule(data, pats, fr as never, { seed, tiles: d.map_tiles?.map_tiles, monsters: ids });
         const encRecs = [...data.encounters, ...r.cast.encounters];
@@ -54,11 +55,17 @@ describe("the rolled villain's fight", () => {
             seed: 1234 + i,
             encounters: byArea,
             monsterDifficulty: (id) => tier.get(id),
-            requiredEncountersByFloor: questEncountersByFloor(String(dun.id), r.cast.quests as never, encRecs as never, {}),
+            requiredEncountersByFloor: questEncountersByFloor(String(dun.id), r.cast.quests as never, encRecs as never, {}, dun as never),
           });
           if (dun.id === step.dungeon_id) {
             const bottom = levels[levels.length - 1];
             expect(bottom.monsters.some((x) => x.encounterId === step.encounter_id), `${seed}: villain on the bottom floor`).toBe(true);
+          }
+          // Whoever holds the prisoner is there to be fought.
+          const captor = r.cast.story.strings.find((s) => s.from === `npc:${String(dun.prisoner_npc)}` && s.rel.toLowerCase() === "captive of" && s.to.startsWith("enc:"))?.to;
+          if (captor) {
+            rescues++;
+            expect(levels[levels.length - 1].monsters.some((x) => `enc:${x.encounterId}` === captor), `${seed}: ${captor} in ${String(dun.id)}`).toBe(true);
           }
           // Random fights stay at easy / normal monsters; only a quest's
           // named foe may be stronger.
@@ -71,8 +78,9 @@ describe("the rolled villain's fight", () => {
           }
         }
       }
+      expect(rescues).toBeGreaterThan(10);
     } finally {
       globalThis.fetch = real;
     }
-  });
+  }, 60_000);
 });
