@@ -11,7 +11,8 @@
  *     with Line type "Rescue plea", "Hunt plea", "Find plea"
  *     (someone missing), "Talk plea" (someone in town to speak with),
  *     "Confront plea", "Delve plea", "Villain plea" (the main
- *     quest's opening) or "Choice plea" (save {npc} or {other}). Tokens: {npc} the person sought, {villain} the
+ *     quest's opening), "Lead plea" (the opening when nobody knows
+ *     where the villain lairs yet) or "Choice plea" (save {npc} or {other}). Tokens: {npc} the person sought, {villain} the
  *     foe, {place} the dungeon, {item} the thing at stake, {town}.
  *
  * The giver also has a line ready for when the party has already done
@@ -27,7 +28,7 @@
 
 import { fillFragment } from "../fragments/fill";
 
-export type QuestSituation = "rescue" | "find" | "talk" | "confront" | "hunt" | "delve" | "villain" | "choice";
+export type QuestSituation = "rescue" | "find" | "talk" | "confront" | "hunt" | "delve" | "villain" | "lead" | "choice";
 
 /** The sheet's Line type for each kind of quest offer. */
 export const PLEA_LINE_TYPES: Record<QuestSituation, string> = {
@@ -38,6 +39,7 @@ export const PLEA_LINE_TYPES: Record<QuestSituation, string> = {
   hunt: "Hunt plea",
   delve: "Delve plea",
   villain: "Villain plea",
+  lead: "Lead plea",
   choice: "Choice plea",
 };
 
@@ -80,6 +82,7 @@ const FALLBACK: Record<QuestSituation, string[]> = {
   hunt: ["Something has to be done about {villain}. Go down to the bottom of {place} and end this."],
   delve: ["Something waits at the bottom of {place}. Go down and find out what."],
   villain: ["All of this goes back to {villain}. Find {place}, out in the wilds, and put an end to it."],
+  lead: ["All of this goes back to {villain}, and nobody in {town} can say where to look. Help me with my own trouble first. It may lead you there."],
   choice: ["{npc} and {other} are both in danger, and there's only time to reach one of them. I can't choose. You'll have to."],
 };
 
@@ -91,6 +94,7 @@ const THANKS: Record<QuestSituation, string[]> = {
   hunt: ["No more {villain}? Then we can sleep again. Thank you."],
   delve: ["You came back from {place}! Sit, tell me everything."],
   villain: ["It's over. Thank you."],
+  lead: ["It's over. Thank you."],
   choice: ["You saved one of them. I'll grieve for the other, but not today. Thank you."],
 };
 
@@ -134,6 +138,27 @@ function fillAny(texts: readonly string[], b: Record<string, string>): string[] 
     const r = fillFragment(t, b);
     return r.ok ? [r.text] : [];
   });
+}
+
+/** Line types for whoever the lead quest frees or confronts, telling
+ *  the party the way to the lair. Tokens: {villain}, {place} the lair,
+ *  {other} the captor who serves the villain. */
+export const LAIR_LINE_TYPES = { rescue: "Freed tells the lair", confront: "Confronted tells the lair" };
+
+const LAIR_LINES: Record<keyof typeof LAIR_LINE_TYPES, string[]> = {
+  rescue: [
+    "You came for me! {other} answers to {villain}. I heard them speak of {place}, and I can tell you the way.",
+    "I heard everything down here. {villain} hides in {place}. I'll show you on your map.",
+  ],
+  confront: ["All right! I serve {villain}. The way to {place}? Here, I'll mark it for you. Just let me be."],
+};
+
+/** What they say, in the library's words when a line fits. */
+export function lairLine(kind: keyof typeof LAIR_LINE_TYPES, tokens: { villain: string; place: string; other?: string }, fragments: readonly DialogFragment[], rand: () => number): string {
+  const b = Object.fromEntries(Object.entries(tokens).filter(([, v]) => v)) as Record<string, string>;
+  const lines = linesOf(fragments, LAIR_LINE_TYPES[kind], b);
+  const pool = lines.length ? lines : fillAny(LAIR_LINES[kind], b);
+  return pool[Math.floor(rand() * pool.length)];
 }
 
 /** The sheet's Line type for the giver's "already done?" opener. */

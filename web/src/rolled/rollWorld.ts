@@ -12,7 +12,7 @@
  */
 
 import { deriveStoryGraph, DRAWN_KINDS, type DrawnCard, type StoryAnnotations, type StoryCheck, type StoryInput, type StoryNodeKind } from "../story/derive";
-import { planIdea, type IdeaForm, type StoryPattern } from "../story/ideas";
+import { MAIN_QUEST, planIdea, type IdeaForm, type StoryPattern } from "../story/ideas";
 import { rankIdeas } from "../story/rankIdeas";
 import type { Stage } from "./stage";
 import { layerRng } from "../worldgen/seed";
@@ -41,6 +41,10 @@ export interface RollResult {
   quests: Rec[];
   /** New lore records (tagged rolled). */
   lore: Rec[];
+  /** The side quest the main story waits on: whoever it frees or
+   *  confronts knows where the villain lairs. None = no situation that
+   *  unlocks the main quest fits, and the opening names the lair. */
+  lead?: { quest: string };
   /** Stage NPCs the roll cast, with the names it gave them. */
   npcNames: Record<string, string>;
   /** What happened, step by step. */
@@ -190,6 +194,31 @@ export function rollWorld(
   const ideas = patterns.filter((p) => !!p.starts_from && (p.status ?? "") !== "Cut");
   const budget = opts.ideas ?? 4;
   const usedPatterns = new Set<string>();
+  // The lead: one idea whose quest unlocks the main quest. Any idea the
+  // roll picks may turn out to be one; if none has by the last pick,
+  // that pick is made among those that can.
+  const leads: Array<{ p: StoryPattern; cards: Record<string, string> }> = [];
+  const touches = (a: string, b: string) => story.strings.some((s) => (s.from === a && s.to === b) || (s.from === b && s.to === a));
+  /** Can this idea be the lead, with these cards in its roles? Someone
+   *  in town must give it, and it can't send the party to the villain's
+   *  own lair: that would take the lair to learn where the lair is. */
+  const canLead = (p: StoryPattern, cards: Record<string, string>): boolean => {
+    const po = p.payoff;
+    if (po?.unlocks !== MAIN_QUEST || po.or || !po.giver || !po.target) return false;
+    const giver = cards[po.giver];
+    if (giver ? !giver.startsWith("npc:") && story.cards.find((c) => c.id === giver)?.kind !== "person" : !p.roles.find((r) => r.name === po.giver)?.kinds.includes("person")) return false;
+    if (po.objective !== "rescue") return true;
+    const roleBy = (from: string, rel: string) => p.adds.flatMap((a) => ("rel" in a && a.from === from && a.rel.toLowerCase() === rel ? [a.to] : []))[0];
+    const captorRole = roleBy(po.target, "captive of");
+    if (!captorRole) return false;
+    const captor = cards[captorRole];
+    if (captor === antagonist) return false;
+    const homes = [
+      cards[roleBy(captorRole, "lives in") ?? ""],
+      ...(captor ? story.strings.filter((s) => s.from === captor && s.rel.toLowerCase() === "lives in").map((s) => s.to) : []),
+    ].filter(Boolean);
+    return !homes.some((h) => touches(h, antagonist));
+  };
   for (let n = 0; n < budget; n++) {
     const g = deriveStoryGraph(input, story);
     // One idea per pattern (its best-ranked anchor), and patterns this
@@ -200,7 +229,13 @@ export function rollWorld(
     // Ties break at random, so two patterns that fit the same cards
     // equally well (Forbidden knowledge and Hidden identity: anyone who
     // knows nothing) take turns rather than the first by ID always winning.
-    for (const r of rankIdeas(ideas, g, input, new Set(story.dismissed ?? []), rand)) if (!bestPer.has(r.idea.pattern.id)) bestPer.set(r.idea.pattern.id, r);
+    const needLead = n === budget - 1 && !leads.some((l) => canLead(l.p, l.cards));
+    const all = rankIdeas(ideas, g, input, new Set(story.dismissed ?? []), rand);
+    const leading = needLead ? all.filter((r) => canLead(r.idea.pattern, { ...r.idea.prefill, [r.idea.pattern.starts_from]: r.idea.anchor })) : [];
+    // A rescue sends the party into a dungeon for the answer; asking
+    // around town is the fallback.
+    const rescues = leading.filter((r) => r.idea.pattern.payoff?.objective === "rescue");
+    for (const r of rescues.length ? rescues : leading.length ? leading : all) if (!bestPer.has(r.idea.pattern.id)) bestPer.set(r.idea.pattern.id, r);
     const fresh = [...bestPer.values()].filter((r) => !usedPatterns.has(r.idea.pattern.id));
     // The best eight, weighted by score below: with only five, a
     // situation that links one card less than the leaders (Desperate
@@ -258,6 +293,7 @@ export function rollWorld(
     // A Reveal on a string the story already had (the villain caused
     // the harm everyone blames on the suspect): that string goes quiet
     // until the payoff quest is done.
+    if (p.payoff?.unlocks === MAIN_QUEST) leads.push({ p, cards: plan.roleCards });
     const byQuest = p.payoff ? plan.roleCards[p.payoff.quest] : undefined;
     for (const h of p.reveal?.hidden ?? []) {
       const from = plan.roleCards[h.from];
@@ -272,6 +308,22 @@ export function rollWorld(
     log.push(`Idea ${p.id} ${p.name} on ${label(chosen.idea.anchor)}: ${p.shape.replace(/\[([^\]]+)\]/g, (_m, r: string) => names[r.toLowerCase()] ?? r)} (${chosen.reasons[0]})`);
   }
 
+  // ── The lead ────────────────────────────────────────────────────────
+  // A captor who isn't the villain turns out to serve them: that is how
+  // their prisoner knows where the lair is. Hidden until they're free.
+  let lead: RollResult["lead"];
+  const able = leads.filter((l) => canLead(l.p, l.cards));
+  const leadIdea = able.find((l) => l.p.payoff?.objective === "rescue") ?? able[0];
+  if (leadIdea) {
+    const po = leadIdea.p.payoff!;
+    const questCard = leadIdea.cards[po.quest];
+    const target = leadIdea.cards[po.target!];
+    lead = { quest: questCard.slice("quest:".length) };
+    const captor = po.objective === "rescue" ? story.strings.find((s) => s.from === target && s.rel.toLowerCase() === "captive of")?.to : undefined;
+    if (captor && !touches(captor, antagonist)) addString(captor, "serves", antagonist, { by_quest: questCard, told_by: target });
+    log.push(`Lead: ${leadIdea.p.name}, through ${label(target)}, shows the way to ${label(antagonist)}`);
+  }
+
   // ── Validate ────────────────────────────────────────────────────────
   const g = deriveStoryGraph(input, story);
   const checks = g.checks;
@@ -280,5 +332,5 @@ export function rollWorld(
   const ok = !separate && !cantStart;
   log.push(ok ? "Valid: one main story, every quest can start." : `Not valid yet:${separate ? " separate story threads;" : ""}${cantStart ? " a quest can't start;" : ""}`);
   if (!story.dismissed!.length) delete story.dismissed;
-  return { seed: opts.seed, premise: premise.id, opening, story, quests, lore, npcNames, log, checks, ok };
+  return { seed: opts.seed, premise: premise.id, opening, ...(lead ? { lead } : {}), story, quests, lore, npcNames, log, checks, ok };
 }

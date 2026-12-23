@@ -460,6 +460,17 @@ the same board.
    reaches first is the one saved. The main villain never gives a
    situation's quest or is its target, and a situation's own quest is
    always a new one.
+   **The lead (Dec 2026), the first Story Recipe:** a payoff can unlock the
+   *main quest*. Every roll picks one such situation as its lead: the opening
+   sends the party to whoever gives it, nobody can name the villain's lair,
+   and whoever the lead frees or confronts shows the way ("Find <lair>"
+   starts when it is done). A rescue is preferred to a confrontation in town.
+   The lead never goes to the villain's own lair, and side quests that do
+   wait for it (`requires`). Entrances aren't locked: a party that finds the
+   lair early can still win. Set on Carried off and Betrayed ally. Text:
+   Dialog details with Line type "Lead plea", "Freed tells the lair" and
+   "Confronted tells the lair". On the Story Board, using such a situation by
+   hand makes no link; draw the "unlocks" string between the two quests.
 5. **Make rule from a selection.** **Built (Dec 2026):** shift-click cards
    on the Story Board (numbered in pick order), then **Make rule**. Each
    card becomes a role named for its kind ("foe", "event", "thing", "other

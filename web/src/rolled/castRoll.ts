@@ -21,7 +21,7 @@
 
 import type { DrawnCard, StoryAnnotations, StoryInput } from "../story/derive";
 import { ROLLED_TAG, type RollResult } from "./rollWorld";
-import { questDialog, type DialogFragment, type GiverTie, type QuestSituation } from "./questDialog";
+import { lairLine, questDialog, type DialogFragment, type GiverTie, type QuestSituation } from "./questDialog";
 import { dialogFor, townSeats, walkableFromTiles, type Seat, type Walkable } from "./people";
 import type { Stage } from "./stage";
 import { layerRng } from "../worldgen/seed";
@@ -273,6 +273,14 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
   const isFoe = (c: DrawnCard) => defeated.has(c.id) && (c.kind === "faction" || (c.kind === "person" && hasDen(c.id)));
   for (const c of [...story.cards]) if (c.kind === "creature" || isFoe(c)) makeEncounter(c, false);
 
+  // A captor who roams the wilds (its home is a whole map) still needs
+  // somewhere to hold a prisoner: a den of its own.
+  for (const captor of new Set(story.strings.filter((s) => s.rel.toLowerCase() === "captive of" && s.to.startsWith("enc:")).map((s) => s.to))) {
+    if (captor === `enc:${str(antagonistEnc?.id)}` || touching(captor).some((s) => other(s, captor).startsWith("dungeon:"))) continue;
+    const den = spareDungeon();
+    if (den) story.strings.push({ id: `s_${captor.slice(4)}_den`, from: captor, to: `dungeon:${str(den.id)}`, rel: "lives in" });
+  }
+
   // ── People the stage had no townsperson for → new NPCs ────────────
   // A captive is held in the dungeon of their captor (the lair, for the
   // antagonist); everyone else gets an open cell in town.
@@ -470,9 +478,28 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     }
   }
 
+  // ── The lead: the side quest that shows the way to the lair ───────
+  const inLair = (q: Rec) =>
+    !!lairDungeon && ((q.steps as Rec[] | undefined) ?? []).some((s) => s.dungeon_id === lairDungeon.id || (str(s.npc_id) && prisonOf(`npc:${str(s.npc_id)}`) === lairDungeon));
+  const giverOf = (q: Rec) => story.strings.find((s) => s.rel === "gives" && s.to === `quest:${str(q.id)}` && s.from.startsWith("npc:"))?.from;
+  let lead = main && antagonistEnc && lairDungeon ? quests.find((q) => q !== main && q.id === roll.lead?.quest) : undefined;
+  const leadGiver = lead ? giverOf(lead) : undefined;
+  if (lead && (!leadGiver || placedAt.get(leadGiver)?.map !== town?.id || !["rescue", "confront", "hunt"].includes(situation.get(lead) ?? "") || inLair(lead))) {
+    log.push(`${str(lead.name)} can't lead to the lair; the opening names it instead`);
+    lead = undefined;
+  }
+  // Work inside the lair waits until someone knows where it is.
+  if (lead) for (const q of quests) {
+    if (q === main || !inLair(q)) continue;
+    q.requires = [...((q.requires as string[]) ?? []), str(lead.id)];
+    q.locked_dialog = `${str(antagonistEnc!.name)} is behind my trouble, and nobody knows where to look. If you ever learn the way, come back to me.`;
+    log.push(`${str(q.name)}: waits until the way to ${str(lairDungeon!.name)} is known`);
+  }
+
   // ── Quest givers → their townsperson's cell ───────────────────────
+  // The lead first: it never waits behind its giver's other quest.
   const givenAt = new Map<string, string>();
-  for (const q of quests) {
+  for (const q of lead ? [lead, ...quests.filter((x) => x !== lead)] : quests) {
     const qid = `quest:${str(q.id)}`;
     const giver = story.strings.find((s) => s.rel === "gives" && s.to === qid && s.from.startsWith("npc:"));
     const spot = giver ? placedAt.get(giver.from) : undefined;
@@ -504,7 +531,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     const inStory = (k: string) => story.strings.some((s) => s.from === k || s.to === k);
     const townSpot = (k: string) => placedAt.get(k)?.map === town?.id;
     const wronged = touching(antKey).map((s) => other(s, antKey)).filter((k) => k.startsWith("npc:") && townSpot(k));
-    const giverKey = wronged[0] ?? [...placedAt.keys()].find((k) => inStory(k) && townSpot(k)) ?? [...placedAt.keys()].find(townSpot);
+    const giverKey = (lead ? leadGiver : undefined) ?? wronged[0] ?? [...placedAt.keys()].find((k) => inStory(k) && townSpot(k)) ?? [...placedAt.keys()].find(townSpot);
     const giverName = giverKey ? labelOf(giverKey) ?? "a townsperson" : "";
     const townName = town?.name ?? "town";
     const beats: Rec[] = [];
@@ -516,28 +543,35 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     let opening = roll.opening ?? "plea";
     if ((opening === "bounty" && !boardId) || (opening === "arrival" && !overview) || (opening === "writing" && !spareLoreSpot)) opening = "plea";
     if (opening === "plea" && !giverKey) opening = boardId ? "bounty" : "none";
-    const premiseText = str(main.description);
+    // With a lead, nobody can name the lair yet: not the opening, and
+    // not a premise that says where the villain strikes from.
+    const premiseText = lead ? str(main.description).split(lairName).join("a hidden lair") : str(main.description);
+    const ask = `Ask ${giverName}.`;
+    let hearStart: Rec = { start_triggers: [{ kind: "game_start", message: `${giverName} in ${townName} is asking for help.` }] };
     let findStart: Rec[] | undefined;
     let findExtra: Rec = {};
-    if (opening === "plea" && giverKey) {
+    const hearOut = () => {
       beats.push({
         id: `${str(main.id)}_plea`, name: `${giverName}'s Plea`, description: premiseText, tags: [ROLLED_TAG], storyline,
-        start_triggers: [{ kind: "game_start", message: `${giverName} in ${townName} is asking for help.` }],
+        ...hearStart,
         steps: [{
-          id: `${str(main.id)}_plea_step_1`, name: `Hear ${giverName} out`, kind: "meet", npc_id: giverKey.slice(4), ...(town ? { map_id: town.id } : {}),
+          id: `${str(main.id)}_plea_step_1`, name: `Hear ${giverName} out`, kind: "meet", npc_id: giverKey!.slice(4), ...(town ? { map_id: town.id } : {}),
           description: `${giverName} is in ${townName}.`,
         }],
         rewards: { xp: 25 },
       });
-      story.strings.push({ id: `s_${str(main.id)}_plea`, from: `quest:${str(main.id)}_plea`, to: giverKey, rel: "meet" });
+      story.strings.push({ id: `s_${str(main.id)}_plea`, from: `quest:${str(main.id)}_plea`, to: giverKey!, rel: "meet" });
+    };
+    if (opening === "plea" && giverKey) {
+      hearOut();
     } else if (opening === "bounty") {
       // A notice on the town board: taking it starts the hunt.
-      const notice = `A notice on the board in ${townName}: “REWARD for whoever puts an end to ${antName}. Last seen near ${lairName}.”`;
+      const notice = `A notice on the board in ${townName}: “REWARD for whoever puts an end to ${antName}. ${lead ? `Lair unknown. ${ask}` : `Last seen near ${lairName}.`}”`;
       findExtra = { boards: [boardId], start_dialog: notice, description: `${notice}${premiseText ? ` ${premiseText}.` : ""}` };
       main.description = notice;
     } else if (opening === "arrival") {
       // Word reaches the party once they set out into the wilds.
-      const word = `A frightened traveller on the road: “Turn back! ${antName} is abroad, out of ${lairName}.”`;
+      const word = `A frightened traveller on the road: “Turn back! ${antName} is abroad${lead ? `, and nobody knows from where. ${giverName} in ${townName} may know more.` : `, out of ${lairName}.`}”`;
       findStart = [{ kind: "enter_map", map_id: overview!.id, message: word }];
       findExtra = { description: `${word}${premiseText ? ` ${premiseText}.` : ""}` };
       main.description = word;
@@ -546,20 +580,37 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
       const loreId = `${str(main.id)}_account`;
       lore.push({
         id: loreId, name: `An Account of ${antName}`, tags: [ROLLED_TAG], xp: 25,
-        paragraphs: [...(premiseText ? [`${premiseText}.`] : []), `Whoever reads this: ${antName} lairs in ${lairName}. Someone must go.`],
+        paragraphs: [...(premiseText ? [`${premiseText}.`] : []), lead ? `The lair of ${antName} was never found. ${giverName} in ${townName} may know more.` : `Whoever reads this: ${antName} lairs in ${lairName}. Someone must go.`],
       });
-      const read = `You read An Account of ${antName}: ${antName} lairs in ${lairName}.`;
+      const read = `You read An Account of ${antName}: ${lead ? `the lair was never found. ${giverName} in ${townName} may know more.` : `${antName} lairs in ${lairName}.`}`;
       findStart = [{ kind: "read_lore", lore_id: loreId, message: read }];
       findExtra = { description: `${read}${premiseText ? ` ${premiseText}.` : ""}` };
       main.description = read;
     }
     log.push(`Opening: ${opening}${roll.opening && roll.opening !== opening ? ` (the stage can't stage ${roll.opening})` : ""}`);
+    // With a lead, every opening sends the party to its giver, and the
+    // way to the lair opens when the lead is done.
+    let leadFind: Rec = {};
+    if (lead) {
+      if (opening !== "plea") {
+        hearStart = { ...(findStart ? { start_triggers: findStart } : {}), ...findExtra };
+        hearOut();
+        findStart = undefined;
+        findExtra = {};
+      }
+      const step = (lead.steps as Rec[])[0];
+      const teller = str(step.npc_id) ? labelOf(`npc:${str(step.npc_id)}`) : undefined;
+      const word = `${teller ? `${teller} told you` : "Now you know"} the way: ${antName} lairs in ${lairName}.`;
+      leadFind = { description: word, start_triggers: [{ kind: "quest_done", quest_id: str(lead.id), message: word }] };
+      story.strings.push({ id: `s_${str(main.id)}_lead`, from: `quest:${str(lead.id)}`, to: `quest:${str(main.id)}_find`, rel: "unlocks" });
+    }
     const prev = beats[0];
     beats.push({
       id: `${str(main.id)}_find`, name: `Find ${lairName}`, description: `${antName} lairs in ${lairName}.`, tags: [ROLLED_TAG], storyline,
       // A bounty starts when taken from the board, so it has no trigger.
       ...(findExtra.boards && !prev ? {} : { start_triggers: prev ? [{ kind: "quest_done", quest_id: prev.id }] : findStart ?? [{ kind: "game_start", message: `${antName} lairs in ${lairName}.` }] }),
       ...findExtra,
+      ...leadFind,
       steps: [{ id: `${str(main.id)}_find_step_1`, name: `Enter ${lairName}`, kind: "reach", location_kind: "dungeon", dungeon_id: lairDungeon.id, dungeon_level: 1, description: `${lairName} is out in the wilds, beyond ${townName}.` }],
       rewards: { xp: 50 },
     });
@@ -567,7 +618,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     main.start_triggers = [{ kind: "quest_done", quest_id: beats[beats.length - 1].id }];
     main.rewards = { xp: 300, gold: 200 };
     quests.splice(quests.indexOf(main), 0, ...beats);
-    log.push(`Main story: ${beats.map((b) => str(b.name)).join(" → ")} → ${str(main.name)}`);
+    log.push(`Main story: ${[...beats.slice(0, -1), ...(lead ? [lead] : []), ...beats.slice(-1), main].map((b) => str(b.name)).join(" → ")}`);
   }
   // ── What each quest giver says ────────────────────────────────────
   // The offer and the thanks, in the giver's voice, from the story
@@ -641,7 +692,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     const giverKey = `npc:${str(pleaStep.npc_id)}`;
     const antKey = `enc:${str(antagonistEnc.id)}`;
     const talk = questDialog({
-      situation: "villain", giver: labelOf(giverKey) ?? "a townsperson", town: townName,
+      situation: lead ? "lead" : "villain", giver: labelOf(giverKey) ?? "a townsperson", town: townName,
       villain: str(antagonistEnc.name), place: str(lairDungeon.name),
       ties: tiesOf(giverKey, new Set([antKey])),
     }, fragments, talkRand);
@@ -660,6 +711,8 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     const truths = story.strings.filter((s) => s.hidden?.by_quest === qid);
     if (!truths.length) continue;
     const said = truths
+      // The lead's teller says this one in their own words, below.
+      .filter((s) => !(q === lead && s.rel.toLowerCase() === "serves"))
       .map((s) => {
         const a = labelOf(s.from);
         const b = labelOf(s.to);
@@ -675,6 +728,25 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     // look it up later.
     q.learned = said.join(" ");
     log.push(`${str(q.name)}: reveals "${said.join(" ")}"`);
+  }
+
+  // The lead ends with the way to the lair, from whoever was freed or
+  // confronted; the quest log keeps it.
+  if (lead && antagonistEnc && lairDungeon) {
+    const step = (lead.steps as Rec[])[0];
+    const who = `npc:${str(step.npc_id)}`;
+    const kind = situation.get(lead) === "rescue" ? "rescue" : "confront";
+    const captor = story.strings.find((s) => s.from === who && s.rel.toLowerCase() === "captive of")?.to;
+    const villain = str(antagonistEnc.name);
+    const place = str(lairDungeon.name);
+    if (step.kind === "meet") {
+      const line = lairLine(kind, { villain, place, other: captor ? labelOf(captor) : undefined }, fragments, layerRng(seed, "cast", "lead"));
+      step.meet_dialog = [line, str(step.meet_dialog)].filter(Boolean).join(" ");
+    } else lead.end_dialog = [str(lead.end_dialog), `And now we know the way to ${place}, where ${villain} hides.`].filter(Boolean).join(" ");
+    const serves = story.strings.find((s) => s.hidden?.by_quest === `quest:${str(lead!.id)}` && s.rel.toLowerCase() === "serves");
+    const servant = serves ? labelOf(serves.from) : undefined;
+    lead.learned = [servant ? `${servant} serves ${villain}.` : "", `${villain} lairs in ${place}.`, str(lead.learned)].filter(Boolean).join(" ");
+    log.push(`${str(lead.name)}: shows the way to ${place}`);
   }
 
   // Side quests pay by how deep they send the party: XP, gold and one
@@ -736,7 +808,10 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     for (const spot of stage.npcSpots) {
       const rec = input.npcs.find((n) => str(n.id) === spot.npcId);
       if (people.has(`npc:${spot.npcId}`) || !rec || (Array.isArray(rec.dialogs) && rec.dialogs.length)) continue;
-      npcEdits[spot.npcId] = { dialogs: [{ id: "rolled_1", title: "Rumor", text: pick([
+      npcEdits[spot.npcId] = { dialogs: [{ id: "rolled_1", title: "Rumor", text: pick(lead ? [
+        `They say ${str(antagonistEnc.name)} is out there somewhere. Nobody knows where.`,
+        `If anyone can help you with ${str(antagonistEnc.name)}, it's ${labelOf(leadGiver!) ?? "someone in trouble"}. Ask around.`,
+      ] : [
         `They say ${str(antagonistEnc.name)} lairs in ${str(lairDungeon.name)}. Keep clear of it.`,
         `Folk won't go near ${str(lairDungeon.name)} any more. ${str(antagonistEnc.name)} is down there.`,
       ]) }] };
