@@ -63,6 +63,9 @@ export interface QuestTalk {
   item?: string;
   town?: string;
   ties?: GiverTie[];
+  /** What the villain is up to, a full sentence said before anything
+   *  else (the main story's opening). */
+  stakes?: string;
 }
 
 export interface DialogFragment {
@@ -177,9 +180,10 @@ function hashOf(s: string): number {
   return h >>> 0;
 }
 
-/** The giver's offer and thanks for one quest, and what they say when
+/** The giver's offer (`ask` is the offer without greeting or name, for
+ *  someone already talking) and thanks for one quest, and what they say when
  *  the party did it before being asked. */
-export function questDialog(talk: QuestTalk, fragments: readonly DialogFragment[], rand: () => number): { start: string; end: string; done: string } {
+export function questDialog(talk: QuestTalk, fragments: readonly DialogFragment[], rand: () => number): { start: string; ask: string; end: string; done: string } {
   const pick = <T,>(xs: readonly T[]): T | undefined => (xs.length ? xs[Math.floor(rand() * xs.length)] : undefined);
   const b = bindings(talk);
   const parts: string[] = [];
@@ -188,6 +192,8 @@ export function questDialog(talk: QuestTalk, fragments: readonly DialogFragment[
   const greet = pick(linesOf(fragments, "Greeting", b, true));
   if (greet && rand() < 0.3) parts.push(greet);
   parts.push(`I'm ${talk.giver}.`);
+  if (talk.stakes) parts.push(talk.stakes);
+  const intro = parts.length;
 
   const tie = pick((talk.ties ?? []).filter((t) => tieWho(t)));
   if (tie) parts.push(pick(TIE_LINES[tie.rel])!.replace("{x}", tieWho(tie)));
@@ -200,5 +206,5 @@ export function questDialog(talk: QuestTalk, fragments: readonly DialogFragment[
   const openers = linesOf(fragments, DONE_EARLY_LINE_TYPE, b, true);
   const pool = openers.length ? openers : fillAny(DONE_EARLY, b);
   const opener = pool[hashOf(`${talk.giver}|${talk.situation}`) % pool.length];
-  return { start: parts.join(" "), end: thanks, done: `${opener} ${thanks}` };
+  return { start: parts.join(" "), ask: parts.slice(intro).join(" "), end: thanks, done: `${opener} ${thanks}` };
 }

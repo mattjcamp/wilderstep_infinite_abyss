@@ -63,6 +63,11 @@ export interface StoryPattern {
   /** For a premise: how its adventure can open (plea, bounty, arrival,
    *  writing); the roll picks one. None = a plea. */
   openings?: string[];
+  /** For a premise: what the villain is up to, as a townsperson would
+   *  say it ("[cult] means to set [power] loose"). Quest givers and the
+   *  quest log say this rather than the shape, which can name places
+   *  with nothing to do there. */
+  stakes?: string;
   payoff?: PatternPayoff;
   reveal?: PatternReveal;
 }
@@ -109,6 +114,7 @@ export function normalizePatterns(raw: unknown, opts: { payoff?: boolean } = {})
         ...(str(r.theme) ? { theme: str(r.theme) } : {}),
         ...(str(r.category) ? { category: str(r.category) } : {}),
         ...(Array.isArray(r.openings) && r.openings.length ? { openings: (r.openings as unknown[]).map(str).filter(Boolean) } : {}),
+        ...(str(r.stakes) ? { stakes: str(r.stakes) } : {}),
         ...(payoff ? { payoff } : {}),
         ...(reveal ? { reveal } : {}),
       };

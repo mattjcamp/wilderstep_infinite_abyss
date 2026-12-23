@@ -30,7 +30,7 @@ export const RULE_OBJECTIVES = Object.keys(OBJECTIVES) as Array<"meet" | "rescue
 
 /** The Patterns tab's columns, in the sheet's order. */
 export const SHEET_COLUMNS = [
-  "ID", "Name", "Category", "Description", "Shape", "Roles", "Starts from", "Fits when", "Adds", "Payoff", "Reveal", "Openings", "Prompts", "Fragments", "Theme", "Tone", "Writer", "Status", "Notes",
+  "ID", "Name", "Category", "Description", "Shape", "Roles", "Starts from", "Fits when", "Adds", "Payoff", "Reveal", "Openings", "Stakes", "Prompts", "Fragments", "Theme", "Tone", "Writer", "Status", "Notes",
 ] as const;
 export type SheetColumn = (typeof SHEET_COLUMNS)[number];
 export type SheetRow = Record<SheetColumn, string>;
@@ -53,6 +53,7 @@ export function ruleToRow(p: Rule): SheetRow {
     Payoff: payoffText(p.payoff ?? null),
     Reveal: revealText(p.reveal ?? null),
     Openings: (p.openings ?? []).join("; "),
+    Stakes: p.stakes ?? "",
     Prompts: Object.entries(p.prompts).map(([k, v]) => `${k}: ${v}`).join("; "),
     Fragments: p.fragments.map((f) => `${f.role}: ${f.kind}${f.type ? ` ${f.type}` : ""}`).join("; "),
     Theme: p.theme ?? "",
@@ -266,6 +267,7 @@ export function renameRole(p: Rule, from: string, to: string): Rule {
   return {
     ...p,
     shape: p.shape.replace(roleRe(from), `[${name}]`),
+    ...(p.stakes ? { stakes: p.stakes.replace(roleRe(from), `[${name}]`) } : {}),
     roles: p.roles.map((x) => ({ ...x, name: r(x.name) })),
     starts_from: r(p.starts_from),
     adds: p.adds.map((a) => ("set" in a ? a : { ...a, from: r(a.from), to: r(a.to) })),
