@@ -10,12 +10,6 @@
 
 # Notes
 
-## Import: 
-
-download the Sheet as .xlsx into **resources/fragments/**, then run `npm run import-fragments` from **web/**. It writes fragments.json into the default module, prints row and Ready counts per tab, and warns about unknown tokens, missing IDs and duplicate IDs. I've already run it once, so the 90 fragments you have now are in the repo.
-
-    npm run import-fragments 
-
 ## Test Mobile
 
 To run over the wifi network so I can test with my phone:

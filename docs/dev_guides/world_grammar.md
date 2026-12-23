@@ -444,7 +444,8 @@ the same board.
    now own `patterns.json`: working copies are mirrored into the
    module's `patterns` draft and **Publish** writes the file
    (`web/src/story/patternFile.ts`). The sheet's Patterns tab is no
-   longer imported.
+   longer imported. Story Details (`fragments.json`) followed: they are
+   edited and published on their own screen, and the import is gone.
    **Category, Payoff and Reveal (Dec 2026):** every situation can carry
    a *Category* (a free label: Premise, Twist, Side quest…), a *Payoff*
    (what the player does: one quest role's objective — meet, rescue or
