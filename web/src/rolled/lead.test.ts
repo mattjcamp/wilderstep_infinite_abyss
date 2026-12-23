@@ -90,6 +90,18 @@ describe("the lead: a side quest that shows the way to the lair", () => {
     }
   });
 
+  it("has a freed prisoner name their captor, and who the captor serves", () => {
+    for (const { seed, r } of rolls) {
+      const { main, lead } = parts(r);
+      const step = stepOf(lead!);
+      const captor = r.cast.story.strings.find((s) => s.from === `npc:${String(step.npc_id)}` && s.rel === "captive of")?.to;
+      if (!captor) continue;
+      const name = String(r.cast.encounters.find((e) => `enc:${String(e.id)}` === captor)!.name);
+      expect(String(step.meet_dialog), seed).toContain(name);
+      expect(String(step.meet_dialog), seed).toContain(String(main.name).replace(/^Defeat /, ""));
+    }
+  });
+
   it("puts a direction in words", () => {
     expect(bearing(12, -1)).toBe("far to the east");
     expect(bearing(-4, -4)).toBe("to the north-west");

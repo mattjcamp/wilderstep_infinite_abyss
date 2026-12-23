@@ -2233,7 +2233,7 @@
     {
       "id": "D086",
       "kind": "dialog",
-      "text": "You came for me! Listen. Whatever took me answers to {villain}. I heard talk of {place}, and I can tell you the way.",
+      "text": "You came for me! Listen. {monster} answers to {villain}. I heard talk of {place}, and I can tell you the way.",
       "line_type": "Freed tells the lair",
       "speaker_role": "Any",
       "mood": "Friendly",
@@ -2245,7 +2245,7 @@
     {
       "id": "D087",
       "kind": "dialog",
-      "text": "They talk as if prisoners have no ears. This was all for {villain}, and I know the road to {place} now. Give me your map.",
+      "text": "They talk as if prisoners have no ears. {monster} does the bidding of {villain}, and I know the road to {place} now. Give me your map.",
       "line_type": "Freed tells the lair",
       "speaker_role": "Any",
       "mood": "Friendly",

@@ -766,7 +766,7 @@ export function castRoll(roll: RollResult, input: StoryInput, stage: Stage, seed
     const villain = str(antagonistEnc.name);
     const place = str(lairDungeon.name);
     if (step.kind === "meet") {
-      const line = lairLine(kind, { villain, place, other: captor ? labelOf(captor) : undefined }, fragments, layerRng(seed, "cast", "lead"));
+      const line = lairLine(kind, { villain, place, monster: captor ? labelOf(captor) : undefined }, fragments, layerRng(seed, "cast", "lead"));
       const tip = lairWhere ? `${place} is ${lairWhere} of ${townName}.` : "";
       step.meet_dialog = [line, tip, str(step.meet_dialog)].filter(Boolean).join(" ");
     } else lead.end_dialog = [str(lead.end_dialog), `And now we know the way to ${place}, where ${villain} hides.`].filter(Boolean).join(" ");

@@ -142,19 +142,19 @@ function fillAny(texts: readonly string[], b: Record<string, string>): string[] 
 
 /** Line types for whoever the lead quest frees or confronts, telling
  *  the party the way to the lair. Tokens: {villain}, {place} the lair,
- *  {other} the captor who serves the villain. */
+ *  {monster} the captor who serves the villain. */
 export const LAIR_LINE_TYPES = { rescue: "Freed tells the lair", confront: "Confronted tells the lair" };
 
 const LAIR_LINES: Record<keyof typeof LAIR_LINE_TYPES, string[]> = {
   rescue: [
-    "You came for me! {other} answers to {villain}. I heard them speak of {place}, and I can tell you the way.",
+    "You came for me! {monster} answers to {villain}. I heard them speak of {place}, and I can tell you the way.",
     "I heard everything down here. {villain} hides in {place}. I'll show you on your map.",
   ],
   confront: ["All right! I serve {villain}. The way to {place}? Here, I'll mark it for you. Just let me be."],
 };
 
 /** What they say, in the library's words when a line fits. */
-export function lairLine(kind: keyof typeof LAIR_LINE_TYPES, tokens: { villain: string; place: string; other?: string }, fragments: readonly DialogFragment[], rand: () => number): string {
+export function lairLine(kind: keyof typeof LAIR_LINE_TYPES, tokens: { villain: string; place: string; monster?: string }, fragments: readonly DialogFragment[], rand: () => number): string {
   const b = Object.fromEntries(Object.entries(tokens).filter(([, v]) => v)) as Record<string, string>;
   const lines = linesOf(fragments, LAIR_LINE_TYPES[kind], b);
   const pool = lines.length ? lines : fillAny(LAIR_LINES[kind], b);
