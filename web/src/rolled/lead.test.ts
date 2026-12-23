@@ -126,6 +126,24 @@ describe("the lead: a side quest that shows the way to the lair", () => {
       expect(JSON.stringify(r.cast.lore), seed).not.toContain(name);
     }
   });
+
+  it("fills its books and carvings from the library, and every one can be found", () => {
+    for (const { seed, r } of rolls) {
+      const { lair } = parts(r);
+      const lore = r.cast.lore as Array<{ id: string; name: string; paragraphs: string[] }>;
+      const text = lore.flatMap((l) => l.paragraphs).join("\n");
+      expect(text, seed).not.toMatch(/[{}]|To be written/);
+      expect(lore.some((l) => l.name.startsWith("A History of ")), seed).toBe(true);
+      const inDungeons = r.cast.dungeons.flatMap((d) => ((d.writings as Array<{ lore: string }>) ?? []).map((w) => w.lore));
+      const inTown = r.mapEdits.flatMap((e) => (e.patch.lore ? [String(e.patch.lore)] : []));
+      expect([...inTown, ...inDungeons].sort(), seed).toEqual(lore.map((l) => l.id).sort());
+      for (const d of r.cast.dungeons) expect(d.writings, `${seed} ${String(d.name)}`).toBeTruthy();
+      // The villain's lair is named by no title or text.
+      expect(JSON.stringify(lore), seed).not.toContain(String(lair.name).replace(/^The /, ""));
+      // Nor does a name keep its capital "The" inside a sentence.
+      expect(text, seed).not.toMatch(/[a-z,] The [A-Z]/);
+    }
+  });
 });
 
 describe("checkPlayable", () => {

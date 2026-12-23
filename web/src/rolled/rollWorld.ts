@@ -14,6 +14,7 @@
 import { deriveStoryGraph, DRAWN_KINDS, type DrawnCard, type StoryAnnotations, type StoryCheck, type StoryInput, type StoryNodeKind } from "../story/derive";
 import { MAIN_QUEST, planIdea, type IdeaForm, type StoryPattern } from "../story/ideas";
 import { rankIdeas } from "../story/rankIdeas";
+import { midName } from "./writings";
 import type { Stage } from "./stage";
 import { layerRng } from "../worldgen/seed";
 
@@ -127,7 +128,7 @@ export function rollWorld(
     rescue: (a) => `Rescue ${a}`, favor: (a) => `A Favor for ${a}`, quest: (a) => `Face ${a}`, "next quest": (a) => `After ${a}`,
   };
   const questName = (role: string, anchor: string) => (QUEST_NAME[role] ?? ((a: string) => `${title(role)}: ${a}`))(anchor);
-  const loreName = (anchor: string) => pick([`An Account of ${anchor}`, `Notes on ${anchor}`, `The Tale of ${anchor}`]);
+  const loreName = (anchor: string) => pick([`An Account of ${midName(anchor)}`, `Notes on ${midName(anchor)}`, `The Tale of ${midName(anchor)}`]);
   const nameFor = (role: string, kinds: string[]): string => {
     if (kinds.includes("person")) return takeName("Person") ?? title(`the ${role}`);
     if (kinds.includes("faction")) return takeName("Faction") ?? title(`the ${role}`);

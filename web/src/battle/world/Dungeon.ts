@@ -905,7 +905,7 @@ function placeEdgeStairs(
  *  excluded so nothing crowds a doorway. */
 /** What the party can cross when the room-roles pass checks that a
  *  furnishing doesn't cut anything off (locked doors can be opened). */
-const ROLE_PASSABLE: ReadonlySet<number> = new Set([
+export const ROLE_PASSABLE: ReadonlySet<number> = new Set([
   TILE_DFLOOR,
   TILE_STAIRS, TILE_STAIRS_DOWN, TILE_CHEST, TILE_TRAP, TILE_ARTIFACT, TILE_DDOOR,
   TILE_LOCKED_DOOR,
