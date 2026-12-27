@@ -36,6 +36,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
 import {
   DraftBanner,
@@ -263,7 +264,9 @@ export function ModelView({
   const def = MODELS[modelKey];
   const { available: publishAvailable } = usePublishServer();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
-  const [openId, setOpenId] = useState<string | null>(null);
+  // `&id=` opens one record (links from Adventures).
+  const linkedId = useSearchParams().get("id");
+  const [openId, setOpenId] = useState<string | null>(linkedId);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -282,7 +285,7 @@ export function ModelView({
   const seededCollapseFor = useRef<string | null>(null);
   /** Free-text filter over the browse table (matches id, name, tags,
    *  and any displayed column value). Empty = show everything. */
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(linkedId ?? "");
   /** Click-to-sort column state. `field` null = natural order (and, for
    *  grouped models, the collapsible tag sections). Setting a field
    *  flattens the table and sorts by that column. */

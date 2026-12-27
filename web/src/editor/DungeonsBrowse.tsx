@@ -31,6 +31,7 @@ import {
   discardDraftConfirmMessage,
 } from "./editorShell";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { editorDungeonSimHref } from "./moduleRoutes";
 import {
@@ -310,7 +311,8 @@ export function DungeonsBrowse({ moduleId }: { moduleId: string }) {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [creating, setCreating] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const [selectedId, setSelectedId] = useState<string>("");
+  // `&id=` opens one record (links from Adventures).
+  const [selectedId, setSelectedId] = useState<string>(useSearchParams().get("id") ?? "");
 
   // ── Load dungeons (draft-aware) ────────────────────────────────
   const refresh = async () => {

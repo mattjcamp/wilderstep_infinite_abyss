@@ -26,6 +26,7 @@ import {
   discardDraftConfirmMessage,
 } from "./editorShell";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   discardDraft,
   downloadJson,
@@ -335,7 +336,8 @@ export function QuestsBrowse({ moduleId }: { moduleId: string }) {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [creating, setCreating] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const [selectedId, setSelectedId] = useState<string>("");
+  // `&id=` opens one record (links from Adventures).
+  const [selectedId, setSelectedId] = useState<string>(useSearchParams().get("id") ?? "");
 
   const refresh = async () => {
     try {

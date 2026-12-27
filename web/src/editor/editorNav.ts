@@ -57,6 +57,10 @@ export const EDITOR_NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    label: "Story",
+    entries: [m("adventures"), m("fragments"), p("rules"), p("recipes"), p("story")],
+  },
+  {
     label: "Enemies",
     entries: [
       m("monsters"),
@@ -81,10 +85,6 @@ export const EDITOR_NAV_GROUPS: NavGroup[] = [
       m("characters"),
       m("party"),
     ],
-  },
-  {
-    label: "Story",
-    entries: [m("fragments"), p("rules"), p("recipes"), p("story")],
   },
   {
     label: "Simulations",

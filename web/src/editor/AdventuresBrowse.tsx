@@ -1,0 +1,665 @@
+"use client";
+
+/**
+ * Adventures — DM Mode page for the complete stories set in a module's
+ * world (adventures.json, src/adventures/adventure.ts). The list shows
+ * each adventure and what it still needs; opening one gives three
+ * views: Overview (premise, villain, opening, ending), Beats (the
+ * goals in order — each one is a quest record, edited here and saved to
+ * the quests draft) and Cast and places (links to game records, each
+ * with a role).
+ *
+ * The open adventure and view live in the URL (`&id=`, `&tab=`), so
+ * Back from a map or character returns to the same place.
+ */
+
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  adventureChecks,
+  adventureGraph,
+  alsoIn,
+  GOAL_KINDS,
+  goalText,
+  linkedRefs,
+  linksFromBeats,
+  looseQuests,
+  newBeatQuest,
+  normalizeAdventure,
+  openings,
+  parseRef,
+  recordOf,
+  refName,
+  slug,
+  stepsOf,
+  withGoalKind,
+  withOpensAfter,
+  type Adventure,
+  type AdventureCheck,
+  type CastLink,
+  type LinkModel,
+} from "@/adventures/adventure";
+import { discardDraft, hasDraft, loadDraft } from "@/data_model/draft";
+import { MODELS } from "@/data_model/models";
+import { inheritedRecords } from "@/data_model/ownRecords";
+import { publishItems, type PublishItem } from "@/data_model/publishClient";
+import { getEditorModuleSource } from "@/data_model/sourceConfig";
+import { spriteUrl } from "@/data_model/spriteUrl";
+import { records, storyInputFromModule, type StoryGraph, type StoryInput, type StoryNodeKind } from "@/story/derive";
+import { planMakeReal } from "@/story/makeReal";
+import { editDraftRecords, loadModuleWithDrafts, withRequirement } from "@/story/questEdits";
+import { deleteRecordConfirmMessage, discardDraftConfirmMessage, DraftBanner } from "./editorShell";
+import { editorMapHref, editorModelHref, editorStorySimHref } from "./moduleRoutes";
+import { matchesQuery, PickerDialogFrame } from "./PickerDialog";
+import { usePublishServer } from "./usePublishServer";
+
+type Rec = Record<string, unknown>;
+type Tab = AdventureCheck["tab"];
+/** Files this page may write: beats are quests, and "Create" in a link
+ *  picker makes the record in its own file's draft. */
+const EDITED = ["adventures", "quests", "maps", "dungeons", "npcs", "encounters", "items", "lore"] as const;
+type EditedModel = (typeof EDITED)[number];
+
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+const input = "w-full rounded border border-parchment/20 bg-ink/60 px-2 py-1 text-sm text-parchment placeholder:text-parchment/40 focus:border-parchment/60 focus:outline-none";
+const btn = "rounded border border-parchment/30 px-2 py-1 text-sm text-parchment hover:bg-ink/60 disabled:opacity-40";
+const small = "rounded border border-parchment/25 px-1.5 py-0.5 text-[13px] text-parchment/85 hover:bg-ink/60 disabled:opacity-30";
+const panel = "rounded border border-parchment/15 bg-ink/40 p-4";
+
+/** Sections of the Cast and places view. */
+const SECTIONS: Array<{ title: string; noun: string; models: LinkModel[]; roles: string[]; note: string }> = [
+  { title: "Locations", noun: "a location", models: ["maps", "dungeons"], roles: ["start", "hub", "lair", "landmark", "optional"], note: "What happens here" },
+  { title: "Characters", noun: "a character", models: ["npcs"], roles: ["asks for help", "ally", "witness", "prisoner", "serves the villain"], note: "What they want or know" },
+  { title: "Fights", noun: "a fight", models: ["encounters", "spawns"], roles: ["boss", "guards", "roaming", "optional"], note: "What winning changes" },
+  { title: "Lore", noun: "lore", models: ["lore"], roles: ["history", "clue", "warning"], note: "What it reveals, and when" },
+  { title: "Items", noun: "an item", models: ["items"], roles: ["the prize", "key", "reward"], note: "Why it matters" },
+];
+/** Drawn-card kind that "Make it real" turns into each model. */
+const CREATE_AS: Partial<Record<LinkModel, StoryNodeKind>> = {
+  maps: "place", dungeons: "dungeon", npcs: "person", encounters: "creature", items: "item", lore: "lore",
+};
+const PREFIX: Record<LinkModel, string> = {
+  maps: "map", dungeons: "dungeon", npcs: "npc", encounters: "enc", spawns: "spawn", items: "item", lore: "lore",
+};
+
+function editHref(moduleId: string, ref: string): string {
+  const p = parseRef(ref);
+  if (!p) return editorModelHref(moduleId, "adventures");
+  return p.model === "maps" ? editorMapHref(moduleId, p.id) : editorModelHref(moduleId, p.model, { id: p.id });
+}
+
+// ── Small form pieces ────────────────────────────────────────────────
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="block text-[13px] text-parchment/70">
+      <span className="font-semibold text-parchment/85">{label}</span>
+      {hint ? <span className="ml-2 text-parchment/50">{hint}</span> : null}
+      <div className="mt-1">{children}</div>
+    </label>
+  );
+}
+
+/** Text that saves when the writer leaves the field, not per key. */
+function Text({ value, onSave, rows, placeholder, list, label }: {
+  value: string; onSave: (v: string) => void; rows?: number; placeholder?: string; list?: string; label?: string;
+}) {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  const save = () => {
+    if (text !== value) onSave(text.trim());
+  };
+  return rows ? (
+    <textarea aria-label={label} className={input} rows={rows} value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} onBlur={save} />
+  ) : (
+    <input aria-label={label} className={input} list={list} value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} onBlur={save}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+  );
+}
+
+function Num({ value, onSave, label }: { value: number | undefined; onSave: (v: number) => void; label: string }) {
+  return <Text label={label} value={value === undefined ? "" : String(value)} onSave={(v) => onSave(Math.max(0, Math.floor(Number(v) || 0)))} />;
+}
+
+function Thumb({ record }: { record: Rec | undefined }) {
+  const raw = str(record?.sprite) || str(record?.monster_party_tile);
+  // eslint-disable-next-line @next/next/no-img-element
+  return raw ? <img src={spriteUrl(raw)} alt="" className="h-7 w-7 shrink-0 object-contain [image-rendering:pixelated]" /> : <span className="h-7 w-7 shrink-0" />;
+}
+
+/** A button that opens a search over the module's records. */
+function LinkPicker({ label, title, models, data, exclude, onPick, onCreate }: {
+  label: ReactNode;
+  title: string;
+  models: LinkModel[];
+  data: StoryInput;
+  exclude?: ReadonlySet<string>;
+  onPick: (ref: string) => void;
+  /** Make a new record of this name; it is then picked. */
+  onCreate?: (model: LinkModel, name: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const options = open
+    ? models.flatMap((model) =>
+        data[model]
+          .filter((r) => !(model === "maps" && Array.isArray(r.tags) && r.tags.includes("battle_screen_arena")))
+          .map((r) => ({ ref: `${PREFIX[model]}:${str(r.id)}`, record: r, model })),
+      ).filter((o) => !exclude?.has(o.ref) && matchesQuery(`${str(o.record.name)} ${str(o.record.id)} ${(Array.isArray(o.record.tags) ? o.record.tags : []).join(" ")}`, q))
+    : [];
+  const close = () => {
+    setOpen(false);
+    setQ("");
+  };
+  return (
+    <>
+      <button type="button" className={btn} onClick={() => setOpen(true)}>{label}</button>
+      {open ? (
+        <PickerDialogFrame title={title} count={`${options.length}`} search={q} onSearch={setQ} onClose={close}
+          toolbar={onCreate && q.trim() ? models.filter((m) => CREATE_AS[m]).map((m) => (
+            <button key={m} type="button" className={btn} onClick={() => { onCreate(m, q.trim()); close(); }}>
+              Create {MODELS[m].label.toLowerCase().replace(/s$/, "")} “{q.trim()}”
+            </button>
+          )) : undefined}>
+          <ul className="grid gap-1 sm:grid-cols-2">
+            {options.map((o) => (
+              <li key={o.ref}>
+                <button type="button" className="flex w-full items-center gap-2 rounded border border-parchment/10 px-2 py-1 text-left text-sm text-parchment hover:border-parchment/50 hover:bg-ink/60"
+                  onClick={() => { onPick(o.ref); close(); }}>
+                  <Thumb record={o.record} />
+                  <span className="min-w-0 flex-1 truncate">{str(o.record.name) || str(o.record.id)}</span>
+                  <span className="truncate font-mono text-[12px] text-parchment/50">{str(o.record.id)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {!options.length ? <p className="text-sm text-parchment/60">Nothing matches.{onCreate ? " Type a name to create it." : ""}</p> : null}
+        </PickerDialogFrame>
+      ) : null}
+    </>
+  );
+}
+
+// ── The page ─────────────────────────────────────────────────────────
+
+interface Ctx {
+  moduleId: string;
+  data: StoryInput;
+  all: Adventure[];
+  graph: StoryGraph;
+  edit: (model: EditedModel, fn: (rs: Rec[]) => Rec[]) => void;
+}
+
+export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
+  const router = useRouter();
+  const params = useSearchParams();
+  const openId = params.get("id") ?? "";
+  const tab = (["overview", "beats", "cast"].includes(params.get("tab") ?? "") ? params.get("tab") : "overview") as Tab;
+  const { available: canPublish } = usePublishServer();
+  const [data, setData] = useState<StoryInput | null>(null);
+  const [raw, setRaw] = useState<Rec[]>([]);
+  const [inheritedIds, setInheritedIds] = useState<ReadonlySet<string>>(new Set());
+  const [firstTile, setFirstTile] = useState<Rec | undefined>(undefined);
+  const [drafts, setDrafts] = useState<EditedModel[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Draft writes run one after another: each reads the draft the last
+  // one wrote.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+
+  const readDrafts = () => setDrafts(EDITED.filter((k) => hasDraft(moduleId, k)));
+  const load = async () => {
+    const [m, layers] = await Promise.all([loadModuleWithDrafts(moduleId), getEditorModuleSource().loadModelLayers(moduleId, "adventures")]);
+    setData(storyInputFromModule(m.data));
+    setRaw(records(m.data, "adventures"));
+    setInheritedIds(new Set(inheritedRecords(layers.inherited, "adventures").map((r) => str(r.id))));
+    setFirstTile(records(m.data, "map_tiles")[0]);
+    readDrafts();
+  };
+  useEffect(() => {
+    let cancelled = false;
+    load().catch((e) => !cancelled && setError(String(e)));
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moduleId]);
+
+  const all = useMemo(() => raw.map(normalizeAdventure), [raw]);
+  const graph = useMemo(() => (data ? adventureGraph(data, all) : null), [data, all]);
+  const checks = useMemo(
+    () => new Map(data && graph ? all.map((a) => [a.id, adventureChecks(a, all, graph, data)]) : []),
+    [all, data, graph],
+  );
+
+  if (error) return <p className="p-4 text-ember">Failed to load the module: {error}</p>;
+  if (!data || !graph) return <p className="p-4 text-parchment/80">Reading the module…</p>;
+
+  const edit: Ctx["edit"] = (model, fn) => {
+    if (model === "adventures") setRaw(fn);
+    else setData((d) => d && { ...d, [model]: fn(d[model]) });
+    queue.current = queue.current
+      .then(() => editDraftRecords(moduleId, model, fn))
+      .then(readDrafts)
+      .catch((e) => window.alert(`Couldn't save the draft: ${e instanceof Error ? e.message : String(e)}`));
+  };
+  const ctx: Ctx = { moduleId, data, all, graph, edit };
+  const go = (id: string, t?: Tab) => router.push(editorModelHref(moduleId, "adventures", { id, tab: t }));
+
+  const create = (name: string, kind: Adventure["kind"], quest?: Rec) => {
+    const id = slug(name, new Set(all.map((a) => a.id)));
+    const next: Rec = { id, name, kind, premise: str(quest?.description), beats: quest ? [{ quest: str(quest.id) }] : [], cast: [] };
+    edit("adventures", (rs) => [...rs, next]);
+    go(id, quest ? "beats" : "overview");
+  };
+
+  const publish = async () => {
+    await queue.current;
+    const files = EDITED.filter((k) => hasDraft(moduleId, k));
+    if (!window.confirm(`Publish these files of ${moduleId}?\n\n${files.map((k) => MODELS[k].fileName).join("\n")}\n\nThis includes any unpublished changes made to them on other pages.`)) return;
+    setBusy(true);
+    try {
+      const items: PublishItem[] = [];
+      for (const k of files) items.push({ kind: "model", moduleId, modelKey: k, fileName: MODELS[k].fileName, content: await loadDraft(moduleId, k) });
+      const { results } = await publishItems(items);
+      results.forEach((r, i) => r.ok && discardDraft(moduleId, files[i]));
+      const failed = results.flatMap((r, i) => (r.ok ? [] : [`${MODELS[files[i]].fileName}: ${r.error}`]));
+      await load();
+      if (failed.length) window.alert(`Couldn't publish:\n${failed.join("\n")}`);
+    } catch (e) {
+      window.alert(`Publish error: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const discard = async () => {
+    if (!window.confirm(discardDraftConfirmMessage("adventures.json"))) return;
+    await queue.current;
+    discardDraft(moduleId, "adventures");
+    await load();
+  };
+
+  const a = all.find((x) => x.id === openId);
+  const remove = () => {
+    if (!a || !window.confirm(deleteRecordConfirmMessage({ kind: "adventure", name: a.name, fileName: "adventures.json", detail: "Its quests, characters, maps and other linked records stay in the game." }))) return;
+    edit("adventures", (rs) => rs.filter((r) => r.id !== a.id));
+    go("");
+  };
+
+  return (
+    <div className="max-w-5xl p-4">
+      <header className="flex flex-wrap items-center gap-2">
+        {a ? <button type="button" className={btn} onClick={() => go("")}>← All adventures</button> : null}
+        <h1 className="mr-auto font-display text-3xl text-parchment">{a ? a.name : "Adventures"}</h1>
+        {a ? (
+          <button type="button" className={btn} disabled={inheritedIds.has(a.id)} onClick={remove}
+            title={inheritedIds.has(a.id) ? "It comes from another module: delete it there" : undefined}>Delete</button>
+        ) : null}
+        {drafts.includes("adventures") ? <button type="button" className={btn} onClick={() => void discard()}>Discard draft</button> : null}
+        {canPublish && drafts.length ? <button type="button" className={`${btn} bg-ember/40`} disabled={busy} onClick={() => void publish()}>{busy ? "Publishing…" : "Publish"}</button> : null}
+      </header>
+      {drafts.length ? <DraftBanner /> : null}
+      {a ? (
+        <Detail key={a.id} a={a} tab={tab} checks={checks.get(a.id) ?? []} go={(t) => go(a.id, t)} firstTile={firstTile} ctx={ctx} />
+      ) : (
+        <List ctx={ctx} checks={checks} missing={openId} open={(id) => go(id)} create={create} inheritedIds={inheritedIds} />
+      )}
+    </div>
+  );
+}
+
+function List({ ctx, checks, missing, open, create, inheritedIds }: {
+  ctx: Ctx; checks: Map<string, AdventureCheck[]>; missing: string; open: (id: string) => void;
+  create: (name: string, kind: Adventure["kind"], quest?: Rec) => void; inheritedIds: ReadonlySet<string>;
+}) {
+  const [name, setName] = useState("");
+  const loose = looseQuests(ctx.data.quests, ctx.all);
+  const add = () => {
+    if (name.trim()) create(name.trim(), ctx.all.some((a) => a.kind === "main") ? "side" : "main");
+  };
+  return (
+    <>
+      <p className="mt-1 text-sm text-parchment/80">
+        Complete stories set in this world. Each one links to the maps, people, fights and lore it uses.
+      </p>
+      {missing ? <p className="mt-3 text-sm text-ember">There is no adventure “{missing}” in this module.</p> : null}
+      <ul className="mt-4 space-y-2">
+        {[...ctx.all].sort((x, y) => Number(x.kind === "side") - Number(y.kind === "side")).map((a) => {
+          const n = checks.get(a.id)?.length ?? 0;
+          const villain = a.villain?.name || (a.villain?.npc && refName(a.villain.npc, ctx.data)) || (a.villain?.fight && refName(a.villain.fight, ctx.data));
+          return (
+            <li key={a.id}>
+              <button type="button" className={`${panel} block w-full text-left hover:border-parchment/50`} onClick={() => open(a.id)}>
+                <span className="flex flex-wrap items-baseline gap-x-3">
+                  <span className="font-display text-xl text-parchment">{a.name}</span>
+                  <span className="text-[13px] text-parchment/60">{a.kind === "main" ? "Main adventure" : "Side adventure"}{inheritedIds.has(a.id) ? " · from another module" : ""}</span>
+                  <span className={`ml-auto text-[13px] ${n ? "text-amber-200" : "text-emerald-200"}`}>{n ? `${n} to fix` : "Nothing missing"}</span>
+                </span>
+                {a.premise ? <span className="mt-1 block text-sm text-parchment/80">{a.premise}</span> : null}
+                <span className="mt-1 block text-[13px] text-parchment/60">
+                  {[villain ? `Villain: ${villain}` : "", `${a.beats.length} beat${a.beats.length === 1 ? "" : "s"}`, `${linkedRefs(a).length} linked`, a.levels ? `Levels ${a.levels}` : ""].filter(Boolean).join(" · ")}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {!ctx.all.length ? <p className="mt-4 text-sm text-parchment/70">No adventures yet.</p> : null}
+      <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <input className={`${input} max-w-sm`} value={name} onChange={(e) => setName(e.target.value)} placeholder="Name of a new adventure" aria-label="Name of a new adventure" />
+        <button type="submit" className={btn} disabled={!name.trim()}>+ New Adventure</button>
+      </form>
+      {loose.length ? (
+        <section className="mt-8">
+          <h2 className="font-display text-xl text-parchment">Quests in no adventure</h2>
+          <p className="mt-1 text-sm text-parchment/70">Start an adventure from one, or add it as a beat from an adventure’s Beats view.</p>
+          <ul className="mt-2 space-y-1">
+            {loose.map((q) => (
+              <li key={str(q.id)} className="flex items-center gap-3 text-sm text-parchment/90">
+                <span className="min-w-0 flex-1 truncate">{str(q.name) || str(q.id)}<span className="ml-2 text-parchment/55">{stepsOf(q).map((s) => goalText(s, ctx.data)).join(", ")}</span></span>
+                <button type="button" className={small} onClick={() => create(str(q.name) || str(q.id), q.main_quest === true ? "main" : "side", q)}>Make an adventure</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+function Detail({ a, tab, checks, go, firstTile, ctx }: {
+  a: Adventure; tab: Tab; checks: AdventureCheck[]; go: (t: Tab) => void; firstTile?: Rec; ctx: Ctx;
+}) {
+  const { data, edit } = ctx;
+  const change = (fn: (x: Adventure) => Adventure) => edit("adventures", (rs) => rs.map((r) => (r.id === a.id ? (fn(normalizeAdventure(r)) as unknown as Rec) : r)));
+
+  /** Make a record, then hand its link to `use`. */
+  const createRecord = (use: (ref: string) => void) => (model: LinkModel, name: string) => {
+    const kind = CREATE_AS[model];
+    if (!kind) return;
+    const plan = planMakeReal({ id: "card:new", kind, label: name }, { cards: [], strings: [] }, data, firstTile);
+    edit(plan.model, (rs) => [...rs, plan.record]);
+    use(plan.cardId);
+  };
+
+  const tabs: Array<[Tab, string]> = [["overview", "Overview"], ["beats", `Beats (${a.beats.length})`], ["cast", `Cast and places (${a.cast.length})`]];
+  return (
+    <>
+      <div className="mt-4 flex flex-wrap items-center gap-1 border-b border-parchment/15" role="tablist">
+        {tabs.map(([t, label]) => (
+          <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => go(t)}
+            className={`-mb-px border-b-2 px-3 py-1.5 text-sm ${tab === t ? "border-ember text-parchment" : "border-transparent text-parchment/65 hover:text-parchment"}`}>{label}</button>
+        ))}
+        <Link href={editorStorySimHref(ctx.moduleId)} className="ml-auto px-2 text-[13px] text-parchment/65 underline hover:text-parchment">Story Board (whole module)</Link>
+      </div>
+      {checks.length ? (
+        <details className="mt-3 rounded border border-amber-200/30 bg-amber-200/5 px-3 py-2 text-sm text-parchment/85" open>
+          <summary className="cursor-pointer font-semibold text-amber-200">Still missing ({checks.length})</summary>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {checks.map((c) => (
+              <li key={c.message}>{c.message}{c.tab !== tab ? <button type="button" className="ml-2 text-[13px] text-parchment/60 underline" onClick={() => go(c.tab)}>Go to {c.tab === "cast" ? "cast and places" : c.tab}</button> : null}</li>
+            ))}
+          </ul>
+        </details>
+      ) : <p className="mt-3 text-sm text-emerald-200">Nothing missing: every beat and link checks out.</p>}
+      <div className="mt-4">
+        {tab === "overview" ? <Overview a={a} change={change} createRecord={createRecord} ctx={ctx} />
+          : tab === "beats" ? <Beats a={a} change={change} createRecord={createRecord} ctx={ctx} />
+          : <Cast a={a} change={change} createRecord={createRecord} ctx={ctx} />}
+      </div>
+    </>
+  );
+}
+
+interface ViewProps {
+  a: Adventure;
+  change: (fn: (x: Adventure) => Adventure) => void;
+  createRecord: (use: (ref: string) => void) => (model: LinkModel, name: string) => void;
+  ctx: Ctx;
+}
+
+function Overview({ a, change, createRecord, ctx }: ViewProps) {
+  const set = (k: keyof Adventure) => (v: string) => change((x) => ({ ...x, [k]: v || undefined }));
+  const setVillain = (k: "name" | "goal" | "npc" | "fight") => (v: string) => change((x) => ({ ...x, villain: { ...x.villain, [k]: v || undefined } }));
+  const v = a.villain ?? {};
+  const slot = (k: "npc" | "fight", label: string, models: LinkModel[]) => (
+    <div className="text-[13px] text-parchment/70">
+      <p className="font-semibold text-parchment/85">{label}</p>
+      <div className="mt-1 flex items-center gap-2">
+        {v[k] ? (
+          <>
+            <Thumb record={recordOf(v[k] as string, ctx.data)} />
+            <Link className="text-sm text-parchment underline" href={editHref(ctx.moduleId, v[k] as string)}>{refName(v[k] as string, ctx.data)}</Link>
+            <button type="button" className={small} onClick={() => setVillain(k)("")}>Unlink</button>
+          </>
+        ) : null}
+        <LinkPicker label={v[k] ? "Change…" : "Choose…"} title={label} models={models} data={ctx.data} onPick={setVillain(k)} onCreate={createRecord(setVillain(k))} />
+      </div>
+    </div>
+  );
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-[1fr_10rem_8rem]">
+        <Field label="Name"><Text value={a.name} onSave={(n) => n && change((x) => ({ ...x, name: n }))} /></Field>
+        <Field label="Kind">
+          <select className={input} value={a.kind} onChange={(e) => { const kind = e.target.value as Adventure["kind"]; change((x) => ({ ...x, kind })); }}>
+            <option value="main">Main adventure</option>
+            <option value="side">Side adventure</option>
+          </select>
+        </Field>
+        <Field label="Party levels"><Text value={a.levels ?? ""} placeholder="1-3" onSave={set("levels")} /></Field>
+      </div>
+      <Field label="Premise" hint="What is wrong in the world"><Text rows={3} value={a.premise ?? ""} onSave={set("premise")} /></Field>
+      <Field label="Stakes" hint="What happens if nobody acts"><Text rows={2} value={a.stakes ?? ""} onSave={set("stakes")} /></Field>
+      <section className={panel}>
+        <h2 className="font-display text-xl text-parchment">Villain</h2>
+        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+          <Field label="Name"><Text value={v.name ?? ""} onSave={setVillain("name")} /></Field>
+          <Field label="What they want"><Text value={v.goal ?? ""} onSave={setVillain("goal")} /></Field>
+          {slot("npc", "Who the party talks to", ["npcs"])}
+          {slot("fight", "The fight", ["encounters", "spawns"])}
+        </div>
+      </section>
+      <Field label="Opening" hint="How the party is pulled in"><Text rows={3} value={a.opening ?? ""} onSave={set("opening")} /></Field>
+      <Field label="Ending" hint="What has changed when it is over"><Text rows={3} value={a.ending ?? ""} onSave={set("ending")} /></Field>
+      <p className="text-[13px] text-parchment/55">These are notes for the designer. Players read the text on the beats, characters and lore.</p>
+    </div>
+  );
+}
+
+/** What each goal kind points at. */
+const GOAL_TARGET: Record<string, { key: string; model: LinkModel; label: string } | undefined> = {
+  meet: { key: "npc_id", model: "npcs", label: "Who" },
+  kill: { key: "encounter_id", model: "encounters", label: "Which fight" },
+  retrieve: { key: "item_id", model: "items", label: "Which item" },
+  reach: { key: "dungeon_id", model: "dungeons", label: "Which dungeon" },
+};
+
+function Beats({ a, change, createRecord, ctx }: ViewProps) {
+  const { data, graph, edit, moduleId } = ctx;
+  const [name, setName] = useState("");
+  // Beats whose form is open; a new one opens by itself.
+  const [editing, setEditing] = useState<ReadonlySet<string>>(new Set());
+  const setOpen = (id: string, on: boolean) => setEditing((s) => (s.has(id) === on ? s : new Set(on ? [...s, id] : [...s].filter((x) => x !== id))));
+  const editQuest = (id: string, fn: (q: Rec) => Rec) => edit("quests", (qs) => qs.map((q) => (q.id === id ? fn(q) : q)));
+  const move = (i: number, d: number) => change((x) => {
+    const beats = [...x.beats];
+    if (!beats[i] || !beats[i + d]) return x;
+    [beats[i], beats[i + d]] = [beats[i + d], beats[i]];
+    return { ...x, beats };
+  });
+  const addNew = () => {
+    if (!name.trim()) return;
+    const quest = newBeatQuest(name.trim(), a, data.quests);
+    edit("quests", (qs) => [...qs, quest]);
+    change((x) => ({ ...x, beats: [...x.beats, { quest: str(quest.id) }] }));
+    setOpen(str(quest.id), true);
+    setName("");
+  };
+  const loose = looseQuests(data.quests, ctx.all);
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-parchment/75">Each beat is one goal that moves the story along. The list is the story’s order; “Opens” is what starts a beat in the game.</p>
+      {a.beats.map((b, i) => {
+        const q = data.quests.find((x) => x.id === b.quest);
+        const steps = stepsOf(q);
+        const head = (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-display text-lg text-parchment/60">{i + 1}</span>
+            <h2 className="mr-auto font-display text-lg text-parchment">{str(q?.name) || b.quest}</h2>
+            <button type="button" className={small} aria-label="Move earlier" disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
+            <button type="button" className={small} aria-label="Move later" disabled={i === a.beats.length - 1} onClick={() => move(i, 1)}>↓</button>
+            {q ? <Link className={small} href={editorModelHref(moduleId, "quests", { id: b.quest })}>All settings</Link> : null}
+            <button type="button" className={small} title="Takes it out of this adventure. The quest stays in the game." onClick={() => change((x) => ({ ...x, beats: x.beats.filter((y) => y.quest !== b.quest) }))}>Take out</button>
+          </div>
+        );
+        if (!q) return <section key={b.quest} className={panel}>{head}<p className="mt-2 text-sm text-ember">This quest doesn’t exist any more.</p></section>;
+        const opens = openings(b.quest, q, graph, data);
+        const after = (Array.isArray(q.start_triggers) ? (q.start_triggers as Rec[]) : []).filter((t) => t.kind === "quest_done").map((t) => str(t.quest_id));
+        const requires = (Array.isArray(q.requires) ? q.requires : []) as string[];
+        const rewards = (q.rewards ?? {}) as Rec;
+        const setReward = (k: string) => (n: number) => editQuest(b.quest, (x) => ({ ...x, rewards: { ...((x.rewards as Rec) ?? {}), [k]: n } }));
+        return (
+          <section key={b.quest} className={panel}>
+            {head}
+            <p className="mt-1 text-sm text-parchment/85"><span className="text-parchment/55">Goal: </span>{steps.length ? steps.map((s) => goalText(s, data)).join(q.complete_on === "any" ? ", or " : ", then ") : "none yet"}</p>
+            <p className="mt-0.5 text-sm text-parchment/85"><span className="text-parchment/55">Opens: </span>{opens.join(", or ") || "nothing starts it yet"}{requires.length ? ` (only once ${requires.map((r) => str(data.quests.find((x) => x.id === r)?.name) || r).join(" and ")} is done)` : ""}</p>
+            {b.learn ? <p className="mt-0.5 text-sm text-parchment/85"><span className="text-parchment/55">They learn: </span>{b.learn}</p> : null}
+            <details className="mt-2" open={editing.has(b.quest)} onToggle={(e) => setOpen(b.quest, e.currentTarget.open)}>
+              <summary className="cursor-pointer text-[13px] text-parchment/65 hover:text-parchment">Edit this beat</summary>
+              <div className="mt-3 space-y-3">
+                <Field label="Name"><Text value={str(q.name)} onSave={(n) => n && editQuest(b.quest, (x) => ({ ...x, name: n }))} /></Field>
+                {steps.length > 1 ? (
+                  <p className="text-[13px] text-parchment/65">This beat has {steps.length} goals. One goal per beat is easier to rearrange; edit them under All settings.</p>
+                ) : (
+                  <Goal step={steps[0]} beat={str(q.name)} data={data} createRecord={createRecord}
+                    save={(fn) => editQuest(b.quest, (x) => ({ ...x, steps: [fn(stepsOf(x)[0] ?? { id: `${b.quest}_goal`, name: str(x.name), kind: "meet" })] }))} />
+                )}
+                <Field label="In the quest log" hint="What the party has to do, and why"><Text rows={2} value={str(q.description)} onSave={(t) => editQuest(b.quest, (x) => ({ ...x, description: t }))} /></Field>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Before" hint="Said by whoever gives it"><Text rows={3} value={str(q.start_dialog)} onSave={(t) => editQuest(b.quest, (x) => ({ ...x, start_dialog: t }))} /></Field>
+                  <Field label="After" hint="Said when it is handed in"><Text rows={3} value={str(q.end_dialog)} onSave={(t) => editQuest(b.quest, (x) => ({ ...x, end_dialog: t }))} /></Field>
+                </div>
+                <Field label="What the party learns" hint="Designer’s note"><Text value={b.learn ?? ""} onSave={(t) => change((x) => ({ ...x, beats: x.beats.map((y) => (y.quest === b.quest ? { ...y, learn: t || undefined } : y)) }))} /></Field>
+                <div className="flex flex-wrap items-end gap-3">
+                  <Field label="Opens after another beat">
+                    <select className={input} value="" onChange={(e) => { const before = e.target.value; if (before) editQuest(b.quest, (x) => withOpensAfter(x, before, true)); }}>
+                      <option value="">Add…</option>
+                      {a.beats.filter((o) => o.quest !== b.quest && !after.includes(o.quest)).map((o) => <option key={o.quest} value={o.quest}>{str(data.quests.find((x) => x.id === o.quest)?.name) || o.quest}</option>)}
+                    </select>
+                  </Field>
+                  {after.map((id) => <button key={id} type="button" className={small} title="Remove" onClick={() => editQuest(b.quest, (x) => withOpensAfter(x, id, false))}>After {str(data.quests.find((x) => x.id === id)?.name) || id} ✕</button>)}
+                  {requires.map((id) => <button key={`r${id}`} type="button" className={small} title="Remove" onClick={() => edit("quests", (qs) => withRequirement(qs, b.quest, id, false))}>Only once {str(data.quests.find((x) => x.id === id)?.name) || id} is done ✕</button>)}
+                  <div className="w-24"><Field label="XP"><Num label="XP" value={rewards.xp as number | undefined} onSave={setReward("xp")} /></Field></div>
+                  <div className="w-24"><Field label="Gold"><Num label="Gold" value={rewards.gold as number | undefined} onSave={setReward("gold")} /></Field></div>
+                </div>
+                <p className="text-[13px] text-parchment/55">To have a person give it, set the Quest on their cell in the Map Editor. Notice boards, item rewards and other triggers are under All settings.</p>
+              </div>
+            </details>
+          </section>
+        );
+      })}
+      <form className="flex flex-wrap gap-2 pt-2" onSubmit={(e) => { e.preventDefault(); addNew(); }}>
+        <input className={`${input} max-w-xs`} value={name} onChange={(e) => setName(e.target.value)} placeholder="Name of a new beat" aria-label="Name of a new beat" />
+        <button type="submit" className={btn} disabled={!name.trim()}>+ Add beat</button>
+        {loose.length ? (
+          <select className={`${input} max-w-xs`} value="" aria-label="Use an existing quest" onChange={(e) => { const quest = e.target.value; if (quest) change((x) => ({ ...x, beats: [...x.beats, { quest }] })); }}>
+            <option value="">Or use an existing quest…</option>
+            {loose.map((q) => <option key={str(q.id)} value={str(q.id)}>{str(q.name) || str(q.id)}</option>)}
+          </select>
+        ) : null}
+      </form>
+    </div>
+  );
+}
+
+function Goal({ step, beat, data, save, createRecord }: { step: Rec | undefined; beat: string; data: StoryInput; save: (fn: (s: Rec) => Rec) => void; createRecord: ViewProps["createRecord"] }) {
+  const s = step ?? { kind: "meet", name: beat };
+  const kind = str(s.kind);
+  const target = GOAL_TARGET[kind];
+  const hasMap = kind === "kill" || kind === "retrieve" || kind === "discover";
+  const setTarget = (ref: string) => target && save((x) => ({ ...x, [target.key]: parseRef(ref)?.id }));
+  // A new place starts without an exact spot; the old one was on another map.
+  const setMap = (ref: string) => save(({ col: _c, row: _r, positions: _p, ...x }) => ({ ...x, location_kind: "map", map_id: parseRef(ref)?.id }));
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="w-44">
+        <Field label="Goal">
+          <select className={input} value={kind} onChange={(e) => { const k = e.target.value; save((x) => withGoalKind(x, k)); }}>
+            {GOAL_KINDS.map((g) => <option key={g.kind} value={g.kind}>{g.label}</option>)}
+            {!GOAL_KINDS.some((g) => g.kind === kind) ? <option value={kind}>{kind}</option> : null}
+          </select>
+        </Field>
+      </div>
+      {target ? (
+        <LinkPicker label={s[target.key] ? refName(`${PREFIX[target.model]}:${str(s[target.key])}`, data) : `${target.label}…`} title={target.label} models={[target.model]} data={data} onPick={setTarget} onCreate={createRecord(setTarget)} />
+      ) : null}
+      {hasMap ? <LinkPicker label={s.map_id ? `in ${refName(`map:${str(s.map_id)}`, data)}` : "Where…"} title="Where" models={["maps"]} data={data} onPick={setMap} /> : null}
+      {kind === "kill" || kind === "clear_dungeon" ? <div className="w-20"><Field label="How many"><Num label="How many" value={Number(s.count ?? 1)} onSave={(n) => save((x) => ({ ...x, count: Math.max(1, n) }))} /></Field></div> : null}
+    </div>
+  );
+}
+
+function Cast({ a, change, createRecord, ctx }: ViewProps) {
+  const { data, graph, all, moduleId } = ctx;
+  const linked = new Set(linkedRefs(a));
+  const add = (ref: string) => change((x) => (x.cast.some((c) => c.ref === ref) ? x : { ...x, cast: [...x.cast, { ref }] }));
+  const setLink = (ref: string, patch: Partial<CastLink>) => change((x) => ({ ...x, cast: x.cast.map((c) => (c.ref === ref ? { ...c, ...patch } : c)) }));
+  const suggested = linksFromBeats(a, graph, data);
+  const places = (ref: string): string => {
+    const n = graph.nodes.find((x) => x.id === ref);
+    const held = graph.edges.filter((e) => e.from === ref && /^(held prisoner in|found in|keeps sanctuary in)$/.test(e.rel)).map((e) => `${e.rel} ${graph.nodes.find((x) => x.id === e.to)?.label ?? e.to}`);
+    const on = Array.from(new Set((n?.at ?? []).map((c) => refName(`map:${c.map}`, data))));
+    return [...held, on.length ? `in ${on.slice(0, 3).join(", ")}${on.length > 3 ? ` and ${on.length - 3} more` : ""}` : ""].filter(Boolean).join("; ");
+  };
+  return (
+    <div className="space-y-4">
+      {suggested.length ? (
+        <section className="rounded border border-emerald-200/30 bg-emerald-200/5 px-3 py-2">
+          <p className="text-sm font-semibold text-emerald-200">Your beats already use these</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {suggested.map((ref) => <button key={ref} type="button" className={small} onClick={() => add(ref)}>+ {refName(ref, data)}</button>)}
+            {suggested.length > 1 ? <button type="button" className={`${small} text-emerald-200`} onClick={() => change((x) => ({ ...x, cast: [...x.cast, ...suggested.filter((r) => !x.cast.some((c) => c.ref === r)).map((ref) => ({ ref }))] }))}>Link all</button> : null}
+          </div>
+        </section>
+      ) : null}
+      {SECTIONS.map((s) => {
+        const rows = a.cast.filter((c) => s.models.includes(parseRef(c.ref)?.model as LinkModel));
+        const list = `roles-${s.title}`;
+        return (
+          <section key={s.title} className={panel}>
+            <div className="flex items-center gap-2">
+              <h2 className="mr-auto font-display text-xl text-parchment">{s.title}</h2>
+              <LinkPicker label={`+ Link ${s.noun}`} title={s.title} models={s.models} data={data} exclude={linked} onPick={add} onCreate={createRecord(add)} />
+            </div>
+            <datalist id={list}>{s.roles.map((r) => <option key={r} value={r} />)}</datalist>
+            <ul className="mt-2 space-y-2">
+              {rows.map((c) => {
+                const record = recordOf(c.ref, data);
+                const others = alsoIn(c.ref, a, all);
+                const where = s.models[0] === "maps" && c.ref.startsWith("map:") ? "" : places(c.ref);
+                return (
+                  <li key={c.ref} className="grid items-center gap-2 border-t border-parchment/10 pt-2 sm:grid-cols-[minmax(0,1.2fr)_10rem_minmax(0,1.5fr)_auto]">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Thumb record={record} />
+                      <div className="min-w-0">
+                        {record ? <Link className="block truncate text-sm text-parchment underline" href={editHref(moduleId, c.ref)}>{refName(c.ref, data)}</Link> : <span className="text-sm text-ember">{c.ref} (missing)</span>}
+                        <span className="block truncate text-[12px] text-parchment/55" title={where}>{[where, others.length ? `also in ${others.map((o) => o.name).join(", ")}` : ""].filter(Boolean).join(" · ")}</span>
+                      </div>
+                    </div>
+                    <Text label={`Role of ${refName(c.ref, data)}`} list={list} placeholder="Role" value={c.role ?? ""} onSave={(role) => setLink(c.ref, { role: role || undefined })} />
+                    <Text label={`Note on ${refName(c.ref, data)}`} placeholder={s.note} value={c.note ?? ""} onSave={(note) => setLink(c.ref, { note: note || undefined })} />
+                    <button type="button" className={small} title="Takes it out of this adventure. The record stays in the game." onClick={() => change((x) => ({ ...x, cast: x.cast.filter((y) => y.ref !== c.ref) }))}>Unlink</button>
+                  </li>
+                );
+              })}
+            </ul>
+            {!rows.length ? <p className="mt-1 text-[13px] text-parchment/55">None linked.</p> : null}
+          </section>
+        );
+      })}
+    </div>
+  );
+}

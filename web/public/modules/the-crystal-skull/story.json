@@ -60,7 +60,7 @@
     {
       "id": "s10",
       "from": "npc:cercie",
-      "to": "giver:clear_the_dungeon",
+      "to": "npc:the_old_lady",
       "rel": "knows"
     },
     {
@@ -83,32 +83,32 @@
     },
     {
       "id": "s15",
-      "from": "giver:the_wandering_corpse",
+      "from": "npc:earnest",
       "to": "enc:the_orc_king",
       "rel": "tells of"
     },
     {
       "id": "s16",
-      "from": "giver:the_crystal_skull",
+      "from": "npc:garath",
       "to": "enc:the_orc_king",
       "rel": "tells of"
     },
     {
       "id": "s17",
-      "from": "giver:the_crystal_skull",
+      "from": "npc:garath",
       "to": "item:crystal_skull",
       "rel": "tells of"
     },
     {
       "id": "s18",
-      "from": "giver:the_crystal_skull",
+      "from": "npc:garath",
       "to": "map:deep_ones_shrine",
       "rel": "tells of"
     },
     {
       "id": "s20",
       "from": "npc:bjorn",
-      "to": "giver:the_crystal_skull",
+      "to": "npc:garath",
       "rel": "tells of"
     },
     {

@@ -39,6 +39,7 @@ export type ModelKey =
   | "maps"
   | "dungeons"
   | "quests"
+  | "adventures"
   | "lore"
   | "fx"
   | "npcs"
@@ -520,6 +521,20 @@ const DEFS: Record<ModelKey, ModelDef> = {
       },
     ],
   },
+  adventures: {
+    key: "adventures",
+    label: "Adventures",
+    fileName: "adventures.json",
+    collectionKey: "adventures",
+    docKey: "adventure",
+    blurb:
+      "Complete stories set in this world — premise, villain, beats, and the people, places, fights and lore they use",
+    columns: [
+      { field: "name", label: "Name" },
+      { field: "kind", label: "Kind" },
+      { field: "beats", label: "Beats", format: countItems },
+    ],
+  },
   lore: {
     key: "lore",
     label: "Lore",
@@ -661,6 +676,7 @@ const SINGULAR_LABELS: Record<ModelKey, string> = {
   maps: "Map",
   dungeons: "Dungeon",
   quests: "Quest",
+  adventures: "Adventure",
   lore: "Lore",
   fx: "FX",
   npcs: "NPC",

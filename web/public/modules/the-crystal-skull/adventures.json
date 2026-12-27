@@ -1,0 +1,206 @@
+{
+  "_comment": "Adventures: complete stories set in this world. They link to records by Story Board card id and never copy them; a beat is a quests.json id. Edited in DM Mode → Story → Adventures. See docs/data_dictionary/adventure.md.",
+  "adventures": [
+    {
+      "id": "the_crystal_skull",
+      "name": "The Crystal Skull",
+      "kind": "main",
+      "levels": "1-3",
+      "premise": "The Orc King stole the Crystal Skull from the Deep Ones' shrine. Without it the dead no longer rest, and his raids on Willowbrook have become a war.",
+      "stakes": "The dead keep rising in Willowbrook, and nobody is left to stop the Orc King.",
+      "opening": "The party wakes in the wreckage of their caravan, the only survivors of an orc attack, and sets out for Willowbrook.",
+      "ending": "The Skull is back with the Deep Ones, Willowbrook's dead rest again, and the Orc King is dead.",
+      "villain": {
+        "name": "The Orc King",
+        "npc": "npc:the_orc_kings_voice",
+        "fight": "enc:the_orc_king"
+      },
+      "beats": [
+        {
+          "quest": "reach_willowbrook",
+          "learn": "Willowbrook is the place to recover, and it has troubles of its own with the Orc King."
+        },
+        {
+          "quest": "the_wandering_corpse",
+          "learn": "Willowbrook's dead won't stay in their graves, and the town blames the Orc King."
+        },
+        {
+          "quest": "the_last_ghost"
+        },
+        {
+          "quest": "the_missing_bard",
+          "learn": "Where the Orc King hid the Skull."
+        },
+        {
+          "quest": "the_crystal_skull",
+          "learn": "Returning the Skull lets the dead rest."
+        },
+        {
+          "quest": "enter_the_orc_kings_tower"
+        },
+        {
+          "quest": "kill_the_orc_king"
+        }
+      ],
+      "cast": [
+        {
+          "ref": "map:destroyed_caravan",
+          "role": "start"
+        },
+        {
+          "ref": "map:town_1",
+          "role": "hub"
+        },
+        {
+          "ref": "map:shop_4",
+          "role": "optional"
+        },
+        {
+          "ref": "map:deep_ones_shrine",
+          "role": "landmark",
+          "note": "Where the Skull was stolen from"
+        },
+        {
+          "ref": "dungeon:stone_halls",
+          "note": "Bjorn is held here"
+        },
+        {
+          "ref": "map:dungeon_1"
+        },
+        {
+          "ref": "map:dungeon_2",
+          "note": "Where the Skull is hidden"
+        },
+        {
+          "ref": "map:orc_kings_tower",
+          "role": "lair"
+        },
+        {
+          "ref": "map:orc_kings_tower_2",
+          "role": "lair"
+        },
+        {
+          "ref": "map:orc_kings_tower_3",
+          "role": "lair"
+        },
+        {
+          "ref": "npc:garath",
+          "role": "asks for help",
+          "note": "Wants the Skull returned to the shrine"
+        },
+        {
+          "ref": "npc:earnest",
+          "role": "asks for help",
+          "note": "Wants the town's dead put to rest"
+        },
+        {
+          "ref": "npc:bjorn",
+          "role": "prisoner",
+          "note": "Played for the Orc King and heard where the Skull is hidden"
+        },
+        {
+          "ref": "npc:frida",
+          "role": "witness",
+          "note": "Escaped the Orc King"
+        },
+        {
+          "ref": "npc:cybil",
+          "note": "Keeps the shrine of the Deep Ones"
+        },
+        {
+          "ref": "enc:kings_guard",
+          "role": "guards"
+        },
+        {
+          "ref": "enc:orc_honor_guard",
+          "role": "guards"
+        },
+        {
+          "ref": "enc:restless_dead",
+          "note": "Willowbrook's dead"
+        },
+        {
+          "ref": "lore:the_watcher_in_crystal",
+          "role": "clue",
+          "note": "What the Skull does, and who took it"
+        },
+        {
+          "ref": "lore:the_orc_kings_rise",
+          "role": "history",
+          "note": "How the Orc King united the clans"
+        },
+        {
+          "ref": "item:crystal_skull",
+          "role": "the prize"
+        },
+        {
+          "ref": "enc:ghosts"
+        }
+      ]
+    },
+    {
+      "id": "bats_in_the_inn",
+      "name": "Bats in the Inn",
+      "kind": "side",
+      "premise": "Giant bats have infested Willowbrook's inn.",
+      "beats": [
+        {
+          "quest": "the_giant_bats"
+        }
+      ],
+      "cast": [
+        {
+          "ref": "map:shop_4"
+        },
+        {
+          "ref": "enc:giant_bats"
+        }
+      ]
+    },
+    {
+      "id": "the_grotto_in_the_north",
+      "name": "The Grotto in the North",
+      "kind": "side",
+      "premise": "Caves in the northern mountains shelter unsavory characters and make the roads less safe.",
+      "beats": [
+        {
+          "quest": "the_north_grotto"
+        }
+      ],
+      "cast": [
+        {
+          "ref": "dungeon:hidden_grotto"
+        },
+        {
+          "ref": "npc:traveler",
+          "role": "witness",
+          "note": "Has heard about the caves and seen the spiders"
+        }
+      ]
+    },
+    {
+      "id": "clear_out_the_dungeons",
+      "name": "Clear out the dungeons",
+      "kind": "side",
+      "premise": "Children keep wandering into the grottos and ruins around Willowbrook, and something lives in them.",
+      "beats": [
+        {
+          "quest": "clear_the_dungeon"
+        }
+      ],
+      "cast": [
+        {
+          "ref": "npc:the_old_lady",
+          "role": "asks for help",
+          "note": "Minds the children"
+        },
+        {
+          "ref": "dungeon:hidden_grotto"
+        },
+        {
+          "ref": "dungeon:stone_halls"
+        }
+      ]
+    }
+  ]
+}
