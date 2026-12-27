@@ -1,10 +1,9 @@
 # TODO
-- Make sure that The Crystal Skull is audience worthy for itch.io before publishing the page
-- Make YouTube game trailer
-- Make some blog posts
+- Rethink the scope of the generated stories, creating an entire randomly gernerated world with stories is a bit much. Right now we can create what is effectively a side-quest, but even those are very disconnected. We may be better off using the story generators as a starting point rather than an independent story engine.
+- Rethink how the random dungeons work by creating a standard tileset with graphics etc. Make more intentional design choices for rooms..
 
 # Module Generator Pre-Work
-- Create spreadsheet template with all the lore we think we would use for a pre-rolled adventure. Spend time designing with LLM. Make enough for one small module. If the system works well, create a template that other people could use to fill in for us (I may hire a few writers).
+
 
 # Varnfell
 
