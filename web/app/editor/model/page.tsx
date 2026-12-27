@@ -11,6 +11,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { AdventuresBrowse } from "@/editor/AdventuresBrowse";
 import { CharactersBrowse } from "@/editor/CharactersBrowse";
 import { DungeonsBrowse } from "@/editor/DungeonsBrowse";
 import { MapsBrowse } from "@/editor/MapsBrowse";
@@ -65,6 +66,8 @@ function ModelContent({
         </Suspense>
       ) : modelKey === "dungeons" ? (
         <DungeonsBrowse moduleId={moduleId} />
+      ) : modelKey === "adventures" ? (
+        <AdventuresBrowse moduleId={moduleId} />
       ) : modelKey === "quests" ? (
         <QuestsBrowse moduleId={moduleId} />
       ) : modelKey === "fx" ? (

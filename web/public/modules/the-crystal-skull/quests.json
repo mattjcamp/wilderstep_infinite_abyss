@@ -24,29 +24,46 @@
       "return_to_giver": true,
       "requires": [
         "the_missing_bard"
-      ]
+      ],
+      "storyline": "The Crystal Skull"
     },
     {
       "id": "the_wandering_corpse",
       "name": "The Wandering Corpse",
       "description": "The town's dead will not stay in their resting places, and it is up to you to put them to rest",
       "start_dialog": "The Orc King is harassing Willowbrook again. He caused our dead to rise, and they won't stay in their graves. Can you put their spirits to rest?",
-      "end_dialog": "Thank you for your service to The Deep Ones",
       "tags": [],
       "steps": [
         {
           "id": "the_wandering_corpse_step_1",
-          "name": "Step 1",
+          "name": "Put the restless dead to rest",
           "kind": "kill",
           "encounter_id": "restless_dead",
           "count": 2,
           "location_kind": "map",
           "map_id": "town_1",
           "description": "Put the Town's love ones... to rest"
-        },
+        }
+      ],
+      "storyline": "The Crystal Skull",
+      "post_dialog": "Thank you for your service to The Deep Ones"
+    },
+    {
+      "id": "the_last_ghost",
+      "name": "The Last Ghost",
+      "description": "Send the last ghost back to the spirit world",
+      "tags": [],
+      "storyline": "The Crystal Skull",
+      "start_triggers": [
         {
-          "id": "the_wandering_corpse_step_2",
-          "name": "Step 2",
+          "kind": "quest_done",
+          "quest_id": "the_wandering_corpse"
+        }
+      ],
+      "steps": [
+        {
+          "id": "the_last_ghost_goal",
+          "name": "Send the last ghost back",
           "kind": "kill",
           "encounter_id": "ghosts",
           "location_kind": "map",
@@ -63,8 +80,7 @@
       "rewards": {
         "xp": 200,
         "gold": 200
-      },
-      "return_to_giver": true
+      }
     },
     {
       "id": "the_giant_bats",
@@ -93,14 +109,22 @@
       ]
     },
     {
-      "id": "avengers",
-      "name": "The Avengers",
-      "description": "Your family and people have been destroyed by the Orc King. You have nothing left, except a desire for revenge. You will be able to rest soon, but not until you have your revenge on the Orc King. Gather your strength. Build your arsenal. Destroy the Orc Kingdom.",
+      "id": "reach_willowbrook",
+      "name": "Reach Willowbrook",
+      "description": "Reach the nearby town of Willowbrook to recover, gather your strength and gain enough energy to bring the fight to the Orc King. The path may not be direct, but after many adventures you will be ready to get your revenge.",
       "tags": [],
+      "storyline": "The Crystal Skull",
+      "start_triggers": [
+        {
+          "kind": "leave_map",
+          "map_id": "destroyed_caravan",
+          "message": "Now that you have found your way out of the destruction, you have found a purpose.... The time to avenge your tribe and kill The Orc King will come soon, but first you must seek out help in the nearby town of Willowbrook. Press Q to see more information on this quest."
+        }
+      ],
       "steps": [
         {
-          "id": "avengers_step_1",
-          "name": "Step 1 Reach Willowbrook",
+          "id": "reach_willowbrook_goal",
+          "name": "Reach Willowbrook",
           "kind": "discover",
           "location_kind": "map",
           "map_id": "town_1",
@@ -108,20 +132,55 @@
           "col": 11,
           "row": 22,
           "rewards": {}
-        },
+        }
+      ]
+    },
+    {
+      "id": "enter_the_orc_kings_tower",
+      "name": "Enter the Orc King's Tower",
+      "description": "When you are ready, seek out the Orc King's tower. Be wary, and do not attempt this breach without a well rested and experienced group of hardy folk that you can trust with your life",
+      "tags": [],
+      "storyline": "The Crystal Skull",
+      "start_triggers": [
         {
-          "id": "avengers_step_2",
-          "name": "Step 2 Enter the Orc King's Tower",
+          "kind": "quest_done",
+          "quest_id": "reach_willowbrook"
+        }
+      ],
+      "steps": [
+        {
+          "id": "enter_the_orc_kings_tower_goal",
+          "name": "Enter the Orc King's Tower",
           "kind": "discover",
           "location_kind": "map",
           "map_id": "orc_kings_tower",
           "col": 15,
           "row": 30,
           "description": "When you are ready, seek out the Orc King's tower. Be wary, and do not attempt this breach without a well rested and experienced group of hardy folk that you can trust with your life"
+        }
+      ]
+    },
+    {
+      "id": "kill_the_orc_king",
+      "name": "Kill the Orc King",
+      "description": "Your family and people have been destroyed by the Orc King. You have nothing left, except a desire for revenge. You will be able to rest soon, but not until you have your revenge on the Orc King. Gather your strength. Build your arsenal. Destroy the Orc Kingdom.",
+      "tags": [],
+      "storyline": "The Crystal Skull",
+      "main_quest": true,
+      "start_triggers": [
+        {
+          "kind": "quest_done",
+          "quest_id": "enter_the_orc_kings_tower"
         },
         {
-          "id": "avengers_step_3",
-          "name": "Step 3 Kill the Orc King",
+          "kind": "enter_map",
+          "map_id": "orc_kings_tower"
+        }
+      ],
+      "steps": [
+        {
+          "id": "kill_the_orc_king_goal",
+          "name": "Kill the Orc King",
           "kind": "kill",
           "description": "Seek out the Orc King at the top of his tower and destroy him",
           "encounter_id": "the_orc_king",
@@ -132,15 +191,7 @@
       "rewards": {
         "xp": 500,
         "gold": 500
-      },
-      "main_quest": true,
-      "start_triggers": [
-        {
-          "kind": "leave_map",
-          "map_id": "destroyed_caravan",
-          "message": "Now that you have found your way out of the destruction, you have found a purpose.... The time to avenge your tribe and kill The Orc King will come soon, but first you must seek out help in the nearby town of Willowbrook. Press Q to see more information on this quest."
-        }
-      ]
+      }
     },
     {
       "id": "clear_the_dungeon",
@@ -202,7 +253,8 @@
       },
       "boards": [
         "willowbrook_notice_board"
-      ]
+      ],
+      "storyline": "The Crystal Skull"
     }
   ]
 }
