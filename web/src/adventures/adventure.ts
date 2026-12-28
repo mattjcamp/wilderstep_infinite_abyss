@@ -12,7 +12,7 @@
  */
 
 import { questsFromAdventures, slug } from "./beats";
-import { meetPlaceProblem } from "./placing";
+import { goalPlaceProblem, goalSpots, goalSpotUse, meetPlaceProblem, withGoalSpots } from "./placing";
 import { wordsWhenMet, type MeetBeat } from "../play/meetWords";
 import { deriveStoryGraph, EMPTY_ANNOTATIONS, type StoryGraph, type StoryInput, type StoryNode } from "../story/derive";
 
@@ -205,7 +205,9 @@ export function newBeat(name: string, a: Adventure, all: readonly Adventure[]): 
 /** The goal fields of a step, reset for a new kind. */
 export function withGoalKind(step: Rec, kind: string): Rec {
   const { id, name, description, tags, rewards } = step;
-  return Object.fromEntries(Object.entries({ id, name, kind, description, tags, rewards }).filter(([, v]) => v !== undefined));
+  const next = Object.fromEntries(Object.entries({ id, name, kind, description, tags, rewards }).filter(([, v]) => v !== undefined));
+  // A fight, an item and a place to reach all sit on a map: keep it.
+  return goalSpotUse(step.kind) && goalSpotUse(kind) ? withGoalSpots(next, str(step.map_id), goalSpots(step)) : next;
 }
 
 /** Add or remove "opens after `before`" on a quest. */
@@ -286,12 +288,14 @@ export interface AdventureCheck {
   message: string;
   /** The view that fixes it. */
   tab: "overview" | "beats" | "cast";
+  /** The goal to place on a map, when that fixes it. */
+  place?: { beat: string; step: number };
 }
 
 export function adventureChecks(a: Adventure, all: readonly Adventure[], g: StoryGraph, input: StoryInput): AdventureCheck[] {
   const out: AdventureCheck[] = [];
-  const add = (tab: AdventureCheck["tab"], message: string) => {
-    if (!out.some((c) => c.message === message)) out.push({ tab, message });
+  const add = (tab: AdventureCheck["tab"], message: string, place?: AdventureCheck["place"]) => {
+    if (!out.some((c) => c.message === message)) out.push({ tab, message, ...(place ? { place } : {}) });
   };
   const nodes = new Map<string, StoryNode>(g.nodes.map((n) => [n.id, n]));
 
@@ -316,13 +320,13 @@ export function adventureChecks(a: Adventure, all: readonly Adventure[], g: Stor
     if (others.length) add("beats", `${name} has the same id (${q.id}) as a beat of ${others.map((o) => o.name).join(" and ")}.`);
     if (!stepsOf(q).length) add("beats", `${name} has no goal.`);
     if (stepsOf(q).length > 1 && q.complete_on !== "any") add("beats", `${name} has ${stepsOf(q).length} goals: split it, so each beat has one.`);
-    for (const s of stepsOf(q)) {
-      const place = meetPlaceProblem(s, input);
-      if (place) add("beats", place);
-      if ((s.kind === "discover" || s.kind === "retrieve") && field(s, "map_id") && (s.col ?? (s.params as Rec | undefined)?.col) === undefined) {
-        add("beats", `${name}: pick the exact spot for "${goalText(s, input)}" in its settings.`);
-      }
-    }
+    stepsOf(q).forEach((s, step) => {
+      const at = { beat: q.id, step };
+      const person = meetPlaceProblem(s, input);
+      if (person) add("beats", person, at);
+      const place = goalPlaceProblem(s, input.maps);
+      if (place) add("beats", `${name}: ${place}.`, at);
+    });
     const quiet = silentMeeting(q, g, input);
     if (quiet) add("beats", `${name}: write what ${quiet} says when met.`);
     if (!str(q.description) && !str(q.start_dialog)) add("beats", `${name} has no text telling the party what to do.`);
@@ -353,6 +357,8 @@ export function adventureChecks(a: Adventure, all: readonly Adventure[], g: Stor
   const beatIds = new Set(a.beats.map((b) => `quest:${b.id}`));
   for (const c of g.checks) {
     if (c.nodes.length !== 1 || / steps — the board shows|placed but tied to no quest|take part in no quest/.test(c.message)) continue;
+    // Said above, with the button that fixes it.
+    if (/has no target the board can show/.test(c.message) && out.some((o) => o.place && `quest:${o.place.beat}` === c.nodes[0])) continue;
     if (beatIds.has(c.nodes[0])) add("beats", /has no target the board can show/.test(c.message) ? `${nodes.get(c.nodes[0])?.label}: choose who or what the goal is about.` : c.message);
     else if (refs.has(c.nodes[0]) && nodes.get(c.nodes[0]) && !nodes.get(c.nodes[0])?.flags.includes("missing")) add("cast", c.message);
   }

@@ -1,4 +1,8 @@
 /**
+ * Exact spots on maps, for everything a beat puts somewhere: the cell a
+ * goal is about, where its fights start, where a reward sends the party.
+ * editor/SpotPicker.tsx is the one dialog that chooses them.
+ *
  * Where people stand, for a "meet" goal. Home is a cell of a map
  * (`npc`) or a dungeon that holds them. A beat may give them a spot of
  * its own, where they stand while the adventure runs (the step's
@@ -38,20 +42,91 @@ export function cellAt(click: { x: number; y: number }, box: { left: number; top
   return { col: at(click.x - box.left, box.width, cols), row: at(click.y - box.top, box.height, rows) };
 }
 
-/** What already uses a cell, so nobody can be put on it. */
-const TAKEN: Array<[key: string, what: string]> = [
-  ["npc", "someone stands there"],
-  ["link", "it leads to another map"],
-  ["dungeon", "it is a dungeon entrance"],
-  ["encounter", "a fight is there"],
-  ["spawn", "a monster lair is there"],
-  ["item", "an item lies there"],
-];
+/** What a spot is for; each use rules out different cells. */
+export type SpotUse = "person" | "fight" | "item" | "reach" | "arrive" | "tile";
 
-/** Why a person can't stand on a cell, or null when they can. */
-export function blockedBecause(cell: Rec | undefined): string | null {
+const WHAT: Record<string, string> = {
+  npc: "someone stands there",
+  link: "it leads to another map",
+  dungeon: "it is a dungeon entrance",
+  encounter: "a fight is there",
+  spawn: "a monster lair is there",
+  item: "an item lies there",
+  counter: "a counter is there",
+  quest: "a beat starts there",
+};
+const TAKEN_FOR: Record<SpotUse, string[]> = {
+  person: ["npc", "link", "dungeon", "encounter", "spawn", "item"],
+  // The cells the game skips when it places a fight (MapSimulation.collectQuestPlacementCells).
+  fight: ["npc", "link", "dungeon", "encounter", "spawn", "counter", "quest"],
+  item: ["npc", "link", "dungeon", "encounter", "spawn", "item", "counter"],
+  reach: ["npc", "link", "dungeon", "counter"],
+  arrive: ["npc", "link", "dungeon", "encounter", "spawn", "counter"],
+  tile: [],
+};
+
+/** Why a cell can't be used, or null when it can. */
+export function blockedBecause(cell: Rec | undefined, use: SpotUse = "person"): string | null {
   if (!cell) return "there is no such cell";
-  return TAKEN.find(([key]) => cell[key])?.[1] ?? null;
+  if (use !== "tile" && cell.walkable === false) return "nobody can walk there";
+  const taken = TAKEN_FOR[use].find((key) => cell[key]);
+  return taken ? WHAT[taken] : null;
+}
+
+/** A cell of a map, or undefined outside it. */
+export function cellOf(maps: readonly Rec[], at: Place): Rec | undefined {
+  return gridOf(maps.find((m) => m.id === at.map) ?? {})[at.row]?.[at.col];
+}
+
+/** Why a spot can't be used, reading the whole world. */
+export function spotBlocked(maps: readonly Rec[], at: Place, use: SpotUse): string | null {
+  const blocked = blockedBecause(cellOf(maps, at), use);
+  if (blocked || use !== "reach") return blocked;
+  // Only walking onto the cell counts, not arriving on it.
+  const arrivesHere = maps.some((m) => gridOf(m).some((cells) => cells.some((c) => {
+    const link = c?.link as Rec | null | undefined;
+    return link?.map_id === at.map && link.x === at.col && link.y === at.row;
+  })));
+  return arrivesHere ? "the party arrives on that cell, and only walking onto it counts" : null;
+}
+
+/** How a goal's place is used, or null when it has none ("meet" people have PersonPlace). */
+export function goalSpotUse(kind: unknown): SpotUse | null {
+  return kind === "kill" ? "fight" : kind === "retrieve" ? "item" : kind === "discover" ? "reach" : null;
+}
+
+/** The exact cells a goal names: several for a fight, else one or none. */
+export function goalSpots(step: Rec): Place[] {
+  const map = typeof step.map_id === "string" ? step.map_id : "";
+  if (!map) return [];
+  if (step.kind === "kill") return (Array.isArray(step.positions) ? (step.positions as Rec[]) : []).map((p) => ({ map, col: Number(p.col), row: Number(p.row) }));
+  const params = (step.params ?? {}) as Rec;
+  const col = step.col ?? params.col;
+  const row = step.row ?? params.row;
+  return typeof col === "number" && typeof row === "number" ? [{ map, col, row }] : [];
+}
+
+/** A goal on these cells of a map. No map = no place at all. */
+export function withGoalSpots(step: Rec, map: string, cells: ReadonlyArray<{ col: number; row: number }>): Rec {
+  const { col: _c, row: _r, positions: _p, map_id: _m, location_kind: _l, ...rest } = step;
+  if (!map) return rest;
+  const placed: Rec = { ...rest, location_kind: "map", map_id: map };
+  if (!cells.length) return placed;
+  return step.kind === "kill" ? { ...placed, positions: cells.map(({ col, row }) => ({ col, row })) } : { ...placed, col: cells[0].col, row: cells[0].row };
+}
+
+/** What's wrong with where a goal takes place, or null. */
+export function goalPlaceProblem(step: Rec, maps: readonly Rec[]): string | null {
+  const use = goalSpotUse(step.kind);
+  if (!use) return null;
+  const map = maps.find((m) => m.id === step.map_id);
+  const spots = goalSpots(step);
+  if (use !== "fight" && !spots.length) return map ? `choose the exact spot in ${String(map.name || map.id)}` : "choose where";
+  for (const at of map ? spots : []) {
+    const blocked = spotBlocked(maps, at, use);
+    if (blocked) return `(${at.col}, ${at.row}) in ${String(map?.name || at.map)} can't be used: ${blocked}`;
+  }
+  return null;
 }
 
 const editCell = (m: Rec, at: Place, fn: (cell: Rec) => Rec): Rec =>

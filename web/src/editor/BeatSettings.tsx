@@ -8,7 +8,7 @@
  *   - The core is a spreadsheet-style grid: one row per `steps[]`
  *     entry, one column per field. Cells that don't apply to a row's
  *     `kind` show a dash. List-valued / rich cells (encounter,
- *     positions, meet line, tags, rewards) open an editor under the
+ *     place, meet line, tags, rewards) open an editor under the
  *     grid.
  *   - Beat-wide blocks (giver, rewards, start triggers, notice boards)
  *     sit in panels below the grid.
@@ -17,9 +17,10 @@
  */
 
 import { useMemo, useState, type ReactNode } from "react";
-import { dungeonOf, meetPlaceProblem, placesOf, withSpot } from "@/adventures/placing";
+import { dungeonOf, goalPlaceProblem, goalSpots, goalSpotUse, meetPlaceProblem, placesOf, withSpot } from "@/adventures/placing";
 import type { StoryInput } from "@/story/derive";
 import { PersonPlace } from "./PersonPlace";
+import { GoalPlace, SpotButton, SpotText } from "./SpotPicker";
 import { LorePicker } from "./LorePicker";
 import { deleteRecordConfirmMessage } from "./editorShell";
 import { EncounterPicker, type EncounterPickerEntry } from "./EncounterPicker";
@@ -530,7 +531,7 @@ function QuestEditor({
           <RewardsEditor
             rewards={quest.rewards}
             items={items}
-            maps={maps}
+            maps={maps}            moduleId={moduleId}            data={data}
             onUpdate={(rewards) => onUpdate({ rewards })}
           />
         </div>
@@ -595,9 +596,6 @@ const DASH = <span className="block px-1.5 py-1 text-parchment/25">—</span>;
 
 /** Which step kinds use which kind-specific columns. */
 const USES_COUNT = new Set(["kill", "clear_dungeon"]);
-const USES_CELL = new Set(["retrieve", "discover", "meet"]);
-/** Kinds where the step's Map is meaningless (leave it blank). */
-const NO_MAP = new Set(["reach", "clear_dungeon"]);
 
 /** The fields a step of this kind still needs before it can work —
  *  surfaced in the row header so gaps are easy to spot. */
@@ -609,13 +607,9 @@ function missingFields(step: QuestStep): string[] {
       break;
     case "retrieve":
       if (!step.item_id) out.push("item");
-      if (!step.map_id) out.push("map");
       break;
     case "reach":
       if (!step.dungeon_id) out.push("dungeon");
-      break;
-    case "discover":
-      if (!step.map_id) out.push("map");
       break;
     case "meet":
       if (!step.npc_id) out.push("person");
@@ -624,11 +618,13 @@ function missingFields(step: QuestStep): string[] {
   return out;
 }
 
-type StepDrawerField = "encounter" | "place" | "positions" | "meet_dialog" | "tags" | "rewards";
+/** Clears where a step takes place, before a new place is set. */
+const NOWHERE: Partial<QuestStep> = { location_kind: undefined, map_id: undefined, col: undefined, row: undefined, positions: undefined };
+
+type StepDrawerField = "encounter" | "place" | "meet_dialog" | "tags" | "rewards";
 const STEP_DRAWER_LABELS: Record<StepDrawerField, string> = {
   encounter: "Encounter",
-  place: "Where they stand",
-  positions: "Encounter positions",
+  place: "Place",
   meet_dialog: "What they say when met",
   tags: "Tags",
   rewards: "Step rewards",
@@ -734,10 +730,16 @@ function StepsGrid({
     return e ? (e.name ?? e.id) : `(missing) ${id}`;
   };
 
+  const mapName = (id: string) => maps.find((m) => m.id === id)?.name ?? id;
   const personAt = (npcId: string) => {
     const [first, ...rest] = placesOf(npcId, data.maps);
     if (!first) return dungeonOf(npcId, data.dungeons) ? "in a dungeon" : "not placed";
-    return `${maps.find((m) => m.id === first.map)?.name ?? first.map} ${first.col},${first.row}${rest.length ? ` +${rest.length}` : ""}`;
+    return `${mapName(first.map)} ${first.col},${first.row}${rest.length ? ` +${rest.length}` : ""}`;
+  };
+  const placeText = (s: QuestStep) => {
+    const spots = goalSpots({ ...s }).map((p) => `${p.col},${p.row}`).join(" · ");
+    if (!s.map_id) return s.kind === "kill" ? "anywhere" : "(choose…)";
+    return `${mapName(s.map_id)} ${spots || (s.kind === "kill" ? "(random)" : "(choose the spot…)")}`;
   };
 
   const cols: StepCol[] = [
@@ -899,72 +901,17 @@ function StepsGrid({
     },
     // ── Where ──
     {
-      key: "map",
+      key: "place",
       group: "Where",
-      label: "Map",
-      hint: "Map the step takes place on. retrieve / discover need one; meet → the map the person stands on (choose the cell under Stands / spawns at); reach / clear_dungeon leave it blank.",
-      w: 190,
-      cell: (s, i) =>
-        NO_MAP.has(s.kind) && !s.map_id ? (
-          DASH
-        ) : (
-          <MapPickerField
-            className="[&>button]:rounded-none [&>button]:border-0 [&>button]:bg-transparent"
-            title="Step map"
-            value={s.map_id ?? ""}
-            maps={maps}
-            allowNone
-            noneLabel="(no map)"
-            onChange={(id) =>
-              onUpdateStep(i, {
-                location_kind: id ? "map" : undefined,
-                map_id: id || undefined,
-              })
-            }
-          />
-        ),
-    },
-    {
-      key: "col",
-      group: "Where",
-      label: "Col",
-      hint: "Cell column on the map (retrieve: where the item appears; discover: the spot to find; meet: where the person stands while the adventure runs, blank = where they live).",
-      w: 52,
-      cell: (s, i) =>
-        USES_CELL.has(s.kind)
-          ? intCell(s.col, s.kind === "meet" ? "" : 0, 0, (n) => onUpdateStep(i, { col: n }))
-          : DASH,
-    },
-    {
-      key: "row",
-      group: "Where",
-      label: "Row",
-      hint: "Cell row on the map.",
-      w: 52,
-      cell: (s, i) =>
-        USES_CELL.has(s.kind)
-          ? intCell(s.row, s.kind === "meet" ? "" : 0, 0, (n) => onUpdateStep(i, { row: n }))
-          : DASH,
-    },
-    {
-      key: "positions",
-      group: "Where",
-      label: "Stands / spawns at",
-      hint: "meet → where the person stands while the adventure runs: click to choose. Blank = where they live. kill → authored cells where encounter copies spawn, in order; blank = random.",
-      w: 150,
+      label: "Place",
+      hint: "Click to choose it on a map. meet → where the person stands while the adventure runs. kill → where the fights appear (blank spots are random). retrieve → where the item lies. discover → the cell to walk onto.",
+      w: 230,
       cell: (s, i) =>
         s.kind === "meet" && s.npc_id
-          ? drawerCell(i, "place", s.col !== undefined && s.row !== undefined && s.map_id ? `${s.col},${s.row}` : personAt(s.npc_id), meetPlaceProblem({ ...s }, data) === null)
-          : s.kind === "kill"
-          ? drawerCell(
-              i,
-              "positions",
-              s.positions?.length
-                ? s.positions.map((p) => `${p.col},${p.row}`).join(" · ")
-                : "random",
-              !!s.positions?.length,
-            )
-          : DASH,
+          ? drawerCell(i, "place", s.col !== undefined && s.row !== undefined && s.map_id ? `${mapName(s.map_id)} ${s.col},${s.row}` : personAt(s.npc_id), meetPlaceProblem({ ...s }, data) === null)
+          : goalSpotUse(s.kind)
+            ? drawerCell(i, "place", placeText(s), goalPlaceProblem({ ...s }, data.maps) === null)
+            : DASH,
     },
     // ── Extras ──
     {
@@ -1071,6 +1018,7 @@ function StepsGrid({
               const border = "border-b border-b-parchment/10";
               const missing = missingFields(s);
               if (meetPlaceProblem({ ...s }, data)) missing.push("their place");
+              if (goalPlaceProblem({ ...s }, data.maps)) missing.push("a place");
               return (
                 <tr key={`${s.id}-${i}`} className={bg}>
                   <td className={`sticky left-0 z-10 ${bg} ${border} border-r border-r-parchment/15 px-2 py-1`}>
@@ -1145,20 +1093,12 @@ function StepsGrid({
             </div>
           ) : drawer.field === "place" ? (
             <div className="mt-2">
-              <PersonPlace
-                moduleId={moduleId}
-                step={{ ...openStep }}
-                beatId={quest.id}
-                data={data}
-                onPlace={(at) => updateOpen({ location_kind: undefined, map_id: undefined, col: undefined, row: undefined, ...withSpot({}, at) })}
-              />
+              {openStep.kind === "meet" ? (
+                <PersonPlace moduleId={moduleId} step={{ ...openStep }} beatId={quest.id} data={data} onPlace={(at) => updateOpen({ ...NOWHERE, ...withSpot({}, at) })} />
+              ) : (
+                <GoalPlace moduleId={moduleId} step={{ ...openStep }} data={data} onChange={(fn) => updateOpen({ ...NOWHERE, ...fn({ ...openStep }) })} />
+              )}
             </div>
-          ) : drawer.field === "positions" ? (
-            <PositionsList
-              positions={openStep.positions ?? []}
-              count={typeof openStep.count === "number" ? openStep.count : 1}
-              onChange={(arr) => updateOpen({ positions: arr.length === 0 ? undefined : arr })}
-            />
           ) : drawer.field === "meet_dialog" ? (
             <textarea
               value={openStep.meet_dialog ?? ""}
@@ -1179,7 +1119,7 @@ function StepsGrid({
               <StepRewardsEditor
                 rewards={openStep.rewards}
                 items={items}
-                maps={maps}
+                maps={maps}                moduleId={moduleId}                data={data}
                 onUpdate={(rewards) => updateOpen({ rewards })}
               />
             </div>
@@ -1273,11 +1213,15 @@ function RewardsEditor({
   rewards,
   items,
   maps,
+  moduleId,
+  data,
   onUpdate,
 }: {
   rewards: Rewards | undefined;
   items: ItemSummary[];
   maps: MapSummary[];
+  moduleId: string;
+  data: StoryInput;
   onUpdate: (rewards: Rewards | undefined) => void;
 }) {
   const has = rewards !== undefined;
@@ -1380,7 +1324,8 @@ function RewardsEditor({
           <TileOpsList
             label="Tile changes"
             ops={r.tile_add ?? []}
-            maps={maps}
+            moduleId={moduleId}
+            data={data}
             withTileId={true}
             onChange={(arr) => patch({ tile_add: arr as TileAddOp[] })}
           />
@@ -1389,7 +1334,7 @@ function RewardsEditor({
               hidden map. Fires after the other rewards land. */}
           <TravelEditor
             travel={r.travel}
-            maps={maps}
+            moduleId={moduleId}            data={data}            maps={maps}
             when="at turn-in"
             onChange={(t) => patch({ travel: t })}
           />
@@ -1421,11 +1366,15 @@ function StepRewardsEditor({
   rewards,
   items,
   maps,
+  moduleId,
+  data,
   onUpdate,
 }: {
   rewards: StepRewards | undefined;
   items: ItemSummary[];
   maps: MapSummary[];
+  moduleId: string;
+  data: StoryInput;
   onUpdate: (rewards: StepRewards | undefined) => void;
 }) {
   const has = rewards !== undefined;
@@ -1506,7 +1455,8 @@ function StepRewardsEditor({
           <TileOpsList
             label="Tile changes"
             ops={r.tile_add ?? []}
-            maps={maps}
+            moduleId={moduleId}
+            data={data}
             withTileId={true}
             onChange={(arr) => patch({ tile_add: arr as TileAddOp[] })}
           />
@@ -1514,142 +1464,13 @@ function StepRewardsEditor({
               mid-quest "report back and get sent somewhere" beat. */}
           <TravelEditor
             travel={r.travel}
-            maps={maps}
+            moduleId={moduleId}            data={data}            maps={maps}
             when="when this step completes"
             onChange={(t) => patch({ travel: t })}
           />
         </div>
       ) : null}
     </fieldset>
-  );
-}
-
-// ── Encounter positions list (kill steps) ───────────────────────────
-//
-// Authored anchor cells for a kill step's spawn pass. Each row is a
-// (col, row) pair on the step's map; the runtime consumes them in
-// order — `positions[0]` for the first copy, `positions[1]` for the
-// second, etc. Copies beyond `positions.length` (or whose authored
-// cell isn't walkable at spawn time) fall back to random placement,
-// so a partial list is a valid mix of authored + random copies.
-//
-// The component shows a hint when `positions.length` doesn't match
-// `count` so the author notices a half-authored placement before
-// shipping the quest.
-
-function PositionsList({
-  positions,
-  count,
-  onChange,
-}: {
-  positions: Array<{ col: number; row: number }>;
-  count: number;
-  onChange: (next: Array<{ col: number; row: number }>) => void;
-}) {
-  const updateAt = (
-    idx: number,
-    patch: Partial<{ col: number; row: number }>,
-  ) => {
-    const next = positions.map((p) => ({ ...p }));
-    next[idx] = { ...next[idx], ...patch };
-    onChange(next);
-  };
-  const removeAt = (idx: number) => {
-    const next = positions.map((p) => ({ ...p }));
-    next.splice(idx, 1);
-    onChange(next);
-  };
-  const add = () => {
-    onChange([...positions, { col: 0, row: 0 }]);
-  };
-  // Help the author notice when authored count drifts from `count`.
-  // Over-authored (more positions than copies) silently truncates at
-  // spawn; under-authored copies fall back to random placement.
-  const drift =
-    positions.length === 0
-      ? null
-      : positions.length < count
-        ? `${count - positions.length} of ${count} copies will fall back to random placement.`
-        : positions.length > count
-          ? `${positions.length - count} extra position${positions.length - count === 1 ? "" : "s"} will be ignored (count is ${count}).`
-          : null;
-  return (
-    <div className="mt-2">
-      <div className="flex items-center justify-between">
-        <span className="text-xs uppercase tracking-wide text-parchment/75">
-          Encounter positions ({positions.length})
-        </span>
-        <button
-          type="button"
-          onClick={add}
-          className="rounded border border-ember/50 bg-ember/20 px-2 py-0.5 text-xs text-parchment hover:bg-ember/40"
-        >
-          + Add position
-        </button>
-      </div>
-      {positions.length === 0 ? (
-        <p className="mt-1 text-xs text-parchment/65">
-          No positions authored. Encounter copies spawn on random
-          walkable cells (historical behaviour).
-        </p>
-      ) : (
-        <ul className="mt-1 space-y-1">
-          {positions.map((p, i) => (
-            <li
-              key={i}
-              className="grid items-center gap-1 sm:grid-cols-[auto_5rem_5rem_1fr_auto]"
-            >
-              <span className="text-xs uppercase tracking-wide text-parchment/65">
-                #{i + 1}
-              </span>
-              <label className="block">
-                <span className="text-xs uppercase tracking-wide text-parchment/65">
-                  Col
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  value={p.col}
-                  onChange={(e) =>
-                    updateAt(i, {
-                      col: Math.max(0, Number(e.target.value) || 0),
-                    })
-                  }
-                  className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 font-mono text-[13px] text-parchment/90"
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs uppercase tracking-wide text-parchment/65">
-                  Row
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  value={p.row}
-                  onChange={(e) =>
-                    updateAt(i, {
-                      row: Math.max(0, Number(e.target.value) || 0),
-                    })
-                  }
-                  className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 font-mono text-[13px] text-parchment/90"
-                />
-              </label>
-              <span aria-hidden />
-              <button
-                type="button"
-                onClick={() => removeAt(i)}
-                className="self-end rounded border border-parchment/20 px-2 py-0.5 text-xs text-parchment/80 hover:border-ember/60 hover:bg-ember/30 hover:text-parchment"
-              >
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {drift ? (
-        <p className="mt-1 text-xs text-amber-200/85">{drift}</p>
-      ) : null}
-    </div>
   );
 }
 
@@ -1755,11 +1576,15 @@ function ItemsList({
 
 function TravelEditor({
   travel,
+  moduleId,
+  data,
   maps,
   when,
   onChange,
 }: {
   travel: TravelReward | undefined;
+  moduleId: string;
+  data: StoryInput;
   maps: MapSummary[];
   /** Copy for when the trip fires ("at turn-in", "when this step
    *  completes"). */
@@ -1772,16 +1597,13 @@ function TravelEditor({
         <span className="text-xs uppercase tracking-wide text-parchment/75">
           Travel (none)
         </span>
-        <button
-          type="button"
-          onClick={() =>
-            onChange({ map: maps[0]?.id ?? "", col: 0, row: 0 })
-          }
-          className="rounded border border-ember/50 bg-ember/20 px-2 py-0.5 text-xs text-parchment hover:bg-ember/40"
-          title={`Send the party to a map ${when}.`}
-        >
-          + Add
-        </button>
+        <SpotButton
+          label="+ Add"
+          title={`Where is the party sent ${when}?`}
+          use="arrive"
+          data={data}
+          onPick={(map, [at]) => onChange({ map, col: at.col, row: at.row })}
+        />
       </div>
     );
   }
@@ -1819,32 +1641,15 @@ function TravelEditor({
         Sends the party to this cell {when}. The player sees an
         announcement with the giver&apos;s message and a Travel button.
       </p>
-      <div className="mt-1 grid items-center gap-1 sm:grid-cols-[1fr_auto_auto]">
-        <MapPickerField
-          title="Travel destination"
-          value={travel.map}
-          maps={maps.map((m) =>
-            m.linkedFrom === 0 ? { ...m, note: "hidden — no links lead here" } : m,
-          )}
-          onChange={(id) => patch({ map: id })}
-        />
-        <input
-          type="number"
-          min={0}
-          value={travel.col}
-          onChange={(e) => patch({ col: Number(e.target.value) || 0 })}
-          placeholder="col"
-          className="w-16 rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
-          title="Landing column"
-        />
-        <input
-          type="number"
-          min={0}
-          value={travel.row}
-          onChange={(e) => patch({ row: Number(e.target.value) || 0 })}
-          placeholder="row"
-          className="w-16 rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
-          title="Landing row"
+      <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-parchment/85">
+        <span>{travel.map ? <SpotText moduleId={moduleId} maps={data.maps} at={travel} /> : "Nowhere yet"}</span>
+        <SpotButton
+          label="Change…"
+          title={`Where is the party sent ${when}?`}
+          use="arrive"
+          data={data}
+          spots={[travel]}
+          onPick={(map, [at]) => patch({ map, col: at.col, row: at.row })}
         />
       </div>
       <textarea
@@ -1896,13 +1701,15 @@ function TravelEditor({
 function TileOpsList({
   label,
   ops,
-  maps,
+  moduleId,
+  data,
   withTileId,
   onChange,
 }: {
   label: string;
   ops: Array<TileOp | TileAddOp>;
-  maps: MapSummary[];
+  moduleId: string;
+  data: StoryInput;
   withTileId: boolean;
   onChange: (next: Array<TileOp | TileAddOp>) => void;
 }) {
@@ -1919,8 +1726,8 @@ function TileOpsList({
     next.splice(idx, 1);
     onChange(next);
   };
-  const add = () => {
-    const base: TileOp = { map: maps[0]?.id ?? "", col: 0, row: 0 };
+  const add = (map: string, at: { col: number; row: number }) => {
+    const base: TileOp = { map, col: at.col, row: at.row };
     if (withTileId) onChange([...ops, { ...base, tile_id: "" }]);
     else onChange([...ops, base]);
   };
@@ -1930,55 +1737,31 @@ function TileOpsList({
         <span className="text-xs uppercase tracking-wide text-parchment/75">
           {label} ({ops.length})
         </span>
-        <button
-          type="button"
-          onClick={add}
-          className="rounded border border-ember/50 bg-ember/20 px-2 py-0.5 text-xs text-parchment hover:bg-ember/40"
-        >
-          + Add
-        </button>
+<SpotButton label="+ Add" title="Which cell changes?" use="tile" data={data} onPick={(map, [at]) => add(map, at)} />
       </div>
       {ops.length === 0 ? (
         <p className="mt-1 text-xs text-parchment/65">(none)</p>
       ) : (
         <ul className="mt-1 space-y-1">
           {ops.map((op, i) => {
-            const mapKnown = maps.some((m) => m.id === op.map);
             const asAdd = op as TileAddOp;
             return (
               <li
                 key={i}
                 className={`grid items-center gap-1 ${
                   withTileId
-                    ? "sm:grid-cols-[1fr_auto_auto_1fr_auto]"
-                    : "sm:grid-cols-[1fr_auto_auto_auto]"
+                    ? "sm:grid-cols-[1fr_auto_1fr_auto]"
+                    : "sm:grid-cols-[1fr_auto_auto]"
                 }`}
               >
-                <MapPickerField
-                  title="Tile change map"
-                  value={op.map}
-                  maps={maps}
-                  onChange={(id) => updateAt(i, { map: id })}
-                />
-                <input
-                  type="number"
-                  value={op.col}
-                  onChange={(e) =>
-                    updateAt(i, { col: Number(e.target.value) || 0 })
-                  }
-                  placeholder="col"
-                  className="w-16 rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
-                  title="col"
-                />
-                <input
-                  type="number"
-                  value={op.row}
-                  onChange={(e) =>
-                    updateAt(i, { row: Number(e.target.value) || 0 })
-                  }
-                  placeholder="row"
-                  className="w-16 rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
-                  title="row"
+                <span className="text-[13px] text-parchment/85">{op.map ? <SpotText moduleId={moduleId} maps={data.maps} at={op} /> : "Nowhere yet"}</span>
+                <SpotButton
+                  label="Change…"
+                  title="Which cell changes?"
+                  use="tile"
+                  data={data}
+                  spots={[op]}
+                  onPick={(map, [at]) => updateAt(i, { map, col: at.col, row: at.row })}
                 />
                 {withTileId ? (
                   <input

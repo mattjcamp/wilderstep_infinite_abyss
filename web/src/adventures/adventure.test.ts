@@ -94,6 +94,9 @@ describe("adventures", () => {
     expect(withOpensAfter(q, "slay", false).start_triggers).toBeUndefined();
     expect(withOpensAfter(q, "slay", true).start_triggers).toHaveLength(1);
     expect(withGoalKind({ id: "s", name: "S", kind: "kill", encounter_id: "ogre", count: 2 }, "meet")).toEqual({ id: "s", name: "S", kind: "meet" });
+    // A place to reach that becomes a fight stays where it was.
+    const here = { id: "s", name: "S", location_kind: "map", map_id: "town" };
+    expect(withGoalKind({ ...here, kind: "discover", col: 1, row: 2 }, "kill")).toEqual({ ...here, kind: "kill", positions: [{ col: 1, row: 2 }] });
   });
 
   it("moves and deletes beats, leaving no link to a deleted one", () => {
