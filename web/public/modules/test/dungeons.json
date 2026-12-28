@@ -1,3 +1,48 @@
 {
-  "dungeons": []
+  "dungeons": [
+    {
+      "id": "bandits_hideout",
+      "name": "The Bandit's Hideout",
+      "description": "A makeshift hideout dug out of the side of the mountain",
+      "tags": [],
+      "style": "cavern",
+      "difficulty": "normal",
+      "size": {
+        "width": 16,
+        "height": 16
+      },
+      "torch_density": 0.1,
+      "locked_doors": 0.1,
+      "doors": 0.1,
+      "pits": 0.1,
+      "pit_falls": true,
+      "traps": 0.35,
+      "objects": 0.25,
+      "floor_variety": 0,
+      "wall_decor": 0.25,
+      "loot": {
+        "chest_item": "treasure_chest",
+        "chest_frequency": 0.25
+      },
+      "bottom_exit": "opening",
+      "vault_key": "iron_key",
+      "levels": [
+        {
+          "id": "bandits_hideout_l1",
+          "name": "Level 1",
+          "depth": 1
+        },
+        {
+          "id": "bandits_hideout_l2",
+          "name": "Level 2",
+          "depth": 2
+        },
+        {
+          "id": "bandits_hideout_l3",
+          "name": "Level 3",
+          "depth": 3
+        }
+      ]
+    }
+  ]
 }

@@ -35,9 +35,100 @@
               "map_id": "town_hallowmere_overview"
             }
           ]
+        },
+        {
+          "id": "investigate_ottos_inn",
+          "name": "Investigate Otto's Inn",
+          "description": "We encountered a group of bandits at Otto's Inn",
+          "tags": [],
+          "start_triggers": [
+            {
+              "kind": "quest_done",
+              "quest_id": "find_richard_to_learn_more_about_the_tra"
+            }
+          ],
+          "steps": [
+            {
+              "id": "investigate_ottos_inn_goal",
+              "name": "Investigate Otto's Inn",
+              "kind": "meet",
+              "npc_id": "sigrid",
+              "location_kind": "map",
+              "map_id": "otto_inn_1",
+              "col": 1,
+              "row": 18,
+              "meet_dialog": "Hi, I've heard that you are looking for those bandits? I saw them here last night drinking. They were definitely up to no good, I could see it in there eyes. They left in a hurry before the mutton was served and now we hear that the Trade Seal is missing! My guess is that they must have take the Seal to their hideout up in the mountain north of here."
+            }
+          ],
+          "learned": "The bandits were running off with the Trade Seal before we stopped them",
+          "rewards": {
+            "xp": 100,
+            "gold": 50
+          }
+        },
+        {
+          "id": "attack_the_bandits_hideout",
+          "name": "Attack the Bandit's Hideout",
+          "description": "Investigate the Bandit's Hideout north of Hallowmere",
+          "tags": [],
+          "start_triggers": [
+            {
+              "kind": "quest_done",
+              "quest_id": "investigate_ottos_inn"
+            }
+          ],
+          "steps": [
+            {
+              "id": "attack_the_bandits_hideout_goal",
+              "name": "Attack the Bandit's Hideout",
+              "kind": "reach",
+              "dungeon_id": "bandits_hideout"
+            }
+          ],
+          "rewards": {
+            "xp": 200,
+            "gold": 50
+          }
+        },
+        {
+          "id": "defeat_the_bandits_and_retrieve_the_seal",
+          "name": "Defeat the Bandits and retrieve the seal",
+          "description": "Seek out the bandits, destroy them and retrieve the Trade Seal",
+          "tags": [],
+          "start_triggers": [
+            {
+              "kind": "quest_done",
+              "quest_id": "attack_the_bandits_hideout"
+            }
+          ],
+          "steps": [
+            {
+              "id": "defeat_the_bandits_and_retrieve_the_seal_goal",
+              "name": "Defeat the Bandits and retrieve the seal",
+              "kind": "kill",
+              "encounter_id": "bandit_ambush"
+            }
+          ],
+          "rewards": {
+            "xp": 200,
+            "gold": 100
+          }
         }
       ],
-      "cast": [],
+      "cast": [
+        {
+          "ref": "map:town_hallowmere_overview"
+        },
+        {
+          "ref": "npc:sigrid"
+        },
+        {
+          "ref": "map:otto_inn_1"
+        },
+        {
+          "ref": "dungeon:bandits_hideout"
+        }
+      ],
       "premise": "The Trade Seal is missing and now the townspeople cannot sell their wares at The Keep's market",
       "stakes": "The town starves",
       "villain": {
