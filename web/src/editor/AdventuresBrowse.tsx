@@ -25,6 +25,7 @@ import {
   GOAL_KINDS,
   goalText,
   linkedRefs,
+  meetBeat,
   linksFromBeats,
   newBeat,
   normalizeAdventure,
@@ -46,6 +47,7 @@ import {
 } from "@/adventures/adventure";
 import { oldBeats, questsFromAdventures, slug } from "@/adventures/beats";
 import { whereabouts, withSpot } from "@/adventures/placing";
+import { wordsWhenMet, type MeetBeat } from "@/play/meetWords";
 import { discardDraft, hasDraft, loadDraft } from "@/data_model/draft";
 import { MODELS } from "@/data_model/models";
 import { inheritedRecords } from "@/data_model/ownRecords";
@@ -604,10 +606,7 @@ function Beats({ a, change, createRecord, ctx, settings }: ViewProps & { setting
                     save={(fn) => editBeat(b.id, (x) => ({ ...x, steps: [fn(stepsOf(x)[0] ?? { id: `${b.id}_goal`, name: str(x.name), kind: "meet" })] }))} />
                 )}
                 <Field label="In the quest log" hint="What the party has to do, and why"><Text rows={2} value={str(b.description)} onSave={(t) => editBeat(b.id, (x) => ({ ...x, description: t }))} /></Field>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Before" hint="Said by whoever gives it"><Text rows={3} value={str(b.start_dialog)} onSave={(t) => editBeat(b.id, (x) => ({ ...x, start_dialog: t }))} /></Field>
-                  <Field label="After" hint="Said when it is handed in"><Text rows={3} value={str(b.end_dialog)} onSave={(t) => editBeat(b.id, (x) => ({ ...x, end_dialog: t }))} /></Field>
-                </div>
+                <Lines beat={b} said={meetBeat(b, graph)} data={data} save={(fn) => editBeat(b.id, fn)} />
                 <Field label="What the party learns" hint="In the quest log once the beat is done"><Text value={b.learned ?? ""} onSave={(t) => editBeat(b.id, (x) => ({ ...x, learned: t || undefined }))} /></Field>
                 <div className="flex flex-wrap items-end gap-3">
                   <Field label="Opens after another beat">
@@ -631,6 +630,30 @@ function Beats({ a, change, createRecord, ctx, settings }: ViewProps & { setting
         <input className={`${input} max-w-xs`} value={name} onChange={(e) => setName(e.target.value)} placeholder="Name of a new beat" aria-label="Name of a new beat" />
         <button type="submit" className={btn} disabled={!name.trim()}>+ Add beat</button>
       </form>
+    </div>
+  );
+}
+
+/** What is said about a beat, asked for by who says it (play/meetWords.ts). */
+function Lines({ beat, said, data, save }: { beat: Rec; said: MeetBeat; data: StoryInput; save: (fn: (b: Rec) => Rec) => void }) {
+  const steps = stepsOf(beat);
+  const step = steps.length === 1 && steps[0].kind === "meet" ? steps[0] : undefined;
+  const who = step?.npc_id ? refName(`npc:${str(step.npc_id)}`, data) : "the person they meet";
+  const nobody = "Nobody gives this beat, so this isn't said in the game";
+  const words = step ? wordsWhenMet(str(step.meet_dialog), said) : "";
+  const saveMet = (t: string) => save((b) => {
+    const next: Rec = { ...b, steps: stepsOf(b).map((s) => ({ ...s, meet_dialog: t || undefined })) };
+    // The start dialog was speaking for them; the line has its own place now.
+    if (!said.given && !said.posted) delete next.start_dialog;
+    return next;
+  });
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {step ? <Field label={`What ${who} says when met`} hint="The party hears this when they talk"><Text rows={3} value={words} onSave={saveMet} /></Field> : null}
+      {!step || said.given || said.posted ? (
+        <Field label="Before" hint={said.given ? "Said by whoever gives it" : said.posted ? "Written on the notice board" : nobody}><Text rows={3} value={str(beat.start_dialog)} onSave={(t) => save((b) => ({ ...b, start_dialog: t }))} /></Field>
+      ) : null}
+      <Field label={step && !said.given ? `What ${who} says after that` : "After"} hint={said.given ? "Said when it is handed in" : step ? "Each time the party talks to them again" : nobody}><Text rows={3} value={str(beat.end_dialog)} onSave={(t) => save((b) => ({ ...b, end_dialog: t }))} /></Field>
     </div>
   );
 }

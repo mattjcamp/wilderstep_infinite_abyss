@@ -109,6 +109,7 @@
               "name": "Step 1 Find Bjorn",
               "kind": "meet",
               "npc_id": "bjorn",
+              "meet_dialog": "Thank you, friends! I thought I'd rot in that cell.",
               "description": "Find where Bjorn is being held and free him"
             }
           ],

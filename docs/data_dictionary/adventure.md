@@ -39,4 +39,4 @@ List order is story order for the designer. What starts a beat in the game is it
 
 ## Checks
 
-The page lists what an adventure still needs: no premise or villain, a villain with no fight, a fight nobody is sent to, a beat with no goal, text or way to start, two beats with one id, a main adventure that no beat ends, a prisoner nobody looks for, and links to records that are missing, unplaced or unreachable.
+The page lists what an adventure still needs: no premise or villain, a villain with no fight, a fight nobody is sent to, a beat with no goal, text or way to start, someone to meet who has nothing to say about the beat, two beats with one id, a main adventure that no beat ends, a prisoner nobody looks for, and links to records that are missing, unplaced or unreachable.

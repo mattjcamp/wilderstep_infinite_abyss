@@ -13,6 +13,7 @@
 
 import { questsFromAdventures, slug } from "./beats";
 import { meetPlaceProblem } from "./placing";
+import { wordsWhenMet, type MeetBeat } from "../play/meetWords";
 import { deriveStoryGraph, EMPTY_ANNOTATIONS, type StoryGraph, type StoryInput, type StoryNode } from "../story/derive";
 
 type Rec = Record<string, unknown>;
@@ -145,6 +146,25 @@ export function goalText(step: Rec, input: StoryInput): string {
 }
 
 export const stepsOf = (quest: Rec | undefined): Rec[] => arr(quest?.steps);
+
+/** Who says a beat's lines (play/meetWords.ts). */
+export function meetBeat(beat: Rec, g: StoryGraph): MeetBeat {
+  return {
+    given: g.edges.some((e) => e.rel === "gives" && e.to === `quest:${str(beat.id)}`),
+    posted: Array.isArray(beat.boards) && beat.boards.length > 0,
+    start: str(beat.start_dialog),
+    end: str(beat.end_dialog),
+  };
+}
+
+/** The name of someone the party must meet who has nothing to say about it. */
+function silentMeeting(beat: Rec, g: StoryGraph, input: StoryInput): string | null {
+  for (const s of stepsOf(beat)) {
+    const npc = s.kind === "meet" ? input.npcs.find((n) => n.id === field(s, "npc_id")) : undefined;
+    if (npc && !wordsWhenMet(str(s.meet_dialog), meetBeat(beat, g))) return str(npc.name) || str(npc.id);
+  }
+  return null;
+}
 
 /** How a beat opens, in words, from the game data. */
 export function openings(questId: string, quest: Rec, g: StoryGraph, input: StoryInput): string[] {
@@ -303,6 +323,8 @@ export function adventureChecks(a: Adventure, all: readonly Adventure[], g: Stor
         add("beats", `${name}: pick the exact spot for "${goalText(s, input)}" in its settings.`);
       }
     }
+    const quiet = silentMeeting(q, g, input);
+    if (quiet) add("beats", `${name}: write what ${quiet} says when met.`);
     if (!str(q.description) && !str(q.start_dialog)) add("beats", `${name} has no text telling the party what to do.`);
   }
 

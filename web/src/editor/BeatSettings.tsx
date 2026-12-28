@@ -1244,7 +1244,7 @@ function QuestDialogEditor({
         {givenBy.length ? (
           <>Given by {givenBy.join(", ")}.</>
         ) : (
-          <>No NPC gives this beat. To add one, set the Quest on an NPC&apos;s cell in the Map Editor.</>
+          <>No NPC gives this beat, so whoever the party meets for it says the start dialog when met (unless the step has a Meet line) and the end dialog after that. To add a giver, set the Quest on an NPC&apos;s cell in the Map Editor.</>
         )}
       </p>
       <div className="mt-2 grid gap-2">
