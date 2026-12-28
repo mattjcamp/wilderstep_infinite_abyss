@@ -66,6 +66,16 @@ Kill steps spawn `count` copies of the named encounter on the step's map. By def
 
 With this authoring, the three rat encounters appear at the three named cells when the quest is accepted. If only two positions are listed for a count of three, the first two copies land at the authored cells and the third picks a random walkable cell. If an authored cell isn't walkable at spawn time (a wall got painted over it after the quest was authored, or another spawn consumed it first) that copy quietly falls back to random selection too — defensive against the map evolving after the quest was authored.
 
+### Where people stand (`meet`)
+
+Someone's home is the map cell that has them as its `npc`. A `meet` step with `map_id`, `col` and `row` gives them a spot of its own (`web/src/play/adventurePlaces.ts`):
+
+- They stand there from the moment the adventure's first beat is taken until the adventure ends (its `main_quest` beat, or all of its beats, turned in with none open). Their home cell is empty meanwhile, and a quest they give goes with them. The module's maps never change.
+- They appear at once when the party is already on that map. They leave a map when the party does.
+- Several spots in one adventure: the goal under way wins, then the last one done, then the first to come.
+- Two adventures that want the same person: the one that started first has them.
+- Someone who stands in several places (a generic villager) keeps those as well. If the cell is taken in play, they stand on the nearest free one.
+
 ### "Report back and get sent somewhere" (meet + travel)
 
 Steps complete on the spot — there's no per-step turn-in — so a mid-quest hand-off to the giver is a `meet` step on the giver's NPC with a `travel` reward. The `meet_dialog` plays, then the travel placard appears:
@@ -119,7 +129,7 @@ Open-ended enum. Anticipated values:
 | `"retrieve"` | Pick up an item stamped on a specific `(map_id, col, row)` cell | top-level `item_id` / `col` / `row` |
 | `"reach"` | Credited simply by arriving on a dungeon floor — the basis of "spelunking" quests. See *Spelunking (`reach`) steps* below. | `dungeon_id` (+ runtime-filled `dungeon_level`) |
 | `"discover"` | Step on a specific `(map_id, col, row)` cell — no marker, no item | top-level `map_id` / `col` / `row` |
-| `"meet"` | "Meet person" — talk to (bump) a specific NPC, on any map. The optional `meet_dialog` line is what the NPC says when the meeting credits, shown ahead of their usual dialog. An optional `map_id` only flags that map's entrances on the place placard. The step never holds where the person stands: that is the `npc` on a map cell. The beat's editor can place or move them ("Stands / spawns at"), which edits the module's maps. | top-level `npc_id` (npcs.json id), optional `meet_dialog` |
+| `"meet"` | "Meet person" — talk to (bump) a specific NPC, on any map. The optional `meet_dialog` line is what the NPC says when the meeting credits, shown ahead of their usual dialog. An optional `map_id` only flags that map's entrances on the place placard. With `map_id`, `col` and `row` together the person stands on that cell while the adventure runs; see *Where people stand (`meet`)* below. | top-level `npc_id` (npcs.json id), optional `meet_dialog`, optional `map_id` / `col` / `row` |
 | `"clear_dungeon"` | Clear **any** procedurally generated dungeon (every monster on every floor) after the quest is accepted. Hand-painted maps never count. Each clear counts once (at the same moment as the one-time "Dungeon Cleared!" bonus); the step completes when the tally reaches `count`. Progress persists in the save's `questStepKills`. | top-level `count` (default 1) |
 | `"fetch"` | *(legacy, unsupported)* Obtain an item and bring it back | `{ "item_id": "...", "count": 1 }` |
 | `"visit"` | *(legacy, unsupported — use `discover`)* Step on a specific map cell | `{ "map_id": "...", "col": 0, "row": 0 }` |

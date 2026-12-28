@@ -19,6 +19,7 @@
  *     (editor or /play) wires the same five callbacks.
  */
 
+import { freeCellNear } from "../play/adventurePlaces";
 import { randomReachableCell } from "./randomTeleport";
 import { planTapWalk, type TapCellKind } from "./tapWalk";
 import {
@@ -612,6 +613,9 @@ export type SimEvent =
    *  surface) — see {@link MapSimulation.removeNpc}. The host drops the
    *  NPC's overlay sprite at `pos`. */
   | { kind: "npc_removed"; npcId: string; pos: Position }
+  /** An NPC came onto the map while the party was on it — see
+   *  {@link MapSimulation.placeNpc}. The host adds their sprite. */
+  | { kind: "npc_placed"; npcId: string; pos: Position }
   /** Fired when the party passes a turn in place via {@link MapSimulation.waitTurn}
    *  (Space). A move emits `moved`; a wait emits this so the host can run
    *  per-turn effects (e.g. passive HP/MP regen on restful maps) for both
@@ -1983,6 +1987,37 @@ export class MapSimulation {
       }
     }
     return false;
+  }
+
+  /** Stand an NPC on `at`, or the nearest free cell: an adventure that
+   *  just started puts its people in place (play/adventurePlaces.ts).
+   *  With `move`, someone already on this map goes there from their
+   *  cell, taking the quest they give along; otherwise they are added.
+   *  False when there's no room. */
+  placeNpc(npcId: string, at: Position, opts: { move: boolean; questId?: string }): boolean {
+    if (this.disposed) return false;
+    let from: Position | null = null;
+    if (opts.move) {
+      this.grid.forEach((row, r) => row?.forEach((cell, c) => {
+        if (!from && cell?.npc === npcId) from = { col: c, row: r };
+      }));
+    }
+    const busy = new Set([this.pos, ...this.roamers, ...this.placedEncounters].map((p) => `${p.col},${p.row}`));
+    const to = freeCellNear(this.grid, at, (c, r) => busy.has(`${c},${r}`));
+    if (!to) return false;
+    const target = this.grid[to.row][to.col] as SimCell & { quest?: string };
+    const old = from ? (this.grid[(from as Position).row][(from as Position).col] as SimCell & { quest?: string }) : null;
+    const questId = old?.quest || opts.questId;
+    if (old) {
+      old.npc = "";
+      old.quest = "";
+    }
+    target.npc = npcId;
+    if (questId) target.quest = questId;
+    if (from) this.emit({ kind: "npc_moved", from, to, npcId, questId });
+    else this.emit({ kind: "npc_placed", npcId, pos: to });
+    this.emit({ kind: "state" });
+    return true;
   }
 
   requestNpcMove(npcId: string): boolean {

@@ -17,7 +17,7 @@
  */
 
 import { useMemo, useState, type ReactNode } from "react";
-import { dungeonOf, meetPlaceProblem, placesOf, type Place } from "@/adventures/placing";
+import { dungeonOf, meetPlaceProblem, placesOf, withSpot } from "@/adventures/placing";
 import type { StoryInput } from "@/story/derive";
 import { PersonPlace } from "./PersonPlace";
 import { LorePicker } from "./LorePicker";
@@ -300,15 +300,13 @@ function catalogs(data: StoryInput) {
 
 /** Every setting of one beat. `edit` saves a new version of it;
  *  `endsMain` makes it the one beat that ends the main adventure. */
-export function BeatSettings({ moduleId, beat, data, mapTagOrder, edit, endsMain, placePerson }: {
+export function BeatSettings({ moduleId, beat, data, mapTagOrder, edit, endsMain }: {
   moduleId: string;
   beat: Record<string, unknown>;
   data: StoryInput;
   mapTagOrder: string[];
   edit: (fn: (b: Record<string, unknown>) => Record<string, unknown>) => void;
   endsMain: (on: boolean) => void;
-  /** Put someone on a map cell (the module's maps, not the beat). */
-  placePerson: (npcId: string, at: Place) => void;
 }) {
   const quest = { ...beat, steps: Array.isArray(beat.steps) ? beat.steps : [] } as unknown as QuestRecord;
   const quests = data.quests as unknown as QuestRecord[];
@@ -353,7 +351,6 @@ export function BeatSettings({ moduleId, beat, data, mapTagOrder, edit, endsMain
         moduleId={moduleId}
         quest={quest}
         data={data}
-        placePerson={placePerson}
         items={data.items as unknown as ItemSummary[]}
         maps={maps}
         dungeons={dungeons}
@@ -377,7 +374,6 @@ function QuestEditor({
   moduleId,
   quest,
   data,
-  placePerson,
   items,
   maps,
   dungeons,
@@ -394,7 +390,6 @@ function QuestEditor({
   moduleId: string;
   quest: QuestRecord;
   data: StoryInput;
-  placePerson: (npcId: string, at: Place) => void;
   otherQuests: Array<{ id: string; name: string }>;
   items: ItemSummary[];
   maps: MapSummary[];
@@ -516,7 +511,6 @@ function QuestEditor({
         moduleId={moduleId}
         quest={quest}
         data={data}
-        placePerson={placePerson}
         existingTags={existingTags}
         items={items}
         maps={maps}
@@ -601,7 +595,7 @@ const DASH = <span className="block px-1.5 py-1 text-parchment/25">—</span>;
 
 /** Which step kinds use which kind-specific columns. */
 const USES_COUNT = new Set(["kill", "clear_dungeon"]);
-const USES_CELL = new Set(["retrieve", "discover"]);
+const USES_CELL = new Set(["retrieve", "discover", "meet"]);
 /** Kinds where the step's Map is meaningless (leave it blank). */
 const NO_MAP = new Set(["reach", "clear_dungeon"]);
 
@@ -664,7 +658,6 @@ function StepsGrid({
   moduleId,
   quest,
   data,
-  placePerson,
   existingTags,
   items,
   maps,
@@ -678,7 +671,6 @@ function StepsGrid({
   moduleId: string;
   quest: QuestRecord;
   data: StoryInput;
-  placePerson: (npcId: string, at: Place) => void;
   existingTags: string[];
   items: ItemSummary[];
   maps: MapSummary[];
@@ -726,7 +718,7 @@ function StepsGrid({
     </select>
   );
 
-  const intCell = (value: number | undefined, fallback: number, min: number, onChange: (v: number) => void) => (
+  const intCell = (value: number | undefined, fallback: number | "", min: number, onChange: (v: number) => void) => (
     <input
       type="number"
       min={min}
@@ -910,7 +902,7 @@ function StepsGrid({
       key: "map",
       group: "Where",
       label: "Map",
-      hint: "Map the step takes place on. retrieve / discover need one; meet uses it only to flag entrances (the person is placed under Stands / spawns at); reach / clear_dungeon leave it blank.",
+      hint: "Map the step takes place on. retrieve / discover need one; meet → the map the person stands on (choose the cell under Stands / spawns at); reach / clear_dungeon leave it blank.",
       w: 190,
       cell: (s, i) =>
         NO_MAP.has(s.kind) && !s.map_id ? (
@@ -936,11 +928,11 @@ function StepsGrid({
       key: "col",
       group: "Where",
       label: "Col",
-      hint: "Cell column on the map (retrieve: where the item appears; discover: the spot to find).",
+      hint: "Cell column on the map (retrieve: where the item appears; discover: the spot to find; meet: where the person stands while the adventure runs, blank = where they live).",
       w: 52,
       cell: (s, i) =>
         USES_CELL.has(s.kind)
-          ? intCell(s.col, 0, 0, (n) => onUpdateStep(i, { col: n }))
+          ? intCell(s.col, s.kind === "meet" ? "" : 0, 0, (n) => onUpdateStep(i, { col: n }))
           : DASH,
     },
     {
@@ -951,18 +943,18 @@ function StepsGrid({
       w: 52,
       cell: (s, i) =>
         USES_CELL.has(s.kind)
-          ? intCell(s.row, 0, 0, (n) => onUpdateStep(i, { row: n }))
+          ? intCell(s.row, s.kind === "meet" ? "" : 0, 0, (n) => onUpdateStep(i, { row: n }))
           : DASH,
     },
     {
       key: "positions",
       group: "Where",
       label: "Stands / spawns at",
-      hint: "meet → where the person stands: click to place or move them. kill → authored cells where encounter copies spawn, in order; blank = random.",
+      hint: "meet → where the person stands while the adventure runs: click to choose. Blank = where they live. kill → authored cells where encounter copies spawn, in order; blank = random.",
       w: 150,
       cell: (s, i) =>
         s.kind === "meet" && s.npc_id
-          ? drawerCell(i, "place", personAt(s.npc_id), meetPlaceProblem({ ...s }, data) === null)
+          ? drawerCell(i, "place", s.col !== undefined && s.row !== undefined && s.map_id ? `${s.col},${s.row}` : personAt(s.npc_id), meetPlaceProblem({ ...s }, data) === null)
           : s.kind === "kill"
           ? drawerCell(
               i,
@@ -1155,13 +1147,10 @@ function StepsGrid({
             <div className="mt-2">
               <PersonPlace
                 moduleId={moduleId}
-                npcId={openStep.npc_id ?? ""}
-                mapId={openStep.map_id}
+                step={{ ...openStep }}
+                beatId={quest.id}
                 data={data}
-                onPlace={(at) => {
-                  placePerson(openStep.npc_id ?? "", at);
-                  updateOpen({ location_kind: "map", map_id: at.map });
-                }}
+                onPlace={(at) => updateOpen({ location_kind: undefined, map_id: undefined, col: undefined, row: undefined, ...withSpot({}, at) })}
               />
             </div>
           ) : drawer.field === "positions" ? (

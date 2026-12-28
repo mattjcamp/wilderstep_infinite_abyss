@@ -1,11 +1,13 @@
 /**
- * Where people stand, for a "meet" goal. A beat only names the person;
- * their place is a cell of a map (`npc`), or a dungeon that holds them.
- * These let the beat's form show that place and change it.
+ * Where people stand, for a "meet" goal. Home is a cell of a map
+ * (`npc`) or a dungeon that holds them. A beat may give them a spot of
+ * its own, where they stand while the adventure runs (the step's
+ * `map_id`, `col`, `row`; the game's side is play/adventurePlaces.ts).
  *
  * Pure: no storage, no React.
  */
 
+import { spotOf } from "../play/adventurePlaces";
 import type { StoryInput } from "../story/derive";
 
 type Rec = Record<string, unknown>;
@@ -64,14 +66,6 @@ export function lifted(maps: readonly Rec[], npcId: string): { maps: Rec[]; ques
   };
 }
 
-/** Put a person on a free cell: they move there, or get one more place (see {@link lifted}). */
-export function withPersonAt(maps: readonly Rec[], npcId: string, to: Place): Rec[] {
-  const target = gridOf(maps.find((m) => m.id === to.map) ?? {})[to.row]?.[to.col];
-  if (blockedBecause(target)) return [...maps];
-  const { maps: rest, quest } = lifted(maps, npcId);
-  return rest.map((m) => editCell(m, to, (cell) => ({ ...cell, npc: npcId, ...(quest ? { quest } : {}) })));
-}
-
 /** Where everyone who has a place is, in a few words for a picker: "in Dale", "in 3 places", "in the dungeon Old Hall". */
 export function whereabouts(maps: readonly Rec[], dungeons: readonly Rec[] = []): Map<string, string> {
   const at = new Map<string, string[]>();
@@ -87,6 +81,12 @@ export function whereabouts(maps: readonly Rec[], dungeons: readonly Rec[] = [])
   return out;
 }
 
+/** A "meet" step whose person stands at a spot while the adventure runs, or at home again (null). */
+export function withSpot(step: Rec, at: Place | null): Rec {
+  const { col: _c, row: _r, map_id: _m, location_kind: _l, ...rest } = step;
+  return at ? { ...rest, location_kind: "map", map_id: at.map, col: at.col, row: at.row } : rest;
+}
+
 /** What's wrong with where a "meet" goal's person is, or null. */
 export function meetPlaceProblem(step: Rec, input: StoryInput): string | null {
   const id = typeof step.npc_id === "string" ? step.npc_id : "";
@@ -94,8 +94,14 @@ export function meetPlaceProblem(step: Rec, input: StoryInput): string | null {
   if (step.kind !== "meet" || !person || dungeonOf(id, input.dungeons)) return null;
   const name = String(person.name || id);
   const mapName = (mapId: unknown) => String(input.maps.find((m) => m.id === mapId)?.name || mapId);
+  const spot = spotOf(step);
+  if (spot) {
+    const cell = gridOf(input.maps.find((m) => m.id === spot.map) ?? {})[spot.row]?.[spot.col];
+    const blocked = cell?.npc === id ? null : blockedBecause(cell);
+    return blocked ? `${name} can't stand at (${spot.col}, ${spot.row}) in ${mapName(spot.map)}: ${blocked}.` : null;
+  }
   const at = placesOf(id, input.maps);
-  if (!at.length) return `${name} isn't placed on any map yet.`;
-  if (step.map_id && !at.some((p) => p.map === step.map_id)) return `The party should meet ${name} in ${mapName(step.map_id)}, but they stand in ${mapName(at[0].map)}.`;
+  if (!at.length) return `${name} isn't on any map: choose where they stand in this adventure.`;
+  if (step.map_id && !at.some((p) => p.map === step.map_id)) return `The party should meet ${name} in ${mapName(step.map_id)}, but they live in ${mapName(at[0].map)}: choose where they stand in this adventure.`;
   return null;
 }

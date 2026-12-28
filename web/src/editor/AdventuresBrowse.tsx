@@ -45,7 +45,7 @@ import {
   type LinkModel,
 } from "@/adventures/adventure";
 import { oldBeats, questsFromAdventures, slug } from "@/adventures/beats";
-import { whereabouts, withPersonAt, type Place } from "@/adventures/placing";
+import { whereabouts, withSpot } from "@/adventures/placing";
 import { discardDraft, hasDraft, loadDraft } from "@/data_model/draft";
 import { MODELS } from "@/data_model/models";
 import { inheritedRecords } from "@/data_model/ownRecords";
@@ -350,7 +350,6 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
           </div>
           <BeatSettings key={beat.id} moduleId={moduleId} beat={beat} data={data} mapTagOrder={mapTagOrder}
             edit={(fn) => edit("adventures", (rs) => editBeatIn(rs, beat.id, fn))}
-            placePerson={(npcId, at) => edit("maps", (ms) => withPersonAt(ms, npcId, at))}
             endsMain={(on) => edit("adventures", (rs) => withFinale(rs, beat.id, on))} />
         </section>
       ) : a ? (
@@ -601,8 +600,7 @@ function Beats({ a, change, createRecord, ctx, settings }: ViewProps & { setting
                 {steps.length > 1 ? (
                   <p className="text-[13px] text-parchment/65">This beat has {steps.length} goals. One goal per beat is easier to rearrange; edit them under All settings.</p>
                 ) : (
-                  <Goal step={steps[0]} beat={str(b.name)} data={data} createRecord={createRecord} moduleId={ctx.moduleId}
-                    placePerson={(npcId, at) => edit("maps", (ms) => withPersonAt(ms, npcId, at))}
+                  <Goal step={steps[0]} beat={str(b.name)} data={data} createRecord={createRecord} moduleId={ctx.moduleId} beatId={b.id}
                     save={(fn) => editBeat(b.id, (x) => ({ ...x, steps: [fn(stepsOf(x)[0] ?? { id: `${b.id}_goal`, name: str(x.name), kind: "meet" })] }))} />
                 )}
                 <Field label="In the quest log" hint="What the party has to do, and why"><Text rows={2} value={str(b.description)} onSave={(t) => editBeat(b.id, (x) => ({ ...x, description: t }))} /></Field>
@@ -637,9 +635,9 @@ function Beats({ a, change, createRecord, ctx, settings }: ViewProps & { setting
   );
 }
 
-function Goal({ step, beat, data, moduleId, save, createRecord, placePerson }: {
-  step: Rec | undefined; beat: string; data: StoryInput; moduleId: string; save: (fn: (s: Rec) => Rec) => void;
-  createRecord: ViewProps["createRecord"]; placePerson: (npcId: string, at: Place) => void;
+function Goal({ step, beat, beatId, data, moduleId, save, createRecord }: {
+  step: Rec | undefined; beat: string; beatId: string; data: StoryInput; moduleId: string; save: (fn: (s: Rec) => Rec) => void;
+  createRecord: ViewProps["createRecord"];
 }) {
   const s = step ?? { kind: "meet", name: beat };
   const kind = str(s.kind);
@@ -664,8 +662,7 @@ function Goal({ step, beat, data, moduleId, save, createRecord, placePerson }: {
       {hasMap ? <LinkPicker label={s.map_id ? `in ${refName(`map:${str(s.map_id)}`, data)}` : "Where…"} title="Where" models={["maps"]} data={data} onPick={setMap} /> : null}
       {kind === "kill" || kind === "clear_dungeon" ? <div className="w-20"><Field label="How many"><Num label="How many" value={Number(s.count ?? 1)} onSave={(n) => save((x) => ({ ...x, count: Math.max(1, n) }))} /></Field></div> : null}
       {kind === "meet" && s.npc_id ? (
-        <PersonPlace moduleId={moduleId} npcId={str(s.npc_id)} mapId={str(s.map_id)} data={data}
-          onPlace={(at) => { placePerson(str(s.npc_id), at); setMap(`map:${at.map}`); }} />
+        <PersonPlace moduleId={moduleId} step={s} beatId={beatId} data={data} onPlace={(at) => save((x) => withSpot(x, at))} />
       ) : null}
     </div>
   );
