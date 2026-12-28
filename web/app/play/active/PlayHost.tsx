@@ -46,6 +46,7 @@ import { LockDialogOverlay } from "@/editor/LockDialogOverlay";
 import { QuestDialogOverlay } from "@/editor/QuestDialogOverlay";
 import { itemList } from "@/play/questRewardText";
 import { PlayPartyScreenOverlay } from "./PlayPartyScreenOverlay";
+import { adventurePlaces, homesOf, questsGiven, spotOf, standInPlaces, type Spot } from "@/play/adventurePlaces";
 import {
   PlayQuestCelebration,
   isStickyCelebration,
@@ -1028,6 +1029,9 @@ interface LoadedCatalog {
    *  `obstructs` / `light_*` directly off the cells, all of which
    *  v2 already materializes inline on every painted cell. */
   allMaps: PlayMapRecord[];
+  /** Where a running adventure has put people, as they stand now (see
+   *  play/adventurePlaces.ts). Updated when a beat starts mid-map. */
+  places: Map<string, Spot>;
   /** Palette (map_tiles) — used for the destroy-lair fallback and
    *  cell-prototype hydration. */
   palette: PlayCell[];
@@ -3691,6 +3695,13 @@ export function PlayHost() {
           if (npcSprite) spriteKeys.add(npcSprite);
         }
       }
+      // People an adventure may bring here while the party is on the map.
+      for (const q of catalog.quests as unknown as Array<{ steps?: Array<Record<string, unknown>> }>) {
+        for (const s of q.steps ?? []) {
+          const npcSprite = spotOf(s)?.map === catalog.map.id ? npcsById.get(String(s.npc_id))?.sprite : undefined;
+          if (npcSprite) spriteKeys.add(npcSprite);
+        }
+      }
       // Boats are overlays drawn on top of the water they float on,
       // so boarding / leaving a boat never repaints a map cell (a
       // river piece stays a river piece). Preload every boat sprite:
@@ -3799,6 +3810,20 @@ export function PlayHost() {
          *  shadow reads as shadowed. Mirrors the MapEditor's
          *  `npcOverlays` rendering for parity between author + play. */
         npcOverlays: Map<string, Phaser.GameObjects.Image> = new Map();
+        addNpcOverlay(npcId: string, c: number, r: number) {
+          const npc = npcsById.get(npcId);
+          if (!npc?.sprite || !this.textures.exists(npc.sprite)) return;
+          const img = this.add
+            .image(c * TILE_SIZE + TILE_SIZE / 2, r * TILE_SIZE + TILE_SIZE / 2, npc.sprite)
+            .setOrigin(0.5)
+            .setDisplaySize(TILE_SIZE * 0.95, TILE_SIZE * 0.95)
+            .setDepth(75);
+          // "dance" NPCs sway in place for as long as the scene
+          // lives; the tween only touches `angle`, so wander
+          // slides / step-aside moves (which set x/y) still work.
+          if (normalizeNpcBehavior(npc.behavior) === "dance") startNpcDance(this.tweens, img);
+          this.npcOverlays.set(`${c},${r}`, img);
+        }
         /** Lair markers keyed "col,row" — the Spawn's `sprite` drawn over
          *  each cell whose `spawn` id resolves to a Spawn that has one,
          *  so the player can see where a lair is. Depth 65: above the
@@ -4407,29 +4432,8 @@ export function PlayHost() {
           // MapEditor render so authoring + play views agree.
           for (let r = 0; r < catalog.map.height; r++) {
             for (let c = 0; c < catalog.map.width; c++) {
-              const cell = catalog.map.grid[r][c];
-              const npcId = (cell as { npc?: string }).npc;
-              if (typeof npcId !== "string" || !npcId) continue;
-              const npcSprite = npcsById.get(npcId)?.sprite;
-              if (!npcSprite || !this.textures.exists(npcSprite)) {
-                continue;
-              }
-              const img = this.add
-                .image(
-                  c * TILE_SIZE + TILE_SIZE / 2,
-                  r * TILE_SIZE + TILE_SIZE / 2,
-                  npcSprite,
-                )
-                .setOrigin(0.5)
-                .setDisplaySize(TILE_SIZE * 0.95, TILE_SIZE * 0.95)
-                .setDepth(75);
-              // "dance" NPCs sway in place for as long as the scene
-              // lives; the tween only touches `angle`, so wander
-              // slides / step-aside moves (which set x/y) still work.
-              if (normalizeNpcBehavior(npcsById.get(npcId)?.behavior) === "dance") {
-                startNpcDance(this.tweens, img);
-              }
-              this.npcOverlays.set(`${c},${r}`, img);
+              const npcId = (catalog.map.grid[r][c] as { npc?: string }).npc;
+              if (typeof npcId === "string" && npcId) this.addNpcOverlay(npcId, c, r);
             }
           }
 
@@ -7134,6 +7138,11 @@ export function PlayHost() {
               }
               return;
             }
+            if (ev.kind === "npc_placed") {
+              this.addNpcOverlay(ev.npcId, ev.pos.col, ev.pos.row);
+              this.world?.relight();
+              return;
+            }
             if (ev.kind === "npc_moved") {
               // The kernel just drifted an NPC / quest giver from
               // one cell to another (50% wander roll on this turn).
@@ -8273,6 +8282,18 @@ export function PlayHost() {
         });
       }
       const fx = () => {
+        // The beat may put someone on this map; anyone it puts on
+        // another map stays in sight until the party leaves.
+        const cat = catalogRef.current;
+        const now = saveRef.current;
+        if (cat && now) {
+          for (const [npcId, spot] of adventurePlaces(cat.quests, now)) {
+            const was = cat.places.get(npcId);
+            if (spot.map !== cat.map.id || (was && was.map === spot.map && was.col === spot.col && was.row === spot.row)) continue;
+            const homes = homesOf(cat.allMaps).get(npcId) ?? 0;
+            if (simRef.current?.placeNpc(npcId, spot, { move: homes <= 1 || was?.map === spot.map, questId: questsGiven(cat.allMaps).get(npcId) })) cat.places.set(npcId, spot);
+          }
+        }
         // Newly-accepted quest may have kill-step / fetch-step targets
         // already painted on the current map — light them up, and
         // stamp any retrieve-step items onto this map (the helper
@@ -10076,9 +10097,14 @@ async function loadCatalog(save: WorldSave): Promise<LoadedCatalog> {
     // Silent — no chatter if the manifest read fails.
   }
 
+  // People an adventure under way has put somewhere (adventurePlaces.ts).
+  const places = adventurePlaces(questsDoc.quests ?? [], save);
+  standInPlaces(map.grid as unknown as SimGrid, map.id, places, homesOf(allMaps), questsGiven(allMaps));
+
   return {
     map,
     allMaps,
+    places,
     palette,
     characters,
     races: racesDoc.races ?? [],

@@ -17,7 +17,9 @@
  */
 
 import { useMemo, useState, type ReactNode } from "react";
+import { dungeonOf, meetPlaceProblem, placesOf, withSpot } from "@/adventures/placing";
 import type { StoryInput } from "@/story/derive";
+import { PersonPlace } from "./PersonPlace";
 import { LorePicker } from "./LorePicker";
 import { deleteRecordConfirmMessage } from "./editorShell";
 import { EncounterPicker, type EncounterPickerEntry } from "./EncounterPicker";
@@ -348,6 +350,7 @@ export function BeatSettings({ moduleId, beat, data, mapTagOrder, edit, endsMain
       <QuestEditor
         moduleId={moduleId}
         quest={quest}
+        data={data}
         items={data.items as unknown as ItemSummary[]}
         maps={maps}
         dungeons={dungeons}
@@ -370,6 +373,7 @@ export function BeatSettings({ moduleId, beat, data, mapTagOrder, edit, endsMain
 function QuestEditor({
   moduleId,
   quest,
+  data,
   items,
   maps,
   dungeons,
@@ -385,6 +389,7 @@ function QuestEditor({
 }: {
   moduleId: string;
   quest: QuestRecord;
+  data: StoryInput;
   otherQuests: Array<{ id: string; name: string }>;
   items: ItemSummary[];
   maps: MapSummary[];
@@ -503,7 +508,9 @@ function QuestEditor({
       </Panel>
 
       <StepsGrid
+        moduleId={moduleId}
         quest={quest}
+        data={data}
         existingTags={existingTags}
         items={items}
         maps={maps}
@@ -588,7 +595,7 @@ const DASH = <span className="block px-1.5 py-1 text-parchment/25">—</span>;
 
 /** Which step kinds use which kind-specific columns. */
 const USES_COUNT = new Set(["kill", "clear_dungeon"]);
-const USES_CELL = new Set(["retrieve", "discover"]);
+const USES_CELL = new Set(["retrieve", "discover", "meet"]);
 /** Kinds where the step's Map is meaningless (leave it blank). */
 const NO_MAP = new Set(["reach", "clear_dungeon"]);
 
@@ -617,9 +624,10 @@ function missingFields(step: QuestStep): string[] {
   return out;
 }
 
-type StepDrawerField = "encounter" | "positions" | "meet_dialog" | "tags" | "rewards";
+type StepDrawerField = "encounter" | "place" | "positions" | "meet_dialog" | "tags" | "rewards";
 const STEP_DRAWER_LABELS: Record<StepDrawerField, string> = {
   encounter: "Encounter",
+  place: "Where they stand",
   positions: "Encounter positions",
   meet_dialog: "What they say when met",
   tags: "Tags",
@@ -647,7 +655,9 @@ function describeStepRewards(r: StepRewards | undefined): string {
 }
 
 function StepsGrid({
+  moduleId,
   quest,
+  data,
   existingTags,
   items,
   maps,
@@ -658,7 +668,9 @@ function StepsGrid({
   onUpdateStep,
   onDeleteStep,
 }: {
+  moduleId: string;
   quest: QuestRecord;
+  data: StoryInput;
   existingTags: string[];
   items: ItemSummary[];
   maps: MapSummary[];
@@ -706,7 +718,7 @@ function StepsGrid({
     </select>
   );
 
-  const intCell = (value: number | undefined, fallback: number, min: number, onChange: (v: number) => void) => (
+  const intCell = (value: number | undefined, fallback: number | "", min: number, onChange: (v: number) => void) => (
     <input
       type="number"
       min={min}
@@ -720,6 +732,12 @@ function StepsGrid({
   const encounterName = (id: string) => {
     const e = encounters.find((x) => x.id === id);
     return e ? (e.name ?? e.id) : `(missing) ${id}`;
+  };
+
+  const personAt = (npcId: string) => {
+    const [first, ...rest] = placesOf(npcId, data.maps);
+    if (!first) return dungeonOf(npcId, data.dungeons) ? "in a dungeon" : "not placed";
+    return `${maps.find((m) => m.id === first.map)?.name ?? first.map} ${first.col},${first.row}${rest.length ? ` +${rest.length}` : ""}`;
   };
 
   const cols: StepCol[] = [
@@ -884,7 +902,7 @@ function StepsGrid({
       key: "map",
       group: "Where",
       label: "Map",
-      hint: "Map the step takes place on. retrieve / discover need one; meet uses it only to flag entrances; reach / clear_dungeon leave it blank.",
+      hint: "Map the step takes place on. retrieve / discover need one; meet → the map the person stands on (choose the cell under Stands / spawns at); reach / clear_dungeon leave it blank.",
       w: 190,
       cell: (s, i) =>
         NO_MAP.has(s.kind) && !s.map_id ? (
@@ -910,11 +928,11 @@ function StepsGrid({
       key: "col",
       group: "Where",
       label: "Col",
-      hint: "Cell column on the map (retrieve: where the item appears; discover: the spot to find).",
+      hint: "Cell column on the map (retrieve: where the item appears; discover: the spot to find; meet: where the person stands while the adventure runs, blank = where they live).",
       w: 52,
       cell: (s, i) =>
         USES_CELL.has(s.kind)
-          ? intCell(s.col, 0, 0, (n) => onUpdateStep(i, { col: n }))
+          ? intCell(s.col, s.kind === "meet" ? "" : 0, 0, (n) => onUpdateStep(i, { col: n }))
           : DASH,
     },
     {
@@ -925,17 +943,19 @@ function StepsGrid({
       w: 52,
       cell: (s, i) =>
         USES_CELL.has(s.kind)
-          ? intCell(s.row, 0, 0, (n) => onUpdateStep(i, { row: n }))
+          ? intCell(s.row, s.kind === "meet" ? "" : 0, 0, (n) => onUpdateStep(i, { row: n }))
           : DASH,
     },
     {
       key: "positions",
       group: "Where",
-      label: "Spawn at",
-      hint: "kill → authored cells where encounter copies spawn, in order. Blank = random. Click to edit.",
-      w: 96,
+      label: "Stands / spawns at",
+      hint: "meet → where the person stands while the adventure runs: click to choose. Blank = where they live. kill → authored cells where encounter copies spawn, in order; blank = random.",
+      w: 150,
       cell: (s, i) =>
-        s.kind === "kill"
+        s.kind === "meet" && s.npc_id
+          ? drawerCell(i, "place", s.col !== undefined && s.row !== undefined && s.map_id ? `${s.col},${s.row}` : personAt(s.npc_id), meetPlaceProblem({ ...s }, data) === null)
+          : s.kind === "kill"
           ? drawerCell(
               i,
               "positions",
@@ -1050,6 +1070,7 @@ function StepsGrid({
               const bg = i % 2 === 0 ? "bg-[#1a1a2e]" : "bg-[#1e1e33]";
               const border = "border-b border-b-parchment/10";
               const missing = missingFields(s);
+              if (meetPlaceProblem({ ...s }, data)) missing.push("their place");
               return (
                 <tr key={`${s.id}-${i}`} className={bg}>
                   <td className={`sticky left-0 z-10 ${bg} ${border} border-r border-r-parchment/15 px-2 py-1`}>
@@ -1121,6 +1142,16 @@ function StepsGrid({
                 The party clears the step by defeating this encounter the
                 number of times in the <strong>Count</strong> column.
               </p>
+            </div>
+          ) : drawer.field === "place" ? (
+            <div className="mt-2">
+              <PersonPlace
+                moduleId={moduleId}
+                step={{ ...openStep }}
+                beatId={quest.id}
+                data={data}
+                onPlace={(at) => updateOpen({ location_kind: undefined, map_id: undefined, col: undefined, row: undefined, ...withSpot({}, at) })}
+              />
             </div>
           ) : drawer.field === "positions" ? (
             <PositionsList

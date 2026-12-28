@@ -18,6 +18,8 @@
  * Pure: give it the module's merged data (Module Source `load()`).
  */
 
+import { spotOf } from "../play/adventurePlaces";
+
 export type StoryNodeKind =
   | "quest"
   | "person"
@@ -525,7 +527,13 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
       } else if (kind === "reach" && p("dungeon_id")) {
         edge(qn.id, dungeonNode(p("dungeon_id")).id, "delve into", "story");
       } else if (kind === "meet" && p("npc_id")) {
-        edge(qn.id, npcNode(p("npc_id")).id, "meet", "story");
+        const who = npcNode(p("npc_id"));
+        edge(qn.id, who.id, "meet", "story");
+        const spot = spotOf(s);
+        if (spot) {
+          who.at.push(spot);
+          edge(who.id, placeNode(spot.map).id, "in", "space");
+        }
       } else if (kind === "clear_dungeon") {
         if (p("dungeon_id")) edge(qn.id, dungeonNode(p("dungeon_id")).id, "clear", "story");
         else {

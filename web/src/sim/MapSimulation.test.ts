@@ -1844,6 +1844,26 @@ describe("MapSimulation.waitTurn — skip a turn in place", () => {
   });
 });
 
+describe("MapSimulation.placeNpc — an adventure starts", () => {
+  it("adds someone at the nearest free cell, or moves them with their quest", () => {
+    const grid = makeGrid();
+    const sim = makeSim({ grid, party: makeParty({ start_position: { col: 1, row: 2 } }), startAt: { col: 1, row: 2 } });
+    const events = captureEvents(sim);
+    const at = () => grid.flatMap((row, r) => row.flatMap((c, col) => (c.npc === "knut" ? [`${col},${r}/${c.quest ?? ""}`] : [])));
+
+    expect(sim.placeNpc("knut", { col: 3, row: 3 }, { move: false, questId: "job" })).toBe(true);
+    expect(at()).toEqual(["3,3/job"]);
+    expect(events.find((e) => e.kind === "npc_placed")).toMatchObject({ npcId: "knut", pos: { col: 3, row: 3 } });
+
+    // The party stands on the wanted cell: next to it is near enough.
+    expect(sim.placeNpc("knut", { col: 1, row: 2 }, { move: true })).toBe(true);
+    expect(at()).toHaveLength(1);
+    expect(at()[0]).toMatch(/\/job$/);
+    expect(at()[0]).not.toMatch(/^1,2/);
+    expect(events.find((e) => e.kind === "npc_moved")).toMatchObject({ npcId: "knut", from: { col: 3, row: 3 }, questId: "job" });
+  });
+});
+
 describe("MapSimulation.requestNpcMove — Ask to Move", () => {
   it("relocates a blocking NPC to the tile farthest from the party", () => {
     const grid = makeGrid();
