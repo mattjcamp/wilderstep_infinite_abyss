@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StoryInput } from "../story/derive";
-import { blockedBecause, lifted, meetPlaceProblem, placesOf, whereabouts, withSpot } from "./placing";
+import { blockedBecause, cellAt, lifted, meetPlaceProblem, placesOf, whereabouts, withSpot } from "./placing";
 
 const maps = [
   { id: "manor", name: "Manor", grid: [[{ id: "floor", npc: "mayor", quest: "job" }, { id: "floor" }]] },
@@ -23,6 +23,14 @@ describe("placing people", () => {
     expect(placed).toEqual({ ...step, location_kind: "map", map_id: "town", col: 0, row: 0 });
     expect(withSpot(placed, null)).toEqual(step);
     expect(blockedBecause({ id: "door", link: { map_id: "manor" } })).toMatch(/leads/);
+  });
+
+  it("finds the clicked cell when the picture is stretched and scrolled", () => {
+    // A 40 x 60 map drawn at 24 px a cell, shown 1060 px wide and scrolled down.
+    const box = { left: 100, top: -800, width: 1060, height: 1590 };
+    const click = (col: number, row: number) => cellAt({ x: box.left + (col + 0.5) * 26.5, y: box.top + (row + 0.5) * 26.5 }, box, 40, 60);
+    for (const [col, row] of [[0, 0], [23, 30], [23, 57], [39, 59]]) expect(click(col, row)).toEqual({ col, row });
+    expect(cellAt({ x: 1160, y: 790 }, box, 40, 60)).toEqual({ col: 39, row: 59 });
   });
 
   it("says where everyone stands", () => {

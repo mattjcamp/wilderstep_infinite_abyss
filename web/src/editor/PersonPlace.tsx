@@ -8,7 +8,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { blockedBecause, dungeonOf, placesOf, type Place } from "@/adventures/placing";
+import { blockedBecause, cellAt, dungeonOf, placesOf, type Place } from "@/adventures/placing";
 import { spotOf } from "@/play/adventurePlaces";
 import { spriteUrl } from "@/data_model/spriteUrl";
 import type { StoryInput } from "@/story/derive";
@@ -74,10 +74,10 @@ function MapCells({ map, npcs, picked, sprite, onPick }: { map: Rec; npcs: Rec[]
     };
   }, [grid, height, npcs, picked, sprite, width]);
   return (
-    <canvas ref={ref} width={width * CELL} height={height * CELL} aria-label={`Map of ${str(map.name) || str(map.id)}`} className="shrink-0 cursor-crosshair"
+    <canvas ref={ref} width={width * CELL} height={height * CELL} aria-label={`Map of ${str(map.name) || str(map.id)}`} className="shrink-0 cursor-crosshair [image-rendering:pixelated]"
       onClick={(e) => {
-        const box = e.currentTarget.getBoundingClientRect();
-        onPick(Math.floor((e.clientX - box.left) / CELL), Math.floor((e.clientY - box.top) / CELL));
+        const { col, row } = cellAt({ x: e.clientX, y: e.clientY }, e.currentTarget.getBoundingClientRect(), width, height);
+        onPick(col, row);
       }} />
   );
 }
