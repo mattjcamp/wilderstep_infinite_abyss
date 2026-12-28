@@ -3,8 +3,9 @@
 /**
  * Adventures — DM Mode page for the complete stories set in a module's
  * world (adventures.json, src/adventures/adventure.ts). The list shows
- * each adventure and what it still needs; opening one gives three
- * views: Overview (premise, villain, opening, ending), Beats (the
+ * each adventure and what it still needs; opening one gives four
+ * views: Overview (premise, villain, opening, ending), Storyboard (the
+ * Story Board, showing this adventure's cards), Beats (the
  * goals in order, stored in the adventure; "All settings" opens
  * BeatSettings for one of them) and Cast and places (links to game records, each
  * with a role).
@@ -53,7 +54,9 @@ import { spriteUrl } from "@/data_model/spriteUrl";
 import { records, storyInputFromModule, type StoryGraph, type StoryInput, type StoryNodeKind } from "@/story/derive";
 import { planMakeReal } from "@/story/makeReal";
 import { editDraftRecords, loadModuleWithDrafts, withRequirement } from "@/story/questEdits";
+import { STORY_DRAFT_KEY, STORY_FILE, storyHasDraft } from "@/story/storyFile";
 import { BeatSettings } from "./BeatSettings";
+import { StoryBoard, type StoryBoardScope } from "./StoryBoard";
 import { deleteRecordConfirmMessage, discardDraftConfirmMessage, DraftBanner } from "./editorShell";
 import { editorMapHref, editorModelHref, editorStorySimHref } from "./moduleRoutes";
 import { effectiveTagOrder } from "./mapTags";
@@ -61,7 +64,7 @@ import { matchesQuery, PickerDialogFrame } from "./PickerDialog";
 import { usePublishServer } from "./usePublishServer";
 
 type Rec = Record<string, unknown>;
-type Tab = AdventureCheck["tab"];
+type Tab = AdventureCheck["tab"] | "storyboard";
 /** Files this page may write: "Create" in a link picker makes the
  *  record in its own file's draft. */
 const EDITED = ["adventures", "maps", "dungeons", "npcs", "encounters", "items", "lore"] as const;
@@ -202,7 +205,7 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
   const router = useRouter();
   const params = useSearchParams();
   const openId = params.get("id") ?? "";
-  const tab = (["overview", "beats", "cast"].includes(params.get("tab") ?? "") ? params.get("tab") : "overview") as Tab;
+  const tab = (["overview", "storyboard", "beats", "cast"].includes(params.get("tab") ?? "") ? params.get("tab") : "overview") as Tab;
   const { available: canPublish } = usePublishServer();
   const beatId = params.get("beat") ?? "";
   const [base, setData] = useState<StoryInput | null>(null);
@@ -211,13 +214,19 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
   const [inheritedIds, setInheritedIds] = useState<ReadonlySet<string>>(new Set());
   const [firstTile, setFirstTile] = useState<Rec | undefined>(undefined);
   const [drafts, setDrafts] = useState<EditedModel[]>([]);
+  const [drawn, setDrawn] = useState(false);
+  // Bumped to make the storyboard re-read its files (after Publish).
+  const [boardRev, setBoardRev] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Draft writes run one after another: each reads the draft the last
   // one wrote.
   const queue = useRef<Promise<void>>(Promise.resolve());
 
-  const readDrafts = () => setDrafts(EDITED.filter((k) => hasDraft(moduleId, k)));
+  const readDrafts = () => {
+    setDrafts(EDITED.filter((k) => hasDraft(moduleId, k)));
+    setDrawn(storyHasDraft(moduleId));
+  };
   const load = async () => {
     const [m, layers] = await Promise.all([loadModuleWithDrafts(moduleId), getEditorModuleSource().loadModelLayers(moduleId, "adventures")]);
     setData(storyInputFromModule(m.data));
@@ -268,16 +277,20 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
   const publish = async () => {
     await queue.current;
     if (oldBeats(raw).length) return window.alert("Not published: some beats can't be read. Restore adventures.json from git first.");
-    const files = EDITED.filter((k) => hasDraft(moduleId, k));
-    if (!window.confirm(`Publish these files of ${moduleId}?\n\n${files.map((k) => MODELS[k].fileName).join("\n")}\n\nThis includes any unpublished changes made to them on other pages.`)) return;
+    const files = [
+      ...EDITED.filter((k) => hasDraft(moduleId, k)).map((key) => ({ key: key as string, fileName: MODELS[key].fileName })),
+      ...(storyHasDraft(moduleId) ? [{ key: STORY_DRAFT_KEY, fileName: STORY_FILE }] : []),
+    ];
+    if (!window.confirm(`Publish these files of ${moduleId}?\n\n${files.map((f) => f.fileName).join("\n")}\n\nThis includes any unpublished changes made to them on other pages.`)) return;
     setBusy(true);
     try {
       const items: PublishItem[] = [];
-      for (const k of files) items.push({ kind: "model", moduleId, modelKey: k, fileName: MODELS[k].fileName, content: await loadDraft(moduleId, k) });
+      for (const f of files) items.push({ kind: "model", moduleId, modelKey: f.key, fileName: f.fileName, content: await loadDraft(moduleId, f.key) });
       const { results } = await publishItems(items);
-      results.forEach((r, i) => r.ok && discardDraft(moduleId, files[i]));
-      const failed = results.flatMap((r, i) => (r.ok ? [] : [`${MODELS[files[i]].fileName}: ${r.error}`]));
+      results.forEach((r, i) => r.ok && discardDraft(moduleId, files[i].key));
+      const failed = results.flatMap((r, i) => (r.ok ? [] : [`${files[i].fileName}: ${r.error}`]));
       await load();
+      setBoardRev((n) => n + 1);
       if (failed.length) window.alert(`Couldn't publish:\n${failed.join("\n")}`);
     } catch (e) {
       window.alert(`Publish error: ${e instanceof Error ? e.message : String(e)}`);
@@ -291,6 +304,7 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
     await queue.current;
     discardDraft(moduleId, "adventures");
     await load();
+    setBoardRev((n) => n + 1);
   };
 
   const unread = oldBeats(raw);
@@ -304,7 +318,7 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
   };
 
   return (
-    <div className={beat ? "p-4" : "max-w-5xl p-4"}>
+    <div className={beat || (a && tab === "storyboard") ? "p-4" : "max-w-5xl p-4"}>
       <header className="flex flex-wrap items-center gap-2">
         {a ? <button type="button" className={btn} onClick={() => go("")}>← All adventures</button> : null}
         <h1 className="mr-auto font-display text-3xl text-parchment">{a ? a.name : "Adventures"}</h1>
@@ -313,9 +327,9 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
             title={inheritedIds.has(a.id) ? "It comes from another module: delete it there" : undefined}>Delete</button>
         ) : null}
         {drafts.includes("adventures") ? <button type="button" className={btn} onClick={() => void discard()}>Discard draft</button> : null}
-        {canPublish && drafts.length ? <button type="button" className={`${btn} bg-ember/40`} disabled={busy} onClick={() => void publish()}>{busy ? "Publishing…" : "Publish"}</button> : null}
+        {canPublish && (drafts.length || drawn) ? <button type="button" className={`${btn} bg-ember/40`} disabled={busy} onClick={() => void publish()}>{busy ? "Publishing…" : "Publish"}</button> : null}
       </header>
-      {drafts.length ? <DraftBanner /> : null}
+      {drafts.length || drawn ? <DraftBanner /> : null}
       {unread.length ? (
         <p role="alert" className="mt-2 rounded border border-ember/60 bg-ember/25 px-3 py-2 text-sm text-parchment">
           <strong>{unread.length} beat{unread.length === 1 ? "" : "s"} can’t be read.</strong> This module’s published adventures.json was written by an
@@ -333,7 +347,12 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
             endsMain={(on) => edit("adventures", (rs) => withFinale(rs, beat.id, on))} />
         </section>
       ) : a ? (
-        <Detail key={a.id} a={a} tab={tab} checks={checks.get(a.id) ?? []} go={(t, b) => go(a.id, t, b)} firstTile={firstTile} ctx={ctx} />
+        <Detail key={a.id} a={a} tab={tab} checks={checks.get(a.id) ?? []} go={(t, b) => go(a.id, t, b)} firstTile={firstTile} ctx={ctx}
+          board={{
+            rev: boardRev,
+            settled: () => queue.current,
+            onChanged: (what) => (what === "story" ? readDrafts() : void load().catch((e) => setError(String(e)))),
+          }} />
       ) : (
         <List ctx={ctx} checks={checks} missing={openId} open={(id) => go(id)} create={create} inheritedIds={inheritedIds} />
       )}
@@ -391,8 +410,9 @@ const editBeatIn = (adventures: Rec[], id: string, fn: (b: Rec) => Rec): Rec[] =
     return beats.some((b) => b.id === id) ? { ...a, beats: beats.map((b) => (b.id === id ? fn(b) : b)) } : a;
   });
 
-function Detail({ a, tab, checks, go, firstTile, ctx }: {
+function Detail({ a, tab, checks, go, firstTile, ctx, board }: {
   a: Adventure; tab: Tab; checks: AdventureCheck[]; go: (t: Tab, beat?: string) => void; firstTile?: Rec; ctx: Ctx;
+  board: { rev: number } & Pick<StoryBoardScope, "settled" | "onChanged">;
 }) {
   const { data, edit } = ctx;
   const change = (fn: (x: Adventure) => Adventure) => edit("adventures", (rs) => rs.map((r) => (r.id === a.id ? (fn(normalizeAdventure(r)) as unknown as Rec) : r)));
@@ -406,7 +426,7 @@ function Detail({ a, tab, checks, go, firstTile, ctx }: {
     use(plan.cardId);
   };
 
-  const tabs: Array<[Tab, string]> = [["overview", "Overview"], ["beats", `Beats (${a.beats.length})`], ["cast", `Cast and places (${a.cast.length})`]];
+  const tabs: Array<[Tab, string]> = [["overview", "Overview"], ["storyboard", "Storyboard"], ["beats", `Beats (${a.beats.length})`], ["cast", `Cast and places (${a.cast.length})`]];
   return (
     <>
       <div className="mt-4 flex flex-wrap items-center gap-1 border-b border-parchment/15" role="tablist">
@@ -429,7 +449,18 @@ function Detail({ a, tab, checks, go, firstTile, ctx }: {
       <div className="mt-4">
         {tab === "overview" ? <Overview a={a} change={change} createRecord={createRecord} ctx={ctx} />
           : tab === "beats" ? <Beats a={a} change={change} createRecord={createRecord} ctx={ctx} settings={(id) => go("beats", id)} />
-          : <Cast a={a} change={change} createRecord={createRecord} ctx={ctx} />}
+          : tab === "storyboard" ? (
+            <StoryBoard key={board.rev} moduleId={ctx.moduleId} scope={{
+              adventure: a,
+              all: ctx.all,
+              settled: board.settled,
+              onChanged: board.onChanged,
+              addFromGame: (
+                <LinkPicker label="Choose…" title={`Add to ${a.name}`} models={["maps", "dungeons", "npcs", "encounters", "spawns", "items", "lore"]} data={data}
+                  exclude={new Set(linkedRefs(a))} onPick={(ref) => change((x) => ({ ...x, cast: [...x.cast, { ref }] }))} />
+              ),
+            }} />
+          ) : <Cast a={a} change={change} createRecord={createRecord} ctx={ctx} />}
       </div>
     </>
   );

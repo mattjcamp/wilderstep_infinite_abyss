@@ -1,7 +1,7 @@
 /**
  * Story Board layout — places a story graph's cards in bands (one per
  * story thread, main story first, then "not in any story") and columns
- * (people → quests → what they involve → places). Pure, so the board
+ * (people → beats → what they involve → places). Pure, so the board
  * can re-lay out on every filter change.
  */
 
@@ -9,7 +9,7 @@ import type { StoryGraph, StoryNode, StoryNodeKind } from "./derive";
 
 export const COLUMNS: Array<{ title: string; kinds: StoryNodeKind[] }> = [
   { title: "People", kinds: ["person", "faction"] },
-  { title: "Quests", kinds: ["quest"] },
+  { title: "Beats", kinds: ["quest"] },
   { title: "Involves", kinds: ["event", "power", "secret", "creature", "item", "dungeon", "lore", "board"] },
   { title: "Places", kinds: ["place"] },
 ];
@@ -65,7 +65,8 @@ export function visibleNodes(g: StoryGraph, opts: VisibleOptions): StoryNode[] {
 
 const colOf = (n: StoryNode) => COLUMNS.findIndex((c) => c.kinds.includes(n.kind));
 
-export function layoutBoard(g: StoryGraph, shown: StoryNode[]): BoardLayout {
+/** `titles` names the bands of an adventure's storyboard. */
+export function layoutBoard(g: StoryGraph, shown: StoryNode[], titles?: { story: string; loose: string }): BoardLayout {
   const cards = new Map<string, PlacedCard>();
   const bands: Band[] = [];
   const bandKeys = [...g.threads.map((t) => t.index), -1];
@@ -79,7 +80,7 @@ export function layoutBoard(g: StoryGraph, shown: StoryNode[]): BoardLayout {
     const cols: StoryNode[][] = COLUMNS.map(() => []);
     for (const n of inBand) cols[colOf(n)].push(n);
     // Quests in story order: a chain's stages top to bottom, so its
-    // "unlocks" strings read as a timeline down the Quests column.
+    // "unlocks" strings read as a timeline down the Beats column.
     for (const c of cols) {
       c.sort(
         (a, b) =>
@@ -93,7 +94,7 @@ export function layoutBoard(g: StoryGraph, shown: StoryNode[]): BoardLayout {
     const thread = g.threads[t];
     bands.push({
       key: String(t),
-      title: t === -1 ? "Not in any story" : `${thread.main ? "Main story" : thread.side ? "Side quest" : "Thread"}: ${thread.quests.join(" + ")}`,
+      title: titles ? (t === -1 ? titles.loose : titles.story) : t === -1 ? "Not in any story" : `${thread.main ? "Main story" : thread.side ? "Side adventure" : "Thread"}: ${thread.quests.join(" + ")}`,
       main: !!thread?.main,
       y,
       height,

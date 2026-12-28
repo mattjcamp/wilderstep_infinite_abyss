@@ -39,7 +39,8 @@ const p = (page: NavPage): NavEntry => ({ kind: "page", page });
 
 /** Models left off the menu on purpose. Still reachable by URL
  *  (/editor/model?k=…). patterns: the raw Story Situations data —
- *  edited in Story Situations instead. */
+ *  edited in Story Situations instead. Also off the menu: the Story
+ *  Recipes page (p("recipes")), an empty placeholder. */
 export const HIDDEN_FROM_NAV: ModelKey[] = ["patterns"];
 
 export const EDITOR_NAV_GROUPS: NavGroup[] = [
@@ -57,7 +58,7 @@ export const EDITOR_NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "Story",
-    entries: [m("adventures"), m("fragments"), p("rules"), p("recipes"), p("story")],
+    entries: [m("adventures"), m("fragments"), p("rules"), p("story")],
   },
   {
     label: "Enemies",
@@ -140,7 +141,7 @@ const PAGES: Record<
   story: {
     label: "Story Board",
     blurb:
-      "Explore the characters, events and relationships that make up your current story. Write storylines yourself, or roll them from recipes.",
+      "The whole module on one corkboard: every adventure, and the characters and hooks no adventure uses. Each adventure has its own storyboard under Adventures.",
     pathname: "/editor/sim/story",
     href: editorStorySimHref,
   },

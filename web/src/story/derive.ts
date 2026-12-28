@@ -81,6 +81,8 @@ export interface DrawnCard {
   kind: StoryNodeKind;
   label: string;
   note?: string;
+  /** Id of the adventure whose storyboard it was drawn on. */
+  adventure?: string;
 }
 
 /** A string drawn between two cards (derived or drawn): a relation
@@ -120,7 +122,7 @@ export function normalizeAnnotations(raw: unknown): StoryAnnotations {
     const kind = str(c.kind) as StoryNodeKind;
     const label = str(c.label);
     if (!id || !label || !DRAWN_KINDS.includes(kind)) return [];
-    return [{ id, kind, label, ...(str(c.note) ? { note: str(c.note) } : {}) }];
+    return [{ id, kind, label, ...(str(c.note) ? { note: str(c.note) } : {}), ...(str(c.adventure) ? { adventure: str(c.adventure) } : {}) }];
   });
   const strings = arr(r.strings).flatMap((e): DrawnString[] => {
     const id = str(e.id);

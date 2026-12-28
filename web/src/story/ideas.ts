@@ -394,12 +394,13 @@ function uniqueId(base: string, taken: Set<string>): string {
 
 /**
  * Plan what using `idea` with `form` adds. Pure: the board writes the
- * plan's drafts and story.json, then re-reads the module.
+ * plan's drafts and story.json, then re-reads the module. `taken` are
+ * card ids in use beyond `g` (an adventure's storyboard is part of it).
  */
-export function planIdea(idea: StoryIdea, form: IdeaForm, g: StoryGraph, input: StoryInput): IdeaPlan {
+export function planIdea(idea: StoryIdea, form: IdeaForm, g: StoryGraph, input: StoryInput, taken: Iterable<string> = []): IdeaPlan {
   const p = idea.pattern;
   const plan: IdeaPlan = { roleCards: {}, cards: [], quests: [], lore: [], questEdits: [], strings: [], placements: [] };
-  const takenCards = new Set(g.nodes.map((n) => n.id));
+  const takenCards = new Set([...g.nodes.map((n) => n.id), ...taken]);
   const takenQuests = new Set(input.quests.map((q) => str(q.id)));
   const takenLore = new Set(input.lore.map((l) => str(l.id)));
   const nodeOf = new Map(g.nodes.map((n) => [n.id, n]));

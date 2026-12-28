@@ -56,6 +56,7 @@ interface FormState {
 export function StoryIdeas({
   sel,
   graph,
+  taken,
   data,
   patterns,
   fragments,
@@ -66,6 +67,8 @@ export function StoryIdeas({
 }: {
   sel: StoryNode;
   graph: StoryGraph;
+  /** Card ids in use beyond `graph`. */
+  taken?: string[];
   data: StoryInput;
   patterns: StoryPattern[];
   fragments: Fragment[];
@@ -146,7 +149,7 @@ export function StoryIdeas({
       const pick = form.pick[r.name];
       roles[r.name] = pick && pick !== "new" ? { card: pick } : { name: form.names[r.name] ?? "" };
     }
-    onUse(planIdea(idea, { roles, text: form.text }, graph, data), idea);
+    onUse(planIdea(idea, { roles, text: form.text }, graph, data, taken), idea);
     setForm(null);
   };
 
