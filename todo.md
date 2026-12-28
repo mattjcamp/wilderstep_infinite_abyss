@@ -1,11 +1,6 @@
 # TODO
-- Rethink the scope of the generated stories, creating an entire randomly gernerated world with stories is a bit much. Right now we can create what is effectively a side-quest, but even those are very disconnected. We may be better off using the story generators as a starting point rather than an independent story engine.
-- Rethink how the random dungeons work by creating a standard tileset with graphics etc. Make more intentional design choices for rooms..
-
-# Module Generator Pre-Work
-
-
-# Varnfell
+- Rethink how the random dungeons work by creating a standard tileset with graphics etc (this is mainly already in place)
+- Make more intentional design choices for rooms
 
 # Notes
 
