@@ -8,14 +8,31 @@
         {
           "id": "find_richard_to_learn_more_about_the_tra",
           "name": "Find Richard to learn more about the Trade Seal",
-          "description": "",
+          "description": "Find out more about the Trade Seal rumors by speaking to Richard",
           "tags": [],
           "steps": [
             {
               "id": "find_richard_to_learn_more_about_the_tra_goal",
               "name": "Find Richard to learn more about the Trade Seal",
               "kind": "meet",
-              "npc_id": "richard"
+              "npc_id": "richard",
+              "location_kind": "map",
+              "map_id": "town_hallowmere_overview",
+              "col": 11,
+              "row": 56,
+              "description": "Learn more about the missing Trade Seal"
+            }
+          ],
+          "start_dialog": "NO! The Trade Seal is missing, I'm in so much trouble. The town is in so much trouble.",
+          "end_dialog": "Interesting, so that is what happened with the Trade Seal.",
+          "learned": "That bandits were seen near the Inn",
+          "rewards": {
+            "xp": 50
+          },
+          "start_triggers": [
+            {
+              "kind": "enter_map",
+              "map_id": "town_hallowmere_overview"
             }
           ]
         }
