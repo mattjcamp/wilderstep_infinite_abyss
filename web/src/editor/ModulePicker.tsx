@@ -30,6 +30,8 @@ import {
   saveIndexDraft,
 } from "@/data_model/draft";
 import { ALL_MODEL_KEYS, MODELS, type ModelKey } from "@/data_model/models";
+import { oldBeats } from "@/adventures/beats";
+import { loadAdventuresDraft } from "@/story/questEdits";
 import type { ModuleSummary } from "@/data_model/ModuleSource";
 import {
   deleteModule,
@@ -266,8 +268,10 @@ export function ModulePicker() {
         skippedBuiltIn.add(moduleId);
         continue;
       }
-      const content = await loadDraft<unknown>(moduleId, modelKey);
+      const content = modelKey === "adventures" ? await loadAdventuresDraft(moduleId) : await loadDraft<unknown>(moduleId, modelKey);
       if (content === null || content === undefined) continue;
+      // Beats nothing can read: the Adventures screen says how to fix it.
+      if (modelKey === "adventures" && oldBeats((content as { adventures?: Record<string, unknown>[] }).adventures ?? []).length) continue;
       if (modelKey === MANIFEST_KEY) {
         items.push({ kind: "manifest", moduleId, content });
       } else if (knownModelKeys.has(modelKey)) {

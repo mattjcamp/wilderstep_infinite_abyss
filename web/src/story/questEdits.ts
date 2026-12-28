@@ -9,10 +9,10 @@
  * published from the Adventures page.
  */
 
-import { questsFile, questsFromAdventures, withQuests } from "@/adventures/beats";
-import { hasDraft, loadDraft, saveDraft } from "@/data_model/draft";
+import { ADVENTURES_FORMAT, oldBeats, questsFile, questsFromAdventures, upgradeDraft, withQuests } from "@/adventures/beats";
+import { discardDraft, hasDraft, loadDraft, saveDraft } from "@/data_model/draft";
 import { mergeModel } from "@/data_model/merge";
-import { inheritedRecords, ownRecordsAfterEdit } from "@/data_model/ownRecords";
+import { inheritedRecords, ownRecordsAfterEdit, sameRecord } from "@/data_model/ownRecords";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
 import { ROLLED_TAG } from "@/rolled/rollWorld";
 
@@ -48,6 +48,28 @@ export function withRequirement(quests: Rec[], questId: string, before: string, 
   });
 }
 
+/** The adventures draft. One saved before beats moved into adventures
+ *  is brought up to date first, or dropped when that leaves nothing the
+ *  published file doesn't have. Read it only through this. */
+export async function loadAdventuresDraft(moduleId: string): Promise<Rec | null> {
+  const draft = await loadDraft<Rec>(moduleId, "adventures");
+  if (!draft || draft.format === ADVENTURES_FORMAT) return draft;
+  const layers = await getEditorModuleSource().loadModelLayers(moduleId, "adventures");
+  const own = layers.ownFile as Rec | null;
+  // The published file is old too: nothing to fill the beats in from, so
+  // leave it for the screens to report rather than save empty beats.
+  if (own && oldBeats((own.adventures ?? []) as Rec[]).length) return draft;
+  const next = upgradeDraft(draft, own, layers.inherited as Rec | null, await loadDraft<Rec>(moduleId, "quests"));
+  if (own && sameRecord(next.adventures, own.adventures)) {
+    discardDraft(moduleId, "adventures");
+    return null;
+  }
+  await saveDraft(moduleId, "adventures", next);
+  return next;
+}
+
+const draftOf = (moduleId: string, key: string) => (key === "adventures" ? loadAdventuresDraft(moduleId) : loadDraft<Rec>(moduleId, key));
+
 /**
  * Read-modify-write one model's records in the module's draft, the way
  * the editor pages do: merged view in, own records (plus inherited ones
@@ -60,12 +82,13 @@ export async function editDraftRecords(moduleId: string, modelKey: "quests" | "l
     return editDraftRecords(moduleId, "adventures", (as) => withQuests(as, edit(questsFromAdventures(as)), isRolled));
   }
   const layers = await getEditorModuleSource().loadModelLayers(moduleId, modelKey);
-  const draft = await loadDraft<Rec>(moduleId, modelKey);
+  const draft = await draftOf(moduleId, modelKey);
   const own = draft ?? (layers.ownFile as Rec | null);
   const merged = mergeModel(modelKey, layers.inherited, own) as Record<string, Rec[]> | null;
   const records = merged?.[modelKey] ?? [];
   const baseFile: Rec = own ? { ...own } : { [modelKey]: [] };
   baseFile[modelKey] = ownRecordsAfterEdit(edit(records), inheritedRecords<Rec>(layers.inherited, modelKey));
+  if (modelKey === "adventures" && !oldBeats((baseFile.adventures ?? []) as Rec[]).length) baseFile.format = ADVENTURES_FORMAT;
   await saveDraft(moduleId, modelKey, baseFile);
 }
 
@@ -88,7 +111,7 @@ export async function loadModuleWithDrafts(moduleId: string) {
   const src = getEditorModuleSource();
   const m = await src.load(moduleId);
   for (const key of STORY_MODELS) {
-    const draft = await loadDraft<Rec>(moduleId, key);
+    const draft = await draftOf(moduleId, key);
     if (!draft) continue;
     const layers = await src.loadModelLayers(moduleId, key);
     m.data[key] = mergeModel(key, layers.inherited, draft);
