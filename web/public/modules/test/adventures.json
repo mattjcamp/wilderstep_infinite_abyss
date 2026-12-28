@@ -1,0 +1,38 @@
+{
+  "adventures": [
+    {
+      "id": "missing_trade_seal",
+      "name": "The Missing Trade Seal",
+      "kind": "side",
+      "beats": [
+        {
+          "id": "find_richard_to_learn_more_about_the_tra",
+          "name": "Find Richard to learn more about the Trade Seal",
+          "description": "",
+          "tags": [],
+          "steps": [
+            {
+              "id": "find_richard_to_learn_more_about_the_tra_goal",
+              "name": "Find Richard to learn more about the Trade Seal",
+              "kind": "meet",
+              "npc_id": "richard"
+            }
+          ]
+        }
+      ],
+      "cast": [],
+      "premise": "The Trade Seal is missing and now the townspeople cannot sell their wares at The Keep's market",
+      "stakes": "The town starves",
+      "villain": {
+        "name": "The Shadow Guildmaster",
+        "goal": "The town's children",
+        "npc": "npc:richard",
+        "fight": "enc:bandit_ambush"
+      },
+      "opening": "The party hears rumors",
+      "ending": "The town is happy",
+      "levels": "1-3"
+    }
+  ],
+  "format": 2
+}
