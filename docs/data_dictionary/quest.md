@@ -27,8 +27,8 @@ The "Used?" column reflects the v2 TypeScript implementation under `web/`. The c
 | `start_triggers` | object[] | no | Events that start the quest automatically, with no giver conversation. See *Automatic start triggers* below. | Yes |
 | `boards` | string[] | no | Notice-board ids the quest is posted on. See *Notice boards* below. | Yes |
 | `tags` | string[] | no | Editor-side organizational labels (e.g. `["main_story"]`, `["side", "temple_arc"]`). Purely for grouping in the browse view — gameplay doesn't read them. | TBD |
-| `start_dialog` | string | no | What the giver says when offering the quest (and as a reminder while it's under way). Falls back to `description`. | Yes |
-| `end_dialog` | string | no | What the giver says at the turn-in. | Yes |
+| `start_dialog` | string | no | What the giver says when offering the quest (and as a reminder while it's under way). Falls back to `description`. With no giver and no notice board, the person of a `meet` step says it when met, unless the step has a `meet_dialog`. | Yes |
+| `end_dialog` | string | no | What the giver says at the turn-in. With no giver, the person of a `meet` step says it when the party talks to them again. | Yes |
 | `post_dialog` | string | no | Line when the party bumps the giver after turn-in. When absent the giver NPC's own dialog shows. | Yes |
 | `locked_dialog` | string | no | Line while a quest it `requires` isn't turned in yet. When absent the giver NPC's own dialog shows. | Yes |
 | `rewards` | object | no | What the party gets on completion. See *rewards shape* below. | TBD |

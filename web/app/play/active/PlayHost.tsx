@@ -705,6 +705,7 @@ import {
   settleEarlySteps,
 } from "@/play/questDoneEarly";
 import { meetsGiverFirst } from "@/play/meetFirst";
+import { wordsWhenMet, wordsWhenMetAgain, type MeetBeat } from "@/play/meetWords";
 import {
   creditKillSteps,
   isKernelQuestKill,
@@ -1370,8 +1371,8 @@ export function PlayHost() {
   }, [npcDialogId, prisonerFreed]);
   /** Lines a "meet person" quest step adds to the front of the NPC's
    *  dialog for the conversation that credited it. Keyed by NPC id
-   *  and replaced on every NPC encounter, so the line shows once —
-   *  bumping the same NPC later shows their normal chatter. */
+   *  and replaced on every NPC encounter, so the line shows once;
+   *  later the beat's "again" line takes its place (meetWords.ts). */
   const [npcMeetLines, setNpcMeetLines] = useState<{
     npcId: string;
     lines: ReadonlyArray<{ id: string; title?: string; text: string }>;
@@ -2427,11 +2428,12 @@ export function PlayHost() {
           saveRef.current = save;
           if (applied.hadTileAdds) refreshQuestGlow();
           queueRewardTravelRef.current(applied.travel, def.id);
-          if (step.meetDialog.trim()) {
+          const said = wordsWhenMet(step.meetDialog, meetBeatOf(def));
+          if (said) {
             lines.push({
               id: `meet_${def.id}_${step.id}`,
               title: def.name,
-              text: step.meetDialog.trim(),
+              text: said,
             });
           }
           const stepName = step.name || `Meet ${npcName}`;
@@ -2459,6 +2461,18 @@ export function PlayHost() {
           const next = [...prev, ...logLines];
           return next.length > MAX_LOG ? next.slice(next.length - MAX_LOG) : next;
         });
+      }
+      if (!lines.length) {
+        // Nothing new: what they say since the last beat that sent the
+        // party to them.
+        const done = saveRef.current?.turnedInQuests ?? [];
+        for (const id of [...done].reverse()) {
+          const def = questDefsRef.current.find((d) => d.id === id);
+          const again = def?.steps.some((s) => s.kind === "meet" && s.npcId === npcId) ? wordsWhenMetAgain(meetBeatOf(def)) : "";
+          if (!def || !again) continue;
+          lines.push({ id: `again_${id}`, title: def.name, text: again });
+          break;
+        }
       }
       return lines;
     },
@@ -9791,6 +9805,13 @@ export function PlayHost() {
     </main>
   );
 }
+
+const meetBeatOf = (def: QuestDef): MeetBeat => ({
+  given: !!def.giverNpcId,
+  posted: def.boards.length > 0,
+  start: def.startDialog,
+  end: def.endDialog,
+});
 
 // ── Catalog loading ──────────────────────────────────────────────────
 

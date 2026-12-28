@@ -17,7 +17,7 @@ const read = (m: string, f: string): Rec | null => {
 };
 const merged = (m: string, f: string) => mergeModel(f, read("default", f), read(m, f)) as Rec;
 
-const FIND: Rec = { id: "find_bob", name: "Find Bob", description: "Bob is gone.", steps: [{ id: "s", kind: "meet", npc_id: "bob" }] };
+const FIND: Rec = { id: "find_bob", name: "Find Bob", description: "Bob is gone.", steps: [{ id: "s", kind: "meet", npc_id: "bob", meet_dialog: "You came!" }] };
 const SLAY: Rec = { id: "slay", name: "Slay", description: "End it.", main_quest: true, start_triggers: [{ kind: "quest_done", quest_id: "find_bob" }], steps: [{ id: "s", kind: "kill", encounter_id: "ogre", map_id: "town", count: 2 }] };
 
 function small(over: Partial<StoryInput> = {}): StoryInput {
@@ -40,6 +40,18 @@ const messages = (a: Adventure, input: StoryInput, all = [a]) => adventureChecks
 describe("adventures", () => {
   it("finds nothing missing in a complete adventure", () => {
     expect(messages(adventure({ cast: [{ ref: "npc:ann" }, { ref: "npc:bob" }, { ref: "dungeon:cave" }] }), small())).toEqual([]);
+  });
+
+  it("asks for the words of someone the party meets", () => {
+    const find = (over: Rec) => messages(adventure({ beats: [{ ...FIND, steps: [{ id: "s", kind: "meet", npc_id: "bob" }], ...over }, SLAY] }), small());
+    const ask = "Find Bob: write what Bob says when met.";
+    expect(find({})).toContain(ask);
+    // Ann gives it on the map, so the start dialog is hers, not Bob's.
+    expect(find({ start_dialog: "Find my Bob." })).toContain(ask);
+    const ungiven = small();
+    ungiven.maps[0] = { id: "town", name: "Town", grid: [[{ id: "grass", npc: "ann" }]] } as never;
+    const a = adventure({ beats: [{ ...FIND, steps: [{ id: "s", kind: "meet", npc_id: "bob" }], start_dialog: "You came!" }, SLAY] });
+    expect(messages(a, ungiven)).not.toContain(ask);
   });
 
   it("names what is missing", () => {
