@@ -11,9 +11,17 @@
  * or dismissed (src/story/suggest.ts). Cards are grouped into bands by story thread, so
  * stories that never touch show up as separate bands, and the checks
  * list the holes — all recomputed as you draw.
+ *
+ * With `scope` it is one adventure's storyboard (a view of the
+ * Adventures page): only that adventure's cards, ideas, mentions and
+ * prompts (src/adventures/storyboard.ts), and what's drawn or made on it
+ * joins the adventure. The page around it publishes story.json.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { alsoIn, linkedRefs, parseRef, type Adventure } from "@/adventures/adventure";
+import { beatFromQuest } from "@/adventures/beats";
+import { brokenStrings, nearbyCards, storyboardGraph, unbuiltCards } from "@/adventures/storyboard";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
 import {
   deriveStoryGraph,
@@ -53,7 +61,7 @@ import { loadRuleWork, saveRuleWork } from "@/story/ruleWork";
 import { editorRulesSimHref } from "./moduleRoutes";
 
 export const KIND_STYLE: Record<StoryNodeKind, { fill: string; stroke: string; label: string }> = {
-  quest: { fill: "#3a2a1e", stroke: "#c8553d", label: "Quest" },
+  quest: { fill: "#3a2a1e", stroke: "#c8553d", label: "Beat" },
   person: { fill: "#1f2d3a", stroke: "#6fa8d6", label: "Person" },
   faction: { fill: "#1f2a38", stroke: "#4f86c6", label: "Faction" },
   place: { fill: "#24301f", stroke: "#8fb36a", label: "Place" },
@@ -86,7 +94,18 @@ function Toggle({ on, set, children }: { on: boolean; set: (v: boolean) => void;
   );
 }
 
-export function StoryBoard({ moduleId }: { moduleId: string }) {
+export interface StoryBoardScope {
+  adventure: Adventure;
+  all: Adventure[];
+  /** Resolves once the page's own draft writes are done. */
+  settled: () => Promise<void>;
+  /** The board wrote story.json's draft, or the module's records too. */
+  onChanged: (what: "story" | "records") => void;
+  /** Button that links an existing record to the adventure. */
+  addFromGame: ReactNode;
+}
+
+export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: StoryBoardScope }) {
   const [data, setData] = useState<StoryInput | null>(null);
   const [story, setStory] = useState<StoryAnnotations>(EMPTY_ANNOTATIONS);
   const [isDraft, setIsDraft] = useState(false);
@@ -141,7 +160,8 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
   useEffect(() => {
     let cancelled = false;
     const src = getEditorModuleSource();
-    Promise.all([loadModuleWithDrafts(moduleId), loadStory(moduleId), src.resolveModuleFragmentSettings(moduleId).catch(() => null)])
+    (scope?.settled() ?? Promise.resolve())
+      .then(() => Promise.all([loadModuleWithDrafts(moduleId), loadStory(moduleId), src.resolveModuleFragmentSettings(moduleId).catch(() => null)]))
       .then(([m, s, fs]) => {
         if (cancelled) return;
         setData(storyInputFromModule(m.data));
@@ -159,6 +179,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `scope` is new on every render; the page remounts the board per adventure
   }, [moduleId]);
 
   useEffect(() => {
@@ -176,9 +197,24 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
     setOpenIdea((o) => (o && o.idea.anchor === selected ? o : null));
   }, [selected]);
 
-  const graph = useMemo(() => (data ? deriveStoryGraph(data, story) : null), [data, story]);
-  const shown = useMemo(() => (graph ? visibleNodes(graph, { everything, background }) : []), [graph, everything, background]);
-  const layout = useMemo(() => (graph ? layoutBoard(graph, shown) : null), [graph, shown]);
+  const adventure = scope?.adventure;
+  const all = scope?.all;
+  // Everything in the module; `graph` is the part this board shows.
+  const whole = useMemo(
+    () => (data ? deriveStoryGraph(data, adventure ? { ...story, pins: [...(story.pins ?? []), ...linkedRefs(adventure)] } : story) : null),
+    [data, story, adventure],
+  );
+  const graph = useMemo(() => (whole && adventure && all ? storyboardGraph(adventure, all, whole, story) : whole), [whole, adventure, all, story]);
+  const shown = useMemo(
+    () => (graph ? (adventure ? graph.nodes : visibleNodes(graph, { everything, background })) : []),
+    [graph, adventure, everything, background],
+  );
+  const layout = useMemo(
+    () => (graph ? layoutBoard(graph, shown, adventure && { story: adventure.name, loose: "Linked, but not tied to a beat yet" }) : null),
+    [graph, shown, adventure],
+  );
+  const nearby = useMemo(() => (adventure && graph && whole ? nearbyCards(graph, whole) : []), [adventure, graph, whole]);
+  const broken = useMemo(() => (adventure && graph && whole ? brokenStrings(graph, whole, story) : []), [adventure, graph, whole, story]);
   const suggestions = useMemo(() => (data && graph ? suggestStrings(data, graph, story) : []), [data, graph, story]);
   const prompts = useMemo(() => (data && graph ? writingPrompts(data, graph, story) : []), [data, graph, story]);
   const stage = useMemo(
@@ -206,19 +242,41 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
   );
 
   if (error) return <p className="p-4 text-ember">Failed to load the module: {error}</p>;
-  if (!graph || !layout) return <p className="p-4 text-parchment/80">Reading the module…</p>;
+  if (!graph || !whole || !layout) return <p className="p-4 text-parchment/80">Reading the module…</p>;
 
   const update = (next: StoryAnnotations) => {
     setStory(next);
     setIsDraft(true);
-    void saveStoryDraft(moduleId, next).catch((e) => window.alert(`Couldn't save the draft: ${String(e)}`));
+    void saveStoryDraft(moduleId, next).then(() => scope?.onChanged("story")).catch((e) => window.alert(`Couldn't save the draft: ${String(e)}`));
+  };
+
+  /** Marks a card as drawn on this adventure's storyboard. */
+  const owner = adventure ? { adventure: adventure.id } : {};
+  /** Link game records to the adventure, so they stay on its board. */
+  const linkRecords = async (refs: string[]) => {
+    if (!adventure) return;
+    const have = new Set(linkedRefs(adventure));
+    const add = Array.from(new Set(refs)).filter((r) => parseRef(r) && !have.has(r));
+    if (!add.length) return;
+    await editDraftRecords(moduleId, "adventures", (rs) =>
+      rs.map((r) => (r.id === adventure.id ? { ...r, cast: [...((r.cast as unknown[]) ?? []), ...add.map((ref) => ({ ref }))] } : r)),
+    );
+    scope?.onChanged("records");
+  };
+  /** Put a card from elsewhere in the module on this storyboard: a
+   *  record is linked, a drawn card moves here. Returns the cards. */
+  const bringIn = (id: string): StoryAnnotations["cards"] => {
+    if (!adventure || graph.nodes.some((n) => n.id === id)) return story.cards;
+    if (story.cards.some((c) => c.id === id)) return story.cards.map((c) => (c.id === id ? { ...c, ...owner } : c));
+    void linkRecords([id]).catch((e) => window.alert(`Couldn't link it to the adventure: ${String(e)}`));
+    return story.cards;
   };
 
   const addCard = () => {
     const label = cardLabel.trim();
     if (!label) return;
-    const id = newCardId(label, new Set(graph.nodes.map((n) => n.id)));
-    update({ ...story, cards: [...story.cards, { id, kind: cardKind, label, ...(cardNote.trim() ? { note: cardNote.trim() } : {}) }] });
+    const id = newCardId(label, new Set(whole.nodes.map((n) => n.id)));
+    update({ ...story, cards: [...story.cards, { id, kind: cardKind, label, ...(cardNote.trim() ? { note: cardNote.trim() } : {}), ...owner }] });
     setCardLabel("");
     setCardNote("");
     setSelected(id);
@@ -236,6 +294,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
     const m = await loadModuleWithDrafts(moduleId);
     setData(storyInputFromModule(m.data));
     setQuestsDraft(questsHaveDraft(moduleId) || loreHasDraft(moduleId));
+    scope?.onChanged("records");
   };
 
   /** Use an idea: write its new / changed quests and lore to the drafts,
@@ -246,10 +305,19 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
       if (plan.quests.length || plan.questEdits.length) {
         await editDraftRecords(moduleId, "quests", (qs) => [
           ...qs.map((q) => plan.questEdits.filter((e) => e.questId === q.id).reduce((r, e) => e.edit(r), q)),
-          ...plan.quests,
+          ...(adventure ? [] : plan.quests),
         ]);
       }
-      if (plan.lore.length) await editDraftRecords(moduleId, "lore", (ls) => [...ls, ...plan.lore]);
+      // On an adventure's storyboard, new beats are that adventure's.
+      if (adventure && plan.quests.length) {
+        await editDraftRecords(moduleId, "adventures", (rs) =>
+          rs.map((r) => (r.id === adventure.id ? { ...r, beats: [...((r.beats as unknown[]) ?? []), ...plan.quests.map(beatFromQuest)] } : r)),
+        );
+      }
+      if (plan.lore.length) {
+        await editDraftRecords(moduleId, "lore", (ls) => [...ls, ...plan.lore]);
+        await linkRecords(plan.lore.map((l) => `lore:${String(l.id)}`));
+      }
       // Make the lore readable where the idea says it's found.
       const notes: string[] = [];
       for (const pl of plan.placements) {
@@ -299,7 +367,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
         return { id: `s${n}`, ...x };
       });
       if (plan.cards.length || strings.length) {
-        update({ ...story, cards: [...story.cards, ...plan.cards], strings: [...story.strings, ...strings] });
+        update({ ...story, cards: [...story.cards, ...plan.cards.map((c) => ({ ...c, ...owner }))], strings: [...story.strings, ...strings] });
       }
       await reloadData();
       setOpenIdea(null);
@@ -338,7 +406,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
       setTarget("");
       return;
     }
-    update({ ...story, strings: [...story.strings, { id: nextStringId(), from, to, rel: rel.trim() }] });
+    update({ ...story, cards: bringIn(target), strings: [...story.strings, { id: nextStringId(), from, to, rel: rel.trim() }] });
     setRel("");
     setTarget("");
   };
@@ -384,6 +452,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
     try {
       const w = planTextWrite(p.target, text, { giver, loreIds: data.lore.map((l) => String(l.id ?? "")) });
       await editDraftRecords(moduleId, w.model, w.edit);
+      if (w.newLore) await linkRecords([`lore:${w.newLore.id}`]);
       let note = "";
       if (w.newLore) {
         const map = w.newLore.placeOn ? data.maps.find((m) => m.id === w.newLore!.placeOn) : undefined;
@@ -423,10 +492,10 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
     }
   };
   const exportPrompts = () => {
-    const blob = new Blob([promptsToMarkdown(prompts, moduleId)], { type: "text/markdown" });
+    const blob = new Blob([promptsToMarkdown(prompts, adventure?.name ?? moduleId)], { type: "text/markdown" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `writing-prompts-${moduleId}.md`;
+    a.download = `writing-prompts-${adventure?.id ?? moduleId}.md`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -501,10 +570,11 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
     try {
       const plan = planMakeReal(drawnCard, story, data, firstTile);
       await editDraftRecords(moduleId, plan.model, (rs) => [...rs, plan.record]);
+      await linkRecords([plan.cardId]);
       update(plan.story);
       await reloadData();
       setSelected(plan.cardId);
-      window.alert(`${drawnCard.label} is now ${REAL_KINDS[drawnCard.kind]?.what} (${plan.model} draft — publish it from that page).\n\nNext: ${plan.next}`);
+      window.alert(`${drawnCard.label} is now ${REAL_KINDS[drawnCard.kind]?.what} (${plan.model} draft${adventure ? "" : " — publish it from that page"}).\n\nNext: ${plan.next}`);
     } catch (e) {
       window.alert(`Couldn't make it real: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -535,8 +605,9 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
     }
   };
   const onDiscard = async () => {
-    if (!window.confirm("Discard the drawn changes in this browser and go back to the published story.json?")) return;
+    if (!window.confirm(`Discard the drawn changes in this browser and go back to the published story.json?${adventure ? "\n\nThis covers every storyboard in the module: they share that file." : ""}`)) return;
     discardStoryDraft(moduleId);
+    scope?.onChanged("story");
     const s = await loadStory(moduleId);
     setStory(s.story);
     setIsDraft(s.isDraft);
@@ -594,24 +665,37 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
     : [];
   const warnings = graph.checks.filter((c) => c.level === "warning");
   const shownSuggestions = selected ? suggestions.filter((s) => s.from === selected || s.to === selected) : suggestions;
-  const targets = [...graph.nodes]
-    .filter((n) => n.id !== selected)
-    .sort((a, b) => a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label));
+  const byKind = (a: StoryNode, b: StoryNode) => a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label);
+  const targets = graph.nodes.filter((n) => n.id !== selected).sort(byKind);
+  // Cards a string can reach that aren't on this storyboard yet. Another
+  // adventure's beats stay on its own.
+  const elsewhere = adventure ? whole.nodes.filter((n) => !nodeById.has(n.id) && n.kind !== "quest" && (n.id.startsWith("card:") || parseRef(n.id))).sort(byKind) : [];
+  const unbuilt = adventure ? unbuiltCards(graph) : [];
+  const usedIn = adventure && all && sel ? alsoIn(sel.id, adventure, all) : [];
 
   return (
-    <div className="p-4">
+    <div className={adventure ? "flex flex-col" : "p-4"}>
       <datalist id="story-relations">{SUGGESTED_RELATIONS.map((r) => <option key={r} value={r} />)}</datalist>
-      <header className="max-w-4xl">
-        <h1 className="font-display text-3xl text-parchment">Story Board</h1>
-        <p className="mt-1 text-sm text-parchment/80">
-          This module&apos;s story as a corkboard. Cards and red strings come from the game data: quests and the people,
-          places and things they involve. Gold cards and strings are drawn by hand, for what lives only in prose or in
-          your head. Each band is a story thread; stories that never touch show up as separate bands.
+      {adventure ? (
+        <p className="max-w-4xl text-sm text-parchment/75">
+          This adventure&apos;s beats and everything they touch. Red strings come from the game; gold cards and strings are
+          drawn by hand. Click a card to string it to another.
         </p>
-      </header>
+      ) : (
+        <header className="max-w-4xl">
+          <h1 className="font-display text-3xl text-parchment">Story Board</h1>
+          <p className="mt-1 text-sm text-parchment/80">
+            This module&apos;s story as a corkboard. Cards and red strings come from the game data: beats and the people,
+            places and things they involve. Gold cards and strings are drawn by hand, for what lives only in prose or in
+            your head. Each band is a story thread; stories that never touch show up as separate bands.
+          </p>
+        </header>
+      )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-        {isDraft ? (
+        {adventure ? (
+          isDraft && <button className={btn} onClick={onDiscard}>Discard drawn changes</button>
+        ) : isDraft ? (
           <>
             <span className="text-amber-200">Draft — drawn changes are saved in this browser.</span>
             {canPublish ? (
@@ -632,14 +716,53 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
           title="Download every open writing prompt as a Markdown brief to hand to a writer">
           Export writing prompts ({openPrompts.length})
         </button>
-        {questsDraft && (
+        {questsDraft && !adventure && (
           <span className="text-amber-200">
             Quests (in Adventures), lore, NPCs, encounters, maps or dungeons changed here are in their drafts — publish them from those pages.
           </span>
         )}
       </div>
 
-      {(holes.length > 0 || warnings.length > 0) && (
+      {(unbuilt.length > 0 || broken.length > 0) && (
+        <div className="mt-3 max-w-4xl rounded border border-amber-500/40 bg-amber-900/20 p-3 text-sm">
+          <p className="font-semibold text-amber-200">To fix on the storyboard</p>
+          <ul className="mt-1 list-disc pl-5 text-parchment/85">
+            {unbuilt.map((n) => (
+              <li key={n.id}>
+                <button className="text-left hover:underline" onClick={() => setSelected(n.id)}>
+                  {n.label} is only on the board: nothing in the game tells the party about it yet.
+                </button>
+              </li>
+            ))}
+            {broken.map((s) => (
+              <li key={s.id}>
+                A string points at a card that is gone: {label(s.from)} {s.rel} {label(s.to)}.{" "}
+                <button className="text-parchment/60 underline" onClick={() => removeString(s.id)}>Remove the string</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* On an adventure the board comes first: these lists go under it. */}
+      {nearby.length > 0 && (
+        <details open className="order-1 mt-3 max-w-4xl rounded border border-parchment/15 bg-ink/40 p-3 text-sm">
+          <summary className="cursor-pointer text-parchment/75">{nearby.length} card{nearby.length === 1 ? "" : "s"} strung to this adventure but not on it</summary>
+          <ul className="mt-1 space-y-1 text-parchment/85">
+            {nearby.map((n) => (
+              <li key={n.id} className="flex flex-wrap items-baseline gap-2">
+                <b>{n.label}</b> <span className="text-parchment/60">{n.because}</span>
+                <button className="text-parchment/80 underline" onClick={() => {
+                  const cards = bringIn(n.id);
+                  if (cards !== story.cards) update({ ...story, cards });
+                }}>Add to this adventure</button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {!adventure && (holes.length > 0 || warnings.length > 0) && (
         <div className="mt-3 max-w-4xl space-y-2 text-sm">
           {holes.length > 0 && (
             <div className="rounded border border-amber-500/40 bg-amber-900/20 p-3">
@@ -667,7 +790,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
         </div>
       )}
 
-      {stage && stage.maps.some((m) => m.kind === "overview") && stage.maps.some((m) => m.kind === "town") && (
+      {!adventure && stage && stage.maps.some((m) => m.kind === "overview") && stage.maps.some((m) => m.kind === "town") && (
         <details open={!!rollLog} className="mt-3 max-w-4xl rounded border border-violet-400/30 bg-violet-950/20 p-3 text-sm">
           <summary className="cursor-pointer font-semibold text-violet-200">Roll a world</summary>
           <p className="mt-1 text-[12px] text-parchment/65">
@@ -719,11 +842,11 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
       )}
 
       {(ranked.length > 0 || dismissedIdeas > 0) && (
-        <details open className="mt-3 max-w-4xl rounded border border-emerald-400/30 bg-emerald-950/20 p-3 text-sm">
+        <details open={!adventure} className="order-1 mt-3 max-w-4xl rounded border border-emerald-400/30 bg-emerald-950/20 p-3 text-sm">
           <summary className="cursor-pointer font-semibold text-emerald-200">Suggestions ({ranked.length})</summary>
           <p className="mt-1 text-[12px] text-parchment/60">
-            Story patterns that fit somewhere on this board, best first: ones that join a separate story to the main
-            one, then ones that bring a loose card in or close a hole. Roles are filled in where the board has a
+            Story patterns that fit somewhere on this board, best first: {adventure ? "ones" : "ones that join a separate story to the main one, then ones"} that
+            bring a loose card in or close a hole. Roles are filled in where the board has a
             likely card; you can change any of them. They show on the board as green dashed strings.
           </p>
           {ranked.length > 0 ? (
@@ -763,7 +886,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
       )}
 
       {(suggestions.length > 0 || dismissedMentions > 0) && (
-        <details open className="mt-3 max-w-4xl rounded border border-sky-400/30 bg-sky-950/20 p-3 text-sm">
+        <details open={!adventure} className="order-1 mt-3 max-w-4xl rounded border border-sky-400/30 bg-sky-950/20 p-3 text-sm">
           <summary className="cursor-pointer font-semibold text-sky-200">
             Mentions in your writing ({suggestions.length})
           </summary>
@@ -831,9 +954,13 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
         <Toggle on={showGhosts} set={setShowGhosts}>Show suggestions</Toggle>
         <Toggle on={showMentions} set={setShowMentions}>Show mentions in your writing</Toggle>
         <Toggle on={space} set={setSpace}>Show where things are</Toggle>
-        <Toggle on={background} set={setBackground}>Show shopkeepers, animals, musicians</Toggle>
-        <Toggle on={everything} set={setEverything}>Show everything (lairs, extra fights, all places)</Toggle>
-        <span className="text-parchment/55">{shown.length} cards · {graph.threads.length} threads</span>
+        {!adventure && (
+          <>
+            <Toggle on={background} set={setBackground}>Show shopkeepers, animals, musicians</Toggle>
+            <Toggle on={everything} set={setEverything}>Show everything (lairs, extra fights, all places)</Toggle>
+          </>
+        )}
+        <span className="text-parchment/55">{shown.length} cards{adventure ? "" : ` · ${graph.threads.length} threads`}</span>
       </div>
       <div className="mt-2 flex flex-wrap gap-3 text-[12px] text-parchment/70">
         {Object.entries(KIND_STYLE).map(([k, s]) => (
@@ -866,8 +993,8 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
         </p>
       )}
 
-      <div className="mt-3 flex items-start gap-4">
-        <div className="min-w-0 flex-1 overflow-x-auto rounded border border-parchment/10 bg-ink/30">
+      <div className="mt-3 flex flex-col items-start gap-4 lg:flex-row">
+        <div className="w-full min-w-0 flex-1 overflow-x-auto rounded border border-parchment/10 bg-ink/30">
           <svg width={layout.width} height={layout.height} viewBox={`0 0 ${layout.width} ${layout.height}`}
             onClick={() => !picking && setSelected(null)} role="img" aria-label="Story board">
             {layout.bands.map((b) => (
@@ -922,6 +1049,8 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
               const s = KIND_STYLE[n.kind];
               const dim = selected && !picking && !neighbours.has(n.id);
               const drawn = n.flags.includes("drawn");
+              const beat = n.flags.find((f) => /^beat \d/.test(f));
+              const shared = n.flags.find((f) => f === "shared");
               return (
                 <g key={n.id} opacity={dim ? 0.25 : 1} style={{ cursor: picking ? "crosshair" : "pointer" }}
                   onClick={(ev) => { ev.stopPropagation(); onCardClick(n.id, ev.shiftKey); }}>
@@ -940,7 +1069,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
                     {n.flags.includes("main") ? " ★" : ""}
                   </text>
                   <text x={x + 10} y={y + 33} fill="#f6efd6" fillOpacity={0.6} fontSize={11}>
-                    {[s.label, n.sub, ...n.flags.filter((f) => f !== "main")].filter(Boolean).join(" · ").slice(0, 32)}
+                    {[beat ? `Beat ${beat.slice(5)}` : s.label, shared, n.sub, ...n.flags.filter((f) => f !== "main" && f !== beat && f !== shared)].filter(Boolean).join(" · ").slice(0, 32)}
                   </text>
                 </g>
               );
@@ -948,11 +1077,18 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
           </svg>
         </div>
 
-        <aside className="w-80 shrink-0 space-y-4 rounded border border-parchment/10 bg-ink/40 p-3 text-sm">
+        <aside className="w-full shrink-0 lg:w-80 space-y-4 rounded border border-parchment/10 bg-ink/40 p-3 text-sm">
           {!sel ? (
             <div>
               <p className="text-parchment/65">Click a card to see its strings and draw new ones.</p>
               <div className="mt-4 border-t border-parchment/10 pt-3">
+                {scope && (
+                  <div className="mb-4">
+                    <p className="font-semibold text-parchment">Add from the game</p>
+                    <p className="mb-2 text-[12px] text-parchment/55">A place, person, fight, item or lore the module already has. It joins the adventure&apos;s cast and places.</p>
+                    {scope.addFromGame}
+                  </div>
+                )}
                 <p className="font-semibold text-parchment">Add a card</p>
                 <p className="text-[12px] text-parchment/55">For someone or something the game data doesn&apos;t have yet: a faction, a god, a past event, a secret.</p>
                 <div className="mt-2 space-y-2">
@@ -974,8 +1110,9 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
                   {[KIND_STYLE[sel.kind].label, sel.sub, ...sel.flags].filter(Boolean).join(" · ")}
                   {sel.ref && <span className="ml-1 font-mono">({sel.ref.model}/{sel.ref.id})</span>}
                 </p>
+                {usedIn.length > 0 && <p className="mt-1 text-[12px] text-parchment/75">Also in: {usedIn.map((a) => a.name).join(", ")}</p>}
                 <p className="mt-2 text-[12px] uppercase tracking-wide text-parchment/50">
-                  {sel.thread >= 0 ? `Thread: ${graph.threads[sel.thread].quests.join(" + ")}` : "Not in any story"}
+                  {adventure ? (sel.thread === -1 ? "Not tied to a beat yet" : "") : sel.thread >= 0 ? `Thread: ${graph.threads[sel.thread].quests.join(" + ")}` : "Not in any story"}
                 </p>
                 {selEdges.length > 0 ? (
                   <ul className="mt-2 space-y-1 text-parchment/85">
@@ -1023,7 +1160,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
                 <p className="font-semibold text-parchment">Ideas</p>
                 <div className="mt-2">
                   <StoryIdeas key={`${sel.id}:${openIdea?.idea.anchor === sel.id ? openIdea.key : ""}`} sel={sel}
-                    openIdea={openIdea?.idea.anchor === sel.id ? openIdea.idea : undefined} graph={graph} data={data!} patterns={patterns} fragments={fragments}
+                    openIdea={openIdea?.idea.anchor === sel.id ? openIdea.idea : undefined} graph={graph} taken={whole.nodes.map((n) => n.id)} data={data!} patterns={patterns} fragments={fragments}
                     tokens={tokens} busy={busy} onUse={(plan, idea) => void applyIdea(plan, idea)} />
                 </div>
               </div>
@@ -1049,13 +1186,18 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
                     <select className={`${input} min-w-0 flex-1`} value={target} onChange={(e) => setTarget(e.target.value)}>
                       <option value="">Other card…</option>
                       {targets.map((n) => <option key={n.id} value={n.id}>{KIND_STYLE[n.kind].label}: {n.label}</option>)}
+                      {elsewhere.length > 0 && (
+                        <optgroup label="Not on this storyboard (adds it)">
+                          {elsewhere.map((n) => <option key={n.id} value={n.id}>{KIND_STYLE[n.kind].label}: {n.label}</option>)}
+                        </optgroup>
+                      )}
                     </select>
                     <button className={btn} onClick={() => setPicking(true)} title="Pick the other card on the board">Pick</button>
                   </div>
                   <button className={btn} disabled={!rel.trim() || !target || busy} onClick={addString}>Add string</button>
                   {sel.kind === "quest" && (
                     <p className="text-[12px] text-parchment/55">
-                      &ldquo;{UNLOCKS}&rdquo; to or from another quest changes the game: the later quest is only
+                      &ldquo;{UNLOCKS}&rdquo; to or from another beat changes the game: the later beat is only
                       available after the earlier one is turned in.
                     </p>
                   )}

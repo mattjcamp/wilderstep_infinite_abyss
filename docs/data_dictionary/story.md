@@ -20,6 +20,15 @@ merge up the extends chain). Edited on the board: changes land in a browser
 draft; **Publish story.json** writes the file through the local publish server
 (`npm run dev:all`), or **Download story.json** saves it to commit by hand.
 
+## Storyboards
+
+Every adventure has a **Storyboard** view (DM Mode → Story → Adventures): the
+same board, cut down to that adventure's beats, what they involve, its cast and
+its drawn cards (`web/src/adventures/storyboard.ts`). All storyboards and the
+whole-module Story Board share this one file, so a string drawn on one shows on
+every board that has both its cards. There, **Publish** at the top of the page
+writes `story.json` along with the adventure's other files.
+
 ## Shape
 
 ```json
@@ -43,6 +52,7 @@ draft; **Publish story.json** writes the file through the local publish server
 | `kind` | string | yes | `person`, `faction`, `power`, `event`, `secret`, `place`, `item`, `creature`, `dungeon`, `lore` |
 | `label` | string | yes | Name shown on the card |
 | `note` | string | no | Short description shown under the name |
+| `adventure` | string | no | Id of the adventure whose storyboard it was drawn on. Without it, the card shows on every storyboard it is strung to |
 
 ### strings
 

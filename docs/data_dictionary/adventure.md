@@ -33,6 +33,8 @@ The file starts with `"format": 2`. Without it, a browser draft is from when a b
 | `beats` | object[] | yes | [Quest](quest.md) records in story order, one goal each. The one with `main_quest` ends the main adventure |
 | `cast` | object[] | yes | Linked records: `{ ref, role, note }`. `ref` is a Story Board card id (`map:`, `dungeon:`, `npc:`, `enc:`, `spawn:`, `item:`, `lore:`); `role` is free text, and a fight with the role `boss` is a boss fight |
 
+The Storyboard view draws the adventure as a corkboard; its hand-drawn cards and strings live in story.json (see `story.md`), and game records added there become `cast` links.
+
 List order is story order for the designer. What starts a beat in the game is its quest's giver, boards and `start_triggers`.
 
 ## Checks
