@@ -3108,9 +3108,7 @@ export class MapSimulation {
             this.emit({
               kind: "log",
               message: credit.stepCompleted
-                ? credit.questCompleted
-                  ? `Quest complete: ${credit.step.name || credit.step.description || "the deed is done"}.`
-                  : `Step complete: ${credit.step.name || credit.step.description || "(unnamed step)"}.`
+                ? `Step complete: ${credit.step.name || credit.step.description || "the deed is done"}.`
                 : `${credit.step.name || "Quest target"} defeated (${credit.killsSoFar}/${credit.step.count}).`,
             });
             this.emit({
@@ -3229,9 +3227,15 @@ export class MapSimulation {
       questId: r.questId,
       stepIdx: r.stepIdx,
       encounterId: r.encounterId,
-      count: Math.max(0, r.remaining - (inDungeon ? this.placedEncounters.filter((p) => p.encounterId === r.encounterId).length : 0)),
+      count: Math.max(0, r.remaining - (inDungeon ? this.placedEncounters.filter((p) => this.catalogEncounterId(p.encounterId) === r.encounterId).length : 0)),
       positions: r.positions,
     }));
+  }
+
+  /** The encounters.json id behind a placed fight; a dungeon's own
+   *  carry a synthetic id. */
+  private catalogEncounterId(id: string): string {
+    return this.encounterCatalog.get(id)?.catalog_id ?? id;
   }
 
   /** Walkable-cell list for the refresh path. Same exclusion rules

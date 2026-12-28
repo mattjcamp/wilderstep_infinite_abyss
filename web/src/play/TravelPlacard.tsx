@@ -122,9 +122,9 @@ export function TravelPlacard({
           </h2>
           <span
             className="shrink-0 rounded border border-amber-300/60 bg-amber-300/15 px-2 py-0.5 text-[10px] uppercase tracking-wide text-amber-200"
-            title={`A reward from the quest “${questName}”.`}
+            title={`A reward from “${questName}”.`}
           >
-            ⚜ Quest Reward
+            ⚜ Reward
           </span>
         </header>
 

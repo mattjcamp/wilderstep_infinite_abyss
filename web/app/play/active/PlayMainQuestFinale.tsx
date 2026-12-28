@@ -138,7 +138,7 @@ export function PlayMainQuestFinale({
   }, []);
 
   const stats: Array<{ label: string; value: number; icon: string }> = [
-    { label: "Quests completed", value: recap.questsCompleted, icon: "⚜" },
+    { label: "Goals completed", value: recap.questsCompleted, icon: "⚜" },
     { label: "Encounters won", value: recap.encountersWon, icon: "⚔" },
     { label: "Dungeons cleared", value: recap.dungeonsCleared, icon: "✓" },
     { label: "Experience earned", value: recap.totalXp, icon: "★" },
@@ -193,7 +193,7 @@ export function PlayMainQuestFinale({
 
       <div className="wsf-panel relative flex max-h-full w-full max-w-2xl flex-col overflow-y-auto rounded-xl border border-amber-300/60 bg-ink/95 px-6 py-6 text-center shadow-2xl shadow-amber-300/25 sm:px-8">
         <p className="wsf-rise text-[11px] uppercase tracking-[0.35em] text-amber-200/80" style={{ animationDelay: "0.15s" }}>
-          ★ Main Quest Complete ★
+          ★ Main Adventure Complete ★
         </p>
         <h1
           id="wsf-title"

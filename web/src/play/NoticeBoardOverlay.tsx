@@ -5,7 +5,7 @@
  * `board: "<board_id>"`. Lists every quest posted on that board
  * (quest `boards: [...]`) that the party hasn't taken yet, and
  * lets the player pick which ones to take. Taking a quest starts it
- * on the spot (the usual "New Quest" placard) and drops it from the
+ * on the spot (the usual "New Adventure" placard) and drops it from the
  * list; the board stays open so several notices can be taken in one
  * visit.
  *
@@ -121,7 +121,7 @@ export function PlayNoticeBoardOverlay({
                     type="button"
                     onClick={() => onTake(q.questId)}
                     className="shrink-0 rounded border border-amber-300/50 px-3 py-1 text-sm text-amber-100 hover:bg-amber-300/15"
-                    title="Take this quest (Enter)"
+                    title="Take this on (Enter)"
                   >
                     Take
                   </button>

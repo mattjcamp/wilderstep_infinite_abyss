@@ -114,6 +114,7 @@ import { buildArenaCells, buildCustomArenaCells } from "@/play/buildArenaCells";
 import { generateDungeonFromRecord } from "@/sim/dungeon/generateFromRecord";
 import { placeDungeonItems } from "@/play/dungeonItems";
 import { questEncountersByFloor } from "@/play/questFloorEncounters";
+import { beatStartedLine, questCard, withoutTitle, type QuestCardData, type QuestCardKind } from "@/play/questCard";
 import {
   dungeonEncounterRefs,
   dungeonLevelToMap,
@@ -1337,6 +1338,7 @@ export function PlayHost() {
     ReadonlyArray<{
       key: string;
       kind: PlayQuestCelebrationKind;
+      label?: string;
       title: string;
       subtitle?: string;
     }>
@@ -1808,17 +1810,22 @@ export function PlayHost() {
   openLoreRef.current = openLore;
 
   const fireQuestCelebration = useCallback(
-    (args: {
-      kind: PlayQuestCelebrationKind;
-      title: string;
-      subtitle?: string;
-    }) => {
+    (
+      args: { subtitle?: string } & (
+        | { kind: QuestCardKind; questId: string }
+        | { kind: Exclude<PlayQuestCelebrationKind, QuestCardKind>; title: string }
+      ),
+    ) => {
+      const card =
+        "questId" in args
+          ? questCard(args.kind, args.questId, args.subtitle, questCardData(catalogRef.current, saveRef.current))
+          : { title: args.title, subtitle: args.subtitle };
       const key = `${args.kind}-${Date.now()}-${Math.random()
         .toString(36)
         .slice(2, 7)}`;
       setQuestCelebrations((prev) => [
         ...prev,
-        { key, kind: args.kind, title: args.title, subtitle: args.subtitle },
+        { key, kind: args.kind, ...card },
       ]);
       // SFX choice tracks how big the moment feels — quest turn-ins
       // get the full victory fanfare; intermediate / final steps get
@@ -1919,6 +1926,15 @@ export function PlayHost() {
         (i) => session.floors.get(i)?.defeatedEncounters,
       );
       if (!isDungeonCleared(progress)) return;
+      // A beat's fight that still waits here holds it back, wherever
+      // it stands. Checked again once the fight is credited.
+      const waiting = questEncountersByFloor(
+        d.dungeonId,
+        catalog.quests as unknown as Parameters<typeof questEncountersByFloor>[1],
+        catalog.encounters as unknown as Parameters<typeof questEncountersByFloor>[2],
+        save,
+      );
+      if (waiting.size > 0) return;
       const record = catalog.dungeons.find((r) => r.id === d.dungeonId);
       const name = record?.name ?? d.dungeonId;
       const xp = dungeonClearXp(record?.clear_xp, catalog.explorationXp.dungeon);
@@ -2196,10 +2212,10 @@ export function PlayHost() {
         const items = catalogRef.current?.items ?? [];
         parts.push(...itemList(claim.items, (id) => items.find((it) => it.id === id)?.name || id).map((n) => `+${n}`));
       }
+      const card = questCard("quest", claim.questId, undefined, questCardData(catalogRef.current, saveRef.current));
       const summary =
-        parts.length > 0
-          ? `Quest complete — ${claim.questName}. Rewards: ${parts.join(", ")}.`
-          : `Quest complete — ${claim.questName}.`;
+        `${card.label === "Adventure Complete" ? "Adventure complete" : "Goal complete"} — ${card.title}.` +
+        (parts.length > 0 ? ` Rewards: ${parts.join(", ")}.` : "");
       setLogMessages((prev) => {
         const next = [
           ...prev,
@@ -2212,19 +2228,19 @@ export function PlayHost() {
       });
       fireQuestCelebration({
         kind: "quest",
-        title: claim.questName,
+        questId: claim.questId,
         subtitle:
-          parts.length > 0 ? `Rewards: ${parts.join(", ")}` : "Rewards claimed",
+          parts.length > 0 ? `Rewards: ${parts.join(", ")}` : undefined,
       });
       // Travel reward — announced (and taken) after the other rewards
       // land, so the party arrives already paid.
       queueRewardTravel(claim.travel, claim.questId);
       // The next stage of the story: quests that start when this one
       // is turned in (`quest_done` start triggers). Deferred a beat so
-      // the "Quest Complete" placard lands first.
+      // the "Goal Complete" placard lands first.
       runQuestTriggersRef.current({ kind: "quest_done", questId: claim.questId }, { deferFx: true });
       // The MAIN quest gets the full finale on top: a short beat so
-      // the regular "Quest Complete" placard + burst land first, then
+      // the regular "Goal Complete" placard + burst land first, then
       // the full-screen celebration with the adventure recap (built
       // from the post-reward save so this quest's XP / gold count).
       const rawQuest = catalogRef.current?.quests.find(
@@ -2237,7 +2253,7 @@ export function PlayHost() {
           setFinale(
             computeAdventureRecap(
               s,
-              claim.questName,
+              card.title,
               (catalogRef.current?.characters ?? []) as ReadonlyArray<{
                 id: string;
                 name?: string;
@@ -2248,7 +2264,7 @@ export function PlayHost() {
           setLogMessages((prev) => {
             const next = [
               ...prev,
-              `The main quest is complete — ${claim.questName}! The world is yours to keep exploring.`,
+              `The main adventure is complete — ${card.title}! The world is yours to keep exploring.`,
             ];
             return next.length > MAX_LOG ? next.slice(next.length - MAX_LOG) : next;
           });
@@ -2438,20 +2454,20 @@ export function PlayHost() {
             });
           }
           const stepName = step.name || `Meet ${npcName}`;
-          logLines.push(`Step complete: ${stepName}.`);
+          if (stepWorthLogging(stepName, def)) logLines.push(`Step complete: ${stepName}.`);
           if (applied.summary) logLines.push(`Step reward: ${applied.summary}.`);
           if (credit.questCompleted) {
             if (!finishCompletedQuestRef.current(def.id)) {
               fireQuestCelebration({
                 kind: "step-final",
-                title: def.name,
+                questId: def.id,
                 subtitle: stepFinalSubtitle(def.giverName, applied.summary),
               });
             }
           } else {
             fireQuestCelebration({
               kind: "step",
-              title: def.name,
+              questId: def.id,
               subtitle: applied.summary ? `${stepName} — ${applied.summary}` : stepName,
             });
           }
@@ -2536,7 +2552,7 @@ export function PlayHost() {
             logLines.push(`${progressName}.`);
             fireQuestCelebration({
               kind: "step",
-              title: def.name,
+              questId: def.id,
               subtitle: progressName,
             });
             continue;
@@ -2561,20 +2577,20 @@ export function PlayHost() {
             step.count > 1
               ? `${baseName} (${credit.clearsSoFar}/${step.count})`
               : step.name || `Clear ${dungeonName}`;
-          logLines.push(`Step complete: ${stepName}.`);
+          if (stepWorthLogging(stepName, def)) logLines.push(`Step complete: ${stepName}.`);
           if (applied.summary) logLines.push(`Step reward: ${applied.summary}.`);
           if (credit.questCompleted) {
             if (!finishCompletedQuestRef.current(def.id)) {
               fireQuestCelebration({
                 kind: "step-final",
-                title: def.name,
+                questId: def.id,
                 subtitle: stepFinalSubtitle(def.giverName, applied.summary),
               });
             }
           } else {
             fireQuestCelebration({
               kind: "step",
-              title: def.name,
+              questId: def.id,
               subtitle: applied.summary ? `${stepName} — ${applied.summary}` : stepName,
             });
           }
@@ -5553,7 +5569,7 @@ export function PlayHost() {
               this.removeLairOverlay(`${ev.pos.col},${ev.pos.row}`);
             }
             if (ev.kind === "moved") {
-              // A sticky "New Quest" placard waits for the party to move.
+              // A sticky "New Adventure" placard waits for the party to move.
               if (isStickyCelebration(celebrationHeadKindRef.current)) {
                 setCelebrationMoveTick((t) => t + 1);
               }
@@ -5840,7 +5856,7 @@ export function PlayHost() {
                         if (!finishCompletedQuestRef.current(qId)) {
                           fireQuestCelebration({
                             kind: "step-final",
-                            title: creditDef?.name ?? qId,
+                            questId: qId,
                             subtitle: stepFinalSubtitle(
                               creditDef?.giverName,
                               applied.summary,
@@ -5855,7 +5871,7 @@ export function PlayHost() {
                             : applied.summary || credit.step.name;
                         fireQuestCelebration({
                           kind: "step",
-                          title: creditDef?.name ?? qId,
+                          questId: qId,
                           subtitle,
                         });
                       }
@@ -6519,7 +6535,7 @@ export function PlayHost() {
                   );
                   // Same final-step swap the kill-credit path does
                   // — if THIS pickup closed out the quest's last
-                  // step, fire the louder "Objectives Complete"
+                  // step, fire the louder "Goal Reached"
                   // placard with a "Return to {giver}" prompt
                   // instead of the routine step placard. Matches
                   // the player-facing model: both kill and
@@ -6530,7 +6546,7 @@ export function PlayHost() {
                     if (def?.returnToGiver) {
                       fireQuestCelebration({
                         kind: "step-final",
-                        title: def?.name ?? matchedQuestId,
+                        questId: matchedQuestId,
                         subtitle: stepFinalSubtitle(
                           def?.giverName,
                           stepRewardsSummary,
@@ -6549,7 +6565,7 @@ export function PlayHost() {
                       : credit.step.name;
                     fireQuestCelebration({
                       kind: "step",
-                      title: def?.name ?? matchedQuestId,
+                      questId: matchedQuestId,
                       subtitle,
                     });
                   }
@@ -6891,7 +6907,7 @@ export function PlayHost() {
               // footprint but with a brighter halo and a
               // "Return to {giver}" subtitle so the player gets an
               // immediate, in-game signal that the handoff is
-              // waiting. The bigger "Quest Complete" placard still
+              // waiting. The bigger "Goal Complete" placard still
               // fires at actual turn-in (see onQuestDecline's
               // complete branch). Gated on `stepNewlyDone` so a step
               // the authored-encounter path already completed (and
@@ -6913,7 +6929,7 @@ export function PlayHost() {
                   // echoed in the log strip below).
                   fireQuestCelebration({
                     kind: "step-final",
-                    title: def?.name ?? ev.questId,
+                    questId: ev.questId,
                     subtitle: stepFinalSubtitle(
                       def?.giverName,
                       stepRewardsSummary,
@@ -6931,7 +6947,7 @@ export function PlayHost() {
                     : step?.name;
                   fireQuestCelebration({
                     kind: "step",
-                    title: def?.name ?? ev.questId,
+                    questId: ev.questId,
                     subtitle,
                   });
                 }
@@ -7288,13 +7304,13 @@ export function PlayHost() {
         } else if (c.questCompleted) {
           fireQuestCelebration({
             kind: "step-final",
-            title: def?.name ?? c.questId,
+            questId: c.questId,
             subtitle: returnToGiverSubtitle(def?.giverName),
           });
         } else {
           fireQuestCelebration({
             kind: "step",
-            title: def?.name ?? c.questId,
+            questId: c.questId,
             subtitle: c.stepName,
           });
         }
@@ -8063,7 +8079,8 @@ export function PlayHost() {
             }
             continue;
           }
-          setLogMessages((prev) => {
+          const creditDef = questDefsRef.current.find((d) => d.id === c.questId);
+          if (!c.stepCompleted || stepWorthLogging(c.stepName, creditDef)) setLogMessages((prev) => {
             const line = c.stepCompleted
               ? `Step complete: ${c.stepName}.`
               : `${c.stepName} (${c.killsSoFar}/${c.count}).`;
@@ -8081,13 +8098,13 @@ export function PlayHost() {
             } else if (c.questCompleted) {
               fireQuestCelebration({
                 kind: "step-final",
-                title: def?.name ?? c.questName,
+                questId: c.questId,
                 subtitle: returnToGiverSubtitle(def?.giverName),
               });
             } else {
               fireQuestCelebration({
                 kind: "step",
-                title: def?.name ?? c.questName,
+                questId: c.questId,
                 subtitle: c.stepName,
               });
             }
@@ -8095,6 +8112,7 @@ export function PlayHost() {
         }
       }
       saveCurrent();
+      if (dungeonStateRef.current) checkDungeonClear(dungeonStateRef.current);
       setCombat(null);
       return;
     }
@@ -8104,7 +8122,7 @@ export function PlayHost() {
     sim.resolveSpawnEncounter("fled");
     setCombat(null);
     router.push("/play/end");
-  }, [router, saveCurrent, fireQuestCelebration]);
+  }, [router, saveCurrent, fireQuestCelebration, checkDungeonClear]);
 
   // Encounter screen wiring. Fight (or a failed Run / Talk) hands the
   // encounter to combat; a successful Run / Talk releases the kernel's
@@ -8221,7 +8239,7 @@ export function PlayHost() {
    *  stops re-offering), flip the QuestState to "active", ask the sim
    *  to drop any newly-eligible kill-step encounters onto the live
    *  map, persist the accepted-set into the save, and fire the
-   *  "New Quest" celebration placard + sky-blue glow burst.
+   *  "New Adventure" celebration placard + sky-blue glow burst.
    *
    *  Shared by every way a quest begins — the giver dialog's Accept,
    *  a notice-board pick, and automatic `start_triggers`. The
@@ -8235,7 +8253,10 @@ export function PlayHost() {
     (
       id: string,
       opts: {
-        subtitle?: string;
+        /** What the start trigger says, on the placard and in the log. */
+        message?: string;
+        /** Log that the beat has started. */
+        announce?: boolean;
         logLine?: string;
         deferFx?: boolean;
         /** Placard variant — "quest-new" (big, waits for the party
@@ -8281,7 +8302,7 @@ export function PlayHost() {
           if (!finishCompletedQuestRef.current(id)) {
             fireQuestCelebration({
               kind: "step-final",
-              title: def.name,
+              questId: def.id,
               subtitle: returnToGiverSubtitle(def.giverName),
             });
           }
@@ -8290,8 +8311,10 @@ export function PlayHost() {
         else finish();
         return true;
       }
-      if (opts.logLine) {
-        const line = opts.logLine;
+      const line = opts.announce
+        ? beatStartedLine(id, opts.message, questCardData(catalogRef.current, saveRef.current))
+        : opts.logLine;
+      if (line) {
         setLogMessages((p) => {
           const next = [...p, line];
           return next.length > MAX_LOG ? next.slice(next.length - MAX_LOG) : next;
@@ -8318,8 +8341,8 @@ export function PlayHost() {
         refreshRetrievePlacements();
         fireQuestCelebration({
           kind: opts.celebration ?? "quest-accept",
-          title: def?.name ?? id,
-          subtitle: opts.subtitle,
+          questId: id,
+          subtitle: opts.message,
         });
       };
       if (opts.deferFx) window.setTimeout(fx, 450);
@@ -8342,12 +8365,9 @@ export function PlayHost() {
         ev,
       );
       for (const { def, trigger } of hits) {
-        const subtitle = trigger.message || firstStepLabel(def);
         beginQuest(def.id, {
-          subtitle,
-          logLine: trigger.message
-            ? `New quest: ${def.name} — ${trigger.message}`
-            : `New quest: ${def.name}.`,
+          message: trigger.message,
+          announce: true,
           deferFx: opts.deferFx,
           celebration: "quest-new",
         });
@@ -8409,17 +8429,12 @@ export function PlayHost() {
   const onQuestAccept = useCallback(() => {
     setQuestOffer((current) => {
       if (!current) return null;
-      const id = current.questId;
-      // Subtitle pulls the FIRST step's name so the player gets an
-      // "and your first task is…" prompt as the placard fades. Falls
-      // back to the quest description when steps aren't authored.
-      const def = questDefsRef.current.find((d) => d.id === id);
-      beginQuest(id, { subtitle: firstStepLabel(def) });
+      beginQuest(current.questId);
       return null;
     });
   }, [beginQuest]);
 
-  /** Notice board "Take" — start the quest (New Quest placard + log
+  /** Notice board "Take" — start the quest (New Adventure placard + log
    *  line) and re-render the board so the notice drops off the list.
    *  The board stays open for further picks. */
   const [, setBoardTick] = useState(0);
@@ -8427,7 +8442,6 @@ export function PlayHost() {
     (questId: string) => {
       const def = questDefsRef.current.find((d) => d.id === questId);
       beginQuest(questId, {
-        subtitle: firstStepLabel(def),
         logLine: `You take the notice: ${def?.name ?? questId}.`,
       });
       setBoardTick((t) => t + 1);
@@ -9199,6 +9213,7 @@ export function PlayHost() {
         <PlayQuestCelebration
           key={questCelebrations[0].key}
           kind={questCelebrations[0].kind}
+          label={questCelebrations[0].label}
           title={questCelebrations[0].title}
           subtitle={questCelebrations[0].subtitle}
           moveTick={celebrationMoveTick}
@@ -9241,7 +9256,7 @@ export function PlayHost() {
           xp={loreReading.xp}
           onClose={() => {
             // A quest started by this reading (`read_lore` trigger)
-            // announces once the page is closed, so the New Quest
+            // announces once the page is closed, so the New Adventure
             // placard isn't hidden behind the reading screen.
             const loreId = loreReading.lore.id;
             setLoreReading(null);
@@ -9699,7 +9714,7 @@ export function PlayHost() {
           type="button"
           onClick={() => setPendingTravel({ ...pendingTravel, deferred: false })}
           className="fixed bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-full border border-amber-300/60 bg-ink/90 px-4 py-1.5 text-sm text-amber-100 shadow-lg shadow-amber-300/20 hover:bg-amber-300/15"
-          title={`Quest reward from “${pendingTravel.questName}” — travel when you're ready.`}
+          title={`Reward from “${pendingTravel.questName}” — travel when you're ready.`}
         >
           ⚜ Travel to{" "}
           {state.catalog?.allMaps.find((m) => m.id === pendingTravel.map)?.name ??
@@ -10579,10 +10594,20 @@ function creditReachStep(
 // after the loader pulls it through type widening above.
 type _SavedCharacterStateBridge = CharacterRecord;
 
-/** "And your first task is…" line for a quest's New Quest placard:
- *  the first step's name (or description), else the quest's
- *  description. */
-function firstStepLabel(def: QuestDef | undefined): string | undefined {
-  const first = def?.steps[0];
-  return first?.name || first?.description || def?.description || undefined;
+/** A step named like its beat says nothing the "Goal complete" line
+ *  doesn't, unless the beat still has to be handed in. */
+function stepWorthLogging(stepName: string, def: QuestDef | undefined): boolean {
+  return !def || def.returnToGiver || withoutTitle(stepName, def.name) !== undefined;
+}
+
+/** What the quest pop-ups and log lines read (questCard.ts). */
+function questCardData(
+  catalog: { quests: ReadonlyArray<unknown> } | null,
+  save: WorldSave | null,
+): QuestCardData {
+  return {
+    quests: (catalog?.quests ?? []) as QuestCardData["quests"],
+    acceptedQuests: save?.acceptedQuests,
+    turnedInQuests: save?.turnedInQuests,
+  };
 }
