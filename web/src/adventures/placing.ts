@@ -31,6 +31,13 @@ export function dungeonOf(npcId: string, dungeons: readonly Rec[]): Rec | undefi
   return dungeons.find((d) => HELD_AS.some((key) => d[key] === npcId));
 }
 
+/** The cell under a click on a picture of a map, whatever size the
+ *  picture is shown at (the dialog stretches it to its own width). */
+export function cellAt(click: { x: number; y: number }, box: { left: number; top: number; width: number; height: number }, cols: number, rows: number): { col: number; row: number } {
+  const at = (offset: number, size: number, count: number) => Math.min(count - 1, Math.max(0, Math.floor((offset / size) * count)));
+  return { col: at(click.x - box.left, box.width, cols), row: at(click.y - box.top, box.height, rows) };
+}
+
 /** What already uses a cell, so nobody can be put on it. */
 const TAKEN: Array<[key: string, what: string]> = [
   ["npc", "someone stands there"],
