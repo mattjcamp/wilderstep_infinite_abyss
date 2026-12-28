@@ -12,6 +12,7 @@
  */
 
 import { questsFromAdventures, slug } from "./beats";
+import { meetPlaceProblem } from "./placing";
 import { deriveStoryGraph, EMPTY_ANNOTATIONS, type StoryGraph, type StoryInput, type StoryNode } from "../story/derive";
 
 type Rec = Record<string, unknown>;
@@ -296,6 +297,8 @@ export function adventureChecks(a: Adventure, all: readonly Adventure[], g: Stor
     if (!stepsOf(q).length) add("beats", `${name} has no goal.`);
     if (stepsOf(q).length > 1 && q.complete_on !== "any") add("beats", `${name} has ${stepsOf(q).length} goals: split it, so each beat has one.`);
     for (const s of stepsOf(q)) {
+      const place = meetPlaceProblem(s, input);
+      if (place) add("beats", place);
       if ((s.kind === "discover" || s.kind === "retrieve") && field(s, "map_id") && (s.col ?? (s.params as Rec | undefined)?.col) === undefined) {
         add("beats", `${name}: pick the exact spot for "${goalText(s, input)}" in its settings.`);
       }

@@ -31,8 +31,9 @@ export function PickerDialogFrame({
   title: string;
   /** Optional "12 of 40 items"-style count shown beside the title. */
   count?: ReactNode;
-  search: string;
-  onSearch: (v: string) => void;
+  /** Leave `onSearch` out for a dialog with nothing to search. */
+  search?: string;
+  onSearch?: (v: string) => void;
   searchPlaceholder?: string;
   /** Enter in the search box (e.g. pick the single match). */
   onSearchEnter?: () => void;
@@ -88,20 +89,22 @@ export function PickerDialogFrame({
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-2 border-b border-parchment/10 px-5 py-2">
-          <input
-            ref={searchRef}
-            type="search"
-            value={search}
-            onChange={(e) => onSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && onSearchEnter) {
-                e.preventDefault();
-                onSearchEnter();
-              }
-            }}
-            placeholder={searchPlaceholder}
-            className="min-w-[16rem] flex-1 rounded border border-parchment/20 bg-ink/50 px-3 py-1.5 text-sm text-parchment/90 focus:border-parchment/60 focus:outline-none"
-          />
+          {onSearch ? (
+            <input
+              ref={searchRef}
+              type="search"
+              value={search ?? ""}
+              onChange={(e) => onSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && onSearchEnter) {
+                  e.preventDefault();
+                  onSearchEnter();
+                }
+              }}
+              placeholder={searchPlaceholder}
+              className="min-w-[16rem] flex-1 rounded border border-parchment/20 bg-ink/50 px-3 py-1.5 text-sm text-parchment/90 focus:border-parchment/60 focus:outline-none"
+            />
+          ) : null}
           {toolbar}
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-auto px-5 py-3">
