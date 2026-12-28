@@ -2,7 +2,7 @@
  * /editor/model?m=<id>&k=<modelKey> — per-model browse/edit view.
  *
  * Query-param route (was `/editor/[moduleId]/[modelKey]`). Renders the
- * model-specific browser (maps/dungeons/quests/characters/party) or the
+ * model-specific browser (maps/dungeons/adventures/characters/party) or the
  * generic ModelView. Unknown keys show an inline not-found instead of
  * the old server `notFound()`.
  */
@@ -17,7 +17,6 @@ import { DungeonsBrowse } from "@/editor/DungeonsBrowse";
 import { MapsBrowse } from "@/editor/MapsBrowse";
 import { ModelView } from "@/editor/ModelView";
 import { PartyBrowse } from "@/editor/PartyBrowse";
-import { QuestsBrowse } from "@/editor/QuestsBrowse";
 import { FxBrowse } from "@/editor/FxBrowse";
 import { getModel, type ModelKey } from "@/data_model/models";
 import { EditorShell, useEditorModuleId } from "@/editor/editorShell";
@@ -68,8 +67,6 @@ function ModelContent({
         <DungeonsBrowse moduleId={moduleId} />
       ) : modelKey === "adventures" ? (
         <AdventuresBrowse moduleId={moduleId} />
-      ) : modelKey === "quests" ? (
-        <QuestsBrowse moduleId={moduleId} />
       ) : modelKey === "fx" ? (
         <FxBrowse moduleId={moduleId} />
       ) : modelKey === "characters" ? (

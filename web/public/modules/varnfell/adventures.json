@@ -1,0 +1,171 @@
+{
+  "_comment": "Adventures: complete stories set in this world. They link to game records by Story Board card id and never copy them. Each beat is one goal, and is a quest record in full: what to do, who asks, what it pays, what starts it. Edited in DM Mode → Story → Adventures. See docs/data_dictionary/adventure.md.",
+  "adventures": [
+    {
+      "id": "giant_bats",
+      "name": "Bats in the Inn",
+      "kind": "side",
+      "premise": "The inn has become infested with Giant Bats",
+      "beats": [
+        {
+          "id": "the_giant_bats",
+          "name": "Bats in the Inn",
+          "description": "The inn has become infested with Giant Bats",
+          "tags": [],
+          "steps": [
+            {
+              "id": "the_giant_bats_step_1",
+              "name": "Step 1",
+              "kind": "kill",
+              "encounter_id": "giant_bats",
+              "location_kind": "map",
+              "map_id": "otto_inn_1",
+              "count": 2,
+              "description": "Remove the bats from the Inn"
+            }
+          ],
+          "rewards": {
+            "xp": 50,
+            "gold": 50
+          },
+          "boards": [
+            "hollowmere_notice"
+          ]
+        }
+      ],
+      "cast": []
+    },
+    {
+      "id": "rats_in_basement",
+      "name": "Rat's in Otto's Basement",
+      "kind": "side",
+      "premise": "There are Giant Rats infesting the basement of Otto's Inn. Cash for anyone foolish enough to try and deal with that.",
+      "beats": [
+        {
+          "id": "rats_in_basement",
+          "name": "Rat's in Otto's Basement",
+          "description": "There are Giant Rats infesting the basement of Otto's Inn. Cash for anyone foolish enough to try and deal with that.",
+          "tags": [],
+          "steps": [
+            {
+              "id": "rats_in_basement_step_1",
+              "name": "Step 1 Exterminate the Giant Rats in Otto's basement",
+              "kind": "kill",
+              "encounter_id": "giant_rats",
+              "count": 3,
+              "location_kind": "map",
+              "map_id": "otto_inn_2",
+              "description": "Otto can't replenish the Hallowmere Lager because there are Giant Rats infesting his basement"
+            }
+          ],
+          "rewards": {
+            "xp": 100,
+            "gold": 100
+          },
+          "boards": [
+            "hollowmere_notice"
+          ]
+        }
+      ],
+      "cast": []
+    },
+    {
+      "id": "zombies_basement",
+      "name": "Zombies in Otto's Basement",
+      "kind": "side",
+      "premise": "Rumor has it that in the deeper levels of Otto's basement, there are walking deal. We should deal with that.",
+      "beats": [
+        {
+          "id": "zombies_basement",
+          "name": "Zombies in Otto's Basement",
+          "description": "Rumor has it that in the deeper levels of Otto's basement, there are walking deal. We should deal with that.",
+          "tags": [],
+          "steps": [
+            {
+              "id": "zombies_basement_step_1",
+              "name": "Step 1 Remove the walking dead",
+              "kind": "kill",
+              "encounter_id": "restless_dead",
+              "count": 3,
+              "location_kind": "map",
+              "map_id": "grotto_1_l1",
+              "description": "Rumors of walking dead are deep in Otto's basement"
+            }
+          ],
+          "rewards": {
+            "xp": 200,
+            "gold": 200
+          },
+          "boards": [
+            "hollowmere_notice"
+          ]
+        }
+      ],
+      "cast": []
+    },
+    {
+      "id": "bandit_ring",
+      "name": "The Bandit Ring",
+      "kind": "side",
+      "premise": "Bandits are rumored to be operating from deep below Otto's Inn. Anyone with information who can deal with these guys will be rewarded.",
+      "beats": [
+        {
+          "id": "bandit_ring",
+          "name": "The Bandit Ring",
+          "description": "Bandits are rumored to be operating from deep below Otto's Inn. Anyone with information who can deal with these guys will be rewarded.",
+          "tags": [],
+          "steps": [
+            {
+              "id": "bandit_ring_step_1",
+              "name": "Step 1 Deal with the Bandits in the Basement",
+              "kind": "kill",
+              "description": "It is rumored that bandits are operating deep within the cave system under Otto's Inn.",
+              "encounter_id": "bandit_ambush",
+              "count": 4,
+              "location_kind": "map",
+              "map_id": "grotto_1_l2"
+            }
+          ],
+          "rewards": {
+            "xp": 400,
+            "gold": 400
+          },
+          "boards": [
+            "hollowmere_notice"
+          ]
+        }
+      ],
+      "cast": []
+    },
+    {
+      "id": "clear_the_halls",
+      "name": "Clear Out the Old Stone Hall",
+      "kind": "side",
+      "premise": "Too many creatures have sough refuge in the Old Stone Hall north of North Post. We have rewards available for anyone willing to remove these creatures from the hall.",
+      "beats": [
+        {
+          "id": "clear_the_halls",
+          "name": "Clear Out the Old Stone Hall",
+          "description": "Too many creatures have sough refuge in the Old Stone Hall north of North Post. We have rewards available for anyone willing to remove these creatures from the hall.",
+          "tags": [],
+          "steps": [
+            {
+              "id": "clear_the_halls_step_1",
+              "name": "Step 1 Clear out the old Stone Halls",
+              "kind": "clear_dungeon",
+              "description": "Remove all creatures from the Stone Halls or the nearby Deep Caves to claim the reward the town has put up"
+            }
+          ],
+          "boards": [
+            "northpost_notice"
+          ],
+          "rewards": {
+            "xp": 200,
+            "gold": 200
+          }
+        }
+      ],
+      "cast": []
+    }
+  ]
+}

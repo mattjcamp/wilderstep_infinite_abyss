@@ -4,26 +4,28 @@
  *
  * An adventure LINKS to game records and never copies them. Links use
  * the Story Board's card ids (npc:bjorn, map:town_1, enc:the_orc_king…),
- * so the board and the adventure talk about the same things. A beat is
- * a quest record: the goal, its text and its rewards live in
- * quests.json, where the game already plays them; the adventure holds
- * the order and what the party learns.
+ * so the board and the adventure talk about the same things. Its beats
+ * are its own: each is a whole quest record (goal, text, rewards, what
+ * starts it), which the game plays as a quest (beats.ts).
  *
- * Gameplay never reads this file. Pure: no storage, no React.
+ * Pure: no storage, no React.
  */
 
+import { questsFromAdventures, slug } from "./beats";
 import { deriveStoryGraph, EMPTY_ANNOTATIONS, type StoryGraph, type StoryInput, type StoryNode } from "../story/derive";
 
 type Rec = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const arr = (v: unknown): Rec[] => (Array.isArray(v) ? (v.filter((x) => x && typeof x === "object") as Rec[]) : []);
 
-export interface Beat {
-  /** quests.json id. */
-  quest: string;
-  /** What the party knows after this beat that it didn't before. */
-  learn?: string;
-}
+/** One goal of an adventure: a quest record, stored in the adventure. */
+export type Beat = Rec & {
+  /** Unique in the module: saves, cells and triggers name it. */
+  id: string;
+  /** What the party knows after this beat that it didn't before. The
+   *  quest log shows it once the beat is done. */
+  learned?: string;
+};
 
 export interface CastLink {
   /** Card id of a game record: npc:…, map:…, dungeon:…, enc:…, spawn:…, item:…, lore:… */
@@ -66,7 +68,7 @@ export function normalizeAdventure(raw: Rec): Adventure {
     id: str(raw.id),
     name: str(raw.name) || str(raw.id),
     kind: raw.kind === "side" ? "side" : "main",
-    beats: arr(raw.beats).filter((b) => str(b.quest)) as unknown as Beat[],
+    beats: arr(raw.beats).filter((b) => str(b.id)) as Beat[],
     cast: arr(raw.cast).filter((c) => str(c.ref)) as unknown as CastLink[],
   };
 }
@@ -165,23 +167,15 @@ export function openings(questId: string, quest: Rec, g: StoryGraph, input: Stor
   return out;
 }
 
-export function slug(s: string, taken: ReadonlySet<string>): string {
-  const base = s.toLowerCase().replace(/['’]/g, "").replace(/^the\s+/, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) || "untitled";
-  let id = base;
-  for (let i = 2; taken.has(id); i++) id = `${base}_${i}`;
-  return id;
-}
-
-/** A new beat's quest: one goal, opening after the beat before it. */
-export function newBeatQuest(name: string, a: Adventure, quests: readonly Rec[]): Rec {
-  const id = slug(name, new Set(quests.map((q) => str(q.id))));
-  const before = a.beats.at(-1)?.quest;
+/** A new beat: one goal, opening after the beat before it. */
+export function newBeat(name: string, a: Adventure, all: readonly Adventure[]): Beat {
+  const id = slug(name, new Set(all.flatMap((x) => x.beats.map((b) => b.id))));
+  const before = a.beats.at(-1)?.id;
   return {
     id,
     name,
     description: "",
     tags: [],
-    ...(a.kind === "side" ? { side_quest: true } : {}),
     ...(before ? { start_triggers: [{ kind: "quest_done", quest_id: before }] } : {}),
     steps: [{ id: `${id}_goal`, name, kind: "meet" }],
   };
@@ -202,10 +196,43 @@ export function withOpensAfter(quest: Rec, before: string, add: boolean): Rec {
   return next;
 }
 
-/** Quests no adventure uses as a beat. */
-export function looseQuests(quests: readonly Rec[], all: readonly Adventure[]): Rec[] {
-  const used = new Set(all.flatMap((a) => a.beats.map((b) => b.quest)));
-  return quests.filter((q) => str(q.id) && !used.has(str(q.id)));
+/** Move a beat to the end of another adventure. */
+export function withBeatMoved(all: readonly Rec[], beatId: string, to: string): Rec[] {
+  const beat = all.flatMap((a) => arr(a.beats)).find((b) => b.id === beatId);
+  if (!beat || !all.some((a) => a.id === to)) return [...all];
+  return all.map((a) => {
+    const beats = arr(a.beats).filter((b) => b.id !== beatId);
+    return a.id === to ? { ...a, beats: [...beats, beat] } : beats.length === arr(a.beats).length ? a : { ...a, beats };
+  });
+}
+
+/** Delete beats, and take "after" / "only once" links to them off the
+ *  beats that stay (they could never open otherwise). */
+export function withoutBeats(all: readonly Rec[], ids: ReadonlySet<string>): Rec[] {
+  return all.map((a) => ({
+    ...a,
+    beats: arr(a.beats).filter((b) => !ids.has(str(b.id))).map((b) => {
+      let next = b;
+      for (const t of arr(b.start_triggers)) if (t.kind === "quest_done" && ids.has(str(t.quest_id))) next = withOpensAfter(next, str(t.quest_id), false);
+      if (Array.isArray(b.requires) && b.requires.some((r) => ids.has(str(r)))) {
+        const requires = b.requires.filter((r) => !ids.has(str(r)));
+        next = { ...next, requires };
+        if (!requires.length) delete next.requires;
+      }
+      return next;
+    }),
+  }));
+}
+
+/** Make one beat the end of the main adventure (its finale), or none. */
+export function withFinale(all: readonly Rec[], beatId: string, on: boolean): Rec[] {
+  return all.map((a) => ({
+    ...a,
+    beats: arr(a.beats).map((b) => {
+      const { main_quest: _m, ...rest } = b;
+      return on && b.id === beatId ? { ...b, main_quest: true } : b.main_quest && (on || b.id === beatId) ? rest : b;
+    }),
+  }));
 }
 
 /** Records the beats already involve that the adventure doesn't link. */
@@ -218,10 +245,10 @@ export function linksFromBeats(a: Adventure, g: StoryGraph, input: StoryInput): 
   for (const b of a.beats) {
     for (const e of g.edges) {
       if (e.kind !== "story") continue;
-      if (e.from === `quest:${b.quest}`) add(e.to);
-      if (e.to === `quest:${b.quest}`) add(e.from);
+      if (e.from === `quest:${b.id}`) add(e.to);
+      if (e.to === `quest:${b.id}`) add(e.from);
     }
-    for (const s of stepsOf(input.quests.find((q) => q.id === b.quest))) {
+    for (const s of stepsOf(b)) {
       if (field(s, "map_id")) add(`map:${field(s, "map_id")}`);
     }
   }
@@ -246,7 +273,6 @@ export function adventureChecks(a: Adventure, all: readonly Adventure[], g: Stor
     if (!out.some((c) => c.message === message)) out.push({ tab, message });
   };
   const nodes = new Map<string, StoryNode>(g.nodes.map((n) => [n.id, n]));
-  const quests = new Map(input.quests.map((q) => [str(q.id), q]));
 
   if (!str(a.premise)) add("overview", "No premise yet: what is wrong in the world?");
 
@@ -256,26 +282,22 @@ export function adventureChecks(a: Adventure, all: readonly Adventure[], g: Stor
   else if ((v.name || v.npc) && !v.fight) add("overview", `${v.name || refName(v.npc as string, input)} has no fight.`);
   if (v.fight && recordOf(v.fight, input)) {
     const target = parseRef(v.fight)?.id;
-    const sent = a.beats.some((b) => stepsOf(quests.get(b.quest)).some((s) => s.kind === "kill" && field(s, "encounter_id") === target));
+    const sent = a.beats.some((b) => stepsOf(b).some((s) => s.kind === "kill" && field(s, "encounter_id") === target));
     if (!sent && !nodes.get(v.fight)?.at.length) add("overview", `The fight with ${v.name || refName(v.fight, input)} isn't on a map, and no beat sends the party to it.`);
   }
 
   // Beats
   if (!a.beats.length) add("beats", "No beats yet: the party has nothing to do.");
-  for (const b of a.beats) {
-    const q = quests.get(b.quest);
-    if (!q) {
-      add("beats", `Beat "${b.quest}" doesn't exist any more.`);
-      continue;
-    }
-    const name = str(q.name) || b.quest;
-    const others = all.filter((o) => o.id !== a.id && o.beats.some((x) => x.quest === b.quest));
-    if (others.length) add("beats", `${name} is also a beat of ${others.map((o) => o.name).join(" and ")}.`);
+  if (a.kind === "main" && a.beats.length && !a.beats.some((b) => b.main_quest === true)) add("beats", "No beat ends this adventure: open the last one's settings and tick “Ends the main adventure”.");
+  for (const q of a.beats) {
+    const name = str(q.name) || q.id;
+    const others = all.filter((o) => o.id !== a.id && o.beats.some((x) => x.id === q.id));
+    if (others.length) add("beats", `${name} has the same id (${q.id}) as a beat of ${others.map((o) => o.name).join(" and ")}.`);
     if (!stepsOf(q).length) add("beats", `${name} has no goal.`);
     if (stepsOf(q).length > 1 && q.complete_on !== "any") add("beats", `${name} has ${stepsOf(q).length} goals: split it, so each beat has one.`);
     for (const s of stepsOf(q)) {
       if ((s.kind === "discover" || s.kind === "retrieve") && field(s, "map_id") && (s.col ?? (s.params as Rec | undefined)?.col) === undefined) {
-        add("beats", `${name}: pick the exact spot for "${goalText(s, input)}" in the Quests editor.`);
+        add("beats", `${name}: pick the exact spot for "${goalText(s, input)}" in its settings.`);
       }
     }
     if (!str(q.description) && !str(q.start_dialog)) add("beats", `${name} has no text telling the party what to do.`);
@@ -303,7 +325,7 @@ export function adventureChecks(a: Adventure, all: readonly Adventure[], g: Stor
 
   // The Story Board's own checks about these beats and records. Its
   // module-wide ones name many cards or none; those stay on the board.
-  const beatIds = new Set(a.beats.map((b) => `quest:${b.quest}`));
+  const beatIds = new Set(a.beats.map((b) => `quest:${b.id}`));
   for (const c of g.checks) {
     if (c.nodes.length !== 1 || / steps — the board shows|placed but tied to no quest|take part in no quest/.test(c.message)) continue;
     if (beatIds.has(c.nodes[0])) add("beats", /has no target the board can show/.test(c.message) ? `${nodes.get(c.nodes[0])?.label}: choose who or what the goal is about.` : c.message);

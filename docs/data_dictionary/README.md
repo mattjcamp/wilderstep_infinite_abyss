@@ -38,7 +38,7 @@ The v2 codebase is just being built. The **Used?** column is `TBD` everywhere fo
 | Map Tile | [map_tile.md](map_tile.md) | The tile catalog — display, walkability, sprite, lighting flags, interaction metadata; ported from v1 |
 | Map | [map.md](map.md) | Unified model for authored maps (overworld, towns, buildings, detail screens, battle screens) |
 | Dungeon | [dungeon.md](dungeon.md) | Procedural multi-level dungeon — generator parameters (style, difficulty, size, torch_density, locked_doors) + ordered list of inline [Dungeon Level](dungeon_level.md) records (per-floor overrides) |
-| Quest | [quest.md](quest.md) | Authored adventure thread — id, name, ordered list of inline [Quest Step](quest_step.md) records |
+| Quest | [quest.md](quest.md) | A beat of an adventure: one goal, with inline [Quest Step](quest_step.md) records |
 | Module | [module.md](module.md) | The canonical definition of an adventure — a template a Game is instantiated from |
 | Game | [game.md](game.md) | Runtime instance of a Module; a save file is a serialized Game |
 

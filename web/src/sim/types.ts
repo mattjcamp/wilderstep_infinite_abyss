@@ -88,7 +88,7 @@ export interface SimCell {
    *  the host opens the reading screen; the party stays put. Empty /
    *  undefined = nothing to read here. */
   lore?: string;
-  /** Notice-board id — a board quests are posted on (quests.json
+  /** Notice-board id — a board quests are posted on (quest
    *  `boards: [...]`). Bumping the cell emits board_encountered so the
    *  host opens the notice board; the party stays put. Empty /
    *  undefined = no board here. */
@@ -155,7 +155,7 @@ export interface SimCell {
    *  and the host transitions the simulator into the procedurally
    *  generated dungeon. Empty / undefined = not an entrance. */
   dungeon?: string;
-  /** Catalog id from quests.json — when set, stepping onto this
+  /** Catalog id from the module's adventures — when set, stepping onto this
    *  cell offers the quest. The sim emits `quest_encountered`
    *  with the quest's id / name / description / dialog
    *  lines (and the NPC standing here, if any); the host opens a dialog where the player can Accept
@@ -275,7 +275,7 @@ export interface SimMonsterRef {
   difficulty?: string;
 }
 
-/** Minimal quests.json record the sim reads — just enough to drive
+/** Minimal quest record the sim reads — just enough to drive
  *  the quest-offer dialog when the party steps onto a `quest`-tagged
  *  cell. The full Quest record carries steps / rewards / completion
  *  dialog too; those are not consumed by the kernel today (the v1
@@ -284,14 +284,16 @@ export interface SimQuestRef {
   id: string;
   name: string;
   description?: string;
-  /** Authored flag: this is the module's main quest. The quest log
-   *  pins it to the top and starts it expanded. */
+  /** Authored flag: finishing this quest ends the main adventure (the
+   *  finale). The quest log pins its adventure to the top. */
   main_quest?: boolean;
-  /** Authored flag: a stand-alone side quest. Story Board only (it
+  /** A beat of a side adventure. Story Board only (it
    *  isn't expected to tie into the main story); play ignores it. */
   side_quest?: boolean;
-  /** Storyline shared by chained quests; the quest log shows it. */
-  storyline?: string;
+  /** The adventure this quest is a beat of; the quest log shows one
+   *  entry per adventure. Filled in by the loader (adventures/beats.ts). */
+  adventure_id?: string;
+  adventure?: string;
   /** "any": a choice, done when one step is (QuestDef.completeOn). */
   complete_on?: string;
   /** What finishing the quest revealed; the quest log shows it once

@@ -43,7 +43,7 @@ together → generated overview maps.** Nothing in this plan blocks any of those
 
 A roll outputs an **ordinary module**: a child module that `extends` the stage
 module and adds or overrides records in the normal files (`dungeons.json`,
-`quests.json`, `npcs.json`, `lore.json`, `encounters.json`, `maps.json`). The
+`adventures.json`, `npcs.json`, `lore.json`, `encounters.json`, `maps.json`). The
 game plays it with no special runtime, and the editor can open it to see what
 went wrong.
 
@@ -73,7 +73,7 @@ In scope:
 | Dungeons | 1–2 generated dungeons placed on marked overview sites, named, themed, tiered | `dungeons.json`, map cell `dungeon`, `show_link_placard` |
 | Bestiary | The threat's signature monster, minions and a boss, from the monster catalog | `monsters.json`, `encounters.json`, dungeon `difficulty` |
 | Townsfolk | NPCs cast onto the town's placeholder townsfolk by role, with fragment intro, motive, secret and chatter | `npcs.json`, cell `npc`, `chatter_lines` |
-| Main quest | 4–6 steps from a plot shape, mapped to existing step kinds | `quests.json`, `main_quest`, step kinds |
+| Main quest | 4–6 steps from a plot shape, mapped to existing step kinds | `adventures.json`, `main_quest`, step kinds |
 | Side quests | 1–2 posted on the town notice board | `boards`, cell `board` |
 | Lore | Linked lore in dungeon libraries/shrines and on town objects | dungeon `lore`, cell `lore` |
 | Rumors | Fragment chatter that names the rolled places and threat | NPC chatter |

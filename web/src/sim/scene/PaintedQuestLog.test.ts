@@ -1,10 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   PaintedQuestLog,
-  bucketQuests,
-  mostRecentOpenQuestId,
-  pinMainQuest,
-  stepStatusFor,
   type PaintedQuestLogData,
   type PaintedQuestLogQuest,
 } from "./PaintedQuestLog";
@@ -288,56 +284,6 @@ function dataOf(opts: {
     turnedInQuests: opts.turnedIn ?? [],
   };
 }
-
-describe("bucketQuests", () => {
-  it("buckets a single in-progress quest into `active`", () => {
-    const buckets = bucketQuests(
-      dataOf({ accepted: ["rescue-cat"], progress: { "rescue-cat": 1 } }),
-    );
-    expect(buckets.active.map((q) => q.id)).toEqual(["rescue-cat"]);
-    expect(buckets.pending).toEqual([]);
-    expect(buckets.turnedIn).toEqual([]);
-  });
-
-  it("buckets all-steps-complete into `pending`", () => {
-    const buckets = bucketQuests(
-      dataOf({ accepted: ["rescue-cat"], progress: { "rescue-cat": 2 } }),
-    );
-    expect(buckets.pending.map((q) => q.id)).toEqual(["rescue-cat"]);
-    expect(buckets.active).toEqual([]);
-  });
-
-  it("buckets turned-in quests last", () => {
-    const buckets = bucketQuests(
-      dataOf({
-        accepted: ["rescue-cat", "slay-orc"],
-        progress: { "rescue-cat": 2, "slay-orc": 1 },
-        turnedIn: ["rescue-cat"],
-      }),
-    );
-    expect(buckets.turnedIn.map((q) => q.id)).toEqual(["rescue-cat"]);
-    expect(buckets.active.map((q) => q.id)).toEqual(["slay-orc"]);
-    expect(buckets.pending).toEqual([]);
-  });
-
-  it("ignores unknown quest ids in `accepted`", () => {
-    // A save referencing a quest the current catalog doesn't include
-    // should not throw — just skip the unknown id.
-    const buckets = bucketQuests(
-      dataOf({ accepted: ["ghost-quest", "rescue-cat"] }),
-    );
-    expect(buckets.active.map((q) => q.id)).toEqual(["rescue-cat"]);
-  });
-
-  it("treats a quest with zero steps as in-progress (not pending)", () => {
-    // The complete-pending rule requires at least one step. A quest
-    // authored without steps stays in `active` because we can't say
-    // it's done — matches the React overlay's behavior.
-    const buckets = bucketQuests(dataOf({ accepted: ["trivial"] }));
-    expect(buckets.active.map((q) => q.id)).toEqual(["trivial"]);
-    expect(buckets.pending).toEqual([]);
-  });
-});
 
 describe("PaintedQuestLog — lifecycle", () => {
   it("is closed on construction", () => {
@@ -726,43 +672,6 @@ describe("PaintedQuestLog — backdrop click", () => {
   });
 });
 
-describe("stepStatusFor", () => {
-  // Signature: (state, complete, stepDone, isFirstIncomplete)
-  it("active quest: a completed step reads done regardless of order", () => {
-    // Out-of-order: this step IS done even though it isn't the first
-    // incomplete one — the whole point of the order-independent model.
-    expect(stepStatusFor("active", false, true, false)).toBe("done");
-  });
-
-  it("active quest: the first incomplete step is current", () => {
-    expect(stepStatusFor("active", false, false, true)).toBe("current");
-  });
-
-  it("active quest: an incomplete, non-first step is pending", () => {
-    expect(stepStatusFor("active", false, false, false)).toBe("pending");
-  });
-
-  it("rewards-pending quest: every step reads as done", () => {
-    // Bucketing only files a quest here once all steps are done, but
-    // the helper flips the whole row to done regardless so the
-    // displayed log can't disagree with the section header.
-    expect(stepStatusFor("rewards-pending", false, false, false)).toBe("done");
-    expect(stepStatusFor("rewards-pending", false, false, true)).toBe("done");
-  });
-
-  it("turned-in quest: every step reads as done", () => {
-    expect(stepStatusFor("turned-in", false, false, false)).toBe("done");
-    expect(stepStatusFor("turned-in", false, true, false)).toBe("done");
-  });
-
-  it("active + complete: every step reads as done", () => {
-    // A quest the caller still labels "active" but flagged complete —
-    // the flag short-circuits everything to done.
-    expect(stepStatusFor("active", true, false, false)).toBe("done");
-    expect(stepStatusFor("active", true, false, true)).toBe("done");
-  });
-});
-
 describe("PaintedQuestLog — main quest + collapsing", () => {
   const strings = (scene: FakeScene) =>
     scene.created
@@ -777,26 +686,13 @@ describe("PaintedQuestLog — main quest + collapsing", () => {
     turnedInQuests: [],
   });
 
-  it("pinMainQuest pulls the flagged active quest out of ACTIVE", () => {
-    const pinned = pinMainQuest(bucketQuests(withMain()));
-    expect(pinned.main?.quest.id).toBe("slay-orc");
-    expect(pinned.active.map((q) => q.id)).toEqual(["rescue-cat"]);
-  });
-
-  it("a turned-in main quest is not pinned", () => {
-    const d = { ...withMain(), turnedInQuests: ["slay-orc"] };
-    const pinned = pinMainQuest(bucketQuests(d));
-    expect(pinned.main).toBeNull();
-    expect(pinned.turnedIn.map((q) => q.id)).toEqual(["slay-orc"]);
-  });
-
-  it("paints a MAIN QUEST section above ACTIVE (newest quest expanded)", () => {
+  it("paints a MAIN ADVENTURE section above ACTIVE (newest quest expanded)", () => {
     const scene = makeFakeScene();
     const screen = makeScreen(scene, () => {});
     screen.open(withMain());
     const s = strings(scene);
-    expect(s.indexOf("MAIN QUEST")).toBeGreaterThanOrEqual(0);
-    expect(s.indexOf("MAIN QUEST")).toBeLessThan(s.indexOf("ACTIVE"));
+    expect(s.indexOf("MAIN ADVENTURE")).toBeGreaterThanOrEqual(0);
+    expect(s.indexOf("MAIN ADVENTURE")).toBeLessThan(s.indexOf("ACTIVE"));
     expect(screen.isQuestExpanded("slay-orc")).toBe(true);
     expect(screen.isQuestExpanded("rescue-cat")).toBe(false);
     // Main quest's step detail is visible; the collapsed quest's is not,
@@ -815,18 +711,6 @@ describe("PaintedQuestLog — main quest + collapsing", () => {
     expect(screen.isQuestExpanded("rescue-cat")).toBe(true);
     expect(screen.isQuestExpanded("slay-orc")).toBe(false);
     screen.close();
-  });
-
-  it("mostRecentOpenQuestId skips turned-in and unknown quests", () => {
-    const d = withMain();
-    expect(mostRecentOpenQuestId(d)).toBe("slay-orc");
-    expect(mostRecentOpenQuestId({ ...d, turnedInQuests: ["slay-orc"] })).toBe("rescue-cat");
-    expect(
-      mostRecentOpenQuestId({ ...d, acceptedQuests: [...d.acceptedQuests, "gone"] }),
-    ).toBe("slay-orc");
-    expect(
-      mostRecentOpenQuestId({ ...d, turnedInQuests: ["slay-orc", "rescue-cat"] }),
-    ).toBeNull();
   });
 
   it("toggleQuest expands and collapses, and is remembered across reopen", () => {

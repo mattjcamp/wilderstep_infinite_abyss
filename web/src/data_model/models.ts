@@ -38,13 +38,16 @@ export type ModelKey =
   | "map_tiles"
   | "maps"
   | "dungeons"
-  | "quests"
   | "adventures"
   | "lore"
   | "fx"
   | "npcs"
   | "fragments"
   | "patterns";
+
+/** What a module can be asked for: its files, plus `quests`, the beats
+ *  of its adventures as one flat list (src/adventures/beats.ts). */
+export type DataKey = ModelKey | "quests";
 
 export interface ColumnDef {
   /** Object path on the record. Supports a single key for now; nested
@@ -501,26 +504,6 @@ const DEFS: Record<ModelKey, ModelDef> = {
       },
     ],
   },
-  quests: {
-    key: "quests",
-    label: "Quests",
-    fileName: "quests.json",
-    collectionKey: "quests",
-    docKey: "quest",
-    blurb: "Authored adventure threads (ordered list of quest_steps)",
-    columns: [      { field: "name", label: "Name" },
-      {
-        field: "tags",
-        label: "Tags",
-        format: (v) => (Array.isArray(v) ? v.join(", ") : ""),
-      },
-      {
-        field: "steps",
-        label: "Steps",
-        format: (v) => (Array.isArray(v) ? `${v.length}` : ""),
-      },
-    ],
-  },
   adventures: {
     key: "adventures",
     label: "Adventures",
@@ -675,7 +658,6 @@ const SINGULAR_LABELS: Record<ModelKey, string> = {
   map_tiles: "Map Tile",
   maps: "Map",
   dungeons: "Dungeon",
-  quests: "Quest",
   adventures: "Adventure",
   lore: "Lore",
   fx: "FX",

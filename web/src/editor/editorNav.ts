@@ -47,7 +47,6 @@ export const EDITOR_NAV_GROUPS: NavGroup[] = [
     label: "World",
     entries: [
       m("maps"),
-      m("quests"),
       m("dungeons"),
       m("log_events"),
       m("lore"),

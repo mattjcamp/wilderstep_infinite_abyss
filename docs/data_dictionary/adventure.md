@@ -16,7 +16,7 @@ An adventure **links** to records and never copies them, so one town or characte
 
 `web/public/modules/<module_id>/adventures.json`, merged up the `extends` chain and `uses` libraries by id like every other catalog. Edited in **DM Mode → Story → Adventures** (`web/src/editor/AdventuresBrowse.tsx`; logic in `web/src/adventures/adventure.ts`).
 
-Gameplay doesn't read this file yet. A beat's goal, text and rewards live in its [Quest](quest.md) record, which the game plays.
+Each beat is a whole [Quest](quest.md) record: goal, text, rewards and what starts it. The game plays it as a quest, and the player's quest log shows one entry per adventure, by name, with the beats taken so far as its goals. Beats still to come are never listed.
 
 ## Fields
 
@@ -26,13 +26,13 @@ Gameplay doesn't read this file yet. A beat's goal, text and rewards live in its
 | `name` | string | yes | The adventure's name |
 | `kind` | `"main"` \| `"side"` | yes | `side` stands on its own and isn't asked for a villain |
 | `levels` | string | no | Suggested party levels, e.g. `"1-3"` |
-| `premise`, `stakes`, `opening`, `ending` | string | no | Designer's notes; players never see them |
+| `premise`, `stakes`, `opening`, `ending` | string | no | Designer's notes; players never see them (they do see `name`) |
 | `villain` | object | no | `{ name, goal, npc, fight }`. `npc` (`npc:…`) is who the party talks to, `fight` (`enc:…` or `spawn:…`) is what it fights |
-| `beats` | object[] | yes | In story order: `{ quest, learn }`. `quest` is a quests.json id; `learn` is what the party finds out. One goal per beat; a quest belongs to one adventure |
+| `beats` | object[] | yes | [Quest](quest.md) records in story order, one goal each. The one with `main_quest` ends the main adventure |
 | `cast` | object[] | yes | Linked records: `{ ref, role, note }`. `ref` is a Story Board card id (`map:`, `dungeon:`, `npc:`, `enc:`, `spawn:`, `item:`, `lore:`); `role` is free text, and a fight with the role `boss` is a boss fight |
 
 List order is story order for the designer. What starts a beat in the game is its quest's giver, boards and `start_triggers`.
 
 ## Checks
 
-The page lists what an adventure still needs: no premise or villain, a villain with no fight, a fight nobody is sent to, a beat with no goal, text or way to start, a beat used twice, a prisoner nobody looks for, and links to records that are missing, unplaced or unreachable.
+The page lists what an adventure still needs: no premise or villain, a villain with no fight, a fight nobody is sent to, a beat with no goal, text or way to start, two beats with one id, a main adventure that no beat ends, a prisoner nobody looks for, and links to records that are missing, unplaced or unreachable.

@@ -546,7 +546,7 @@ the same board.
      "Veyr accuses me."); townsfolk outside the story pass on a rumor
      about the lair. Authored lines are never replaced.
    - **The main quest is a chain** (one objective per quest, one
-     storyline): *<Giver>'s Plea* (meet a townsperson the villain wrongs,
+     adventure): *<Giver>'s Plea* (meet a townsperson the villain wrongs,
      starts at game start) → *Find <Lair>* (reach floor 1) → *Defeat
      <Villain>* (kill on the bottom floor; the `main_quest`). Every rolled
      quest has rewards (XP, gold by dungeon difficulty). Side quests go to

@@ -101,7 +101,7 @@ modules/
     spawn_points.json
     counters.json
     npcs.json
-    quests.json
+    adventures.json
     maps.json           ← every authored map: overview, towns, buildings, detail, battle
     dungeon_configs.json ← parameters for procedurally generated dungeons
     party.json          ← starting party for this module

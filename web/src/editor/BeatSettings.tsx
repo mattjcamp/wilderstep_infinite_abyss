@@ -1,54 +1,30 @@
 "use client";
 
 /**
- * Quests-specific browse view. Dispatched to from
- * /editor/[moduleId]/[modelKey] when modelKey === "quests". Laid out
- * like the Dungeon Editor:
+ * Every setting of one beat, opened from an adventure's Beats view
+ * (AdventuresBrowse). A beat is a quest record, and the Beats view
+ * edits the common fields; this has the rest.
  *
- *   - A picker toolbar (quests grouped by tag in the dropdown;
- *     untagged land in "(untagged)") over the selected quest's editor.
- *   - The editor's core is a spreadsheet-style Steps grid: one row per
- *     `steps[]` entry, one column per step field. Cells that don't
- *     apply to a row's `kind` show a dash. List-valued / rich cells
- *     (encounter, positions, meet line, tags, step rewards) open an
- *     editor under the grid.
- *   - Quest-wide blocks (giver, rewards, start triggers, notice
- *     boards) sit in panels below the grid.
+ *   - The core is a spreadsheet-style grid: one row per `steps[]`
+ *     entry, one column per field. Cells that don't apply to a row's
+ *     `kind` show a dash. List-valued / rich cells (encounter,
+ *     positions, meet line, tags, rewards) open an editor under the
+ *     grid.
+ *   - Beat-wide blocks (giver, rewards, start triggers, notice boards)
+ *     sit in panels below the grid.
  *
- * Same draft / publish / export flow as the rest of the editor.
+ * It owns no storage: edits go to the adventure through `edit`.
  */
 
-import { inheritedRecords, ownRecordsAfterEdit } from "@/data_model/ownRecords";
+import { useMemo, useState, type ReactNode } from "react";
+import type { StoryInput } from "@/story/derive";
 import { LorePicker } from "./LorePicker";
-import {
-  DraftBanner,
-  deleteRecordConfirmMessage,
-  discardDraftConfirmMessage,
-} from "./editorShell";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useSearchParams } from "next/navigation";
-import {
-  discardDraft,
-  downloadJson,
-  hasDraft,
-  loadDraft,
-  saveDraft,
-} from "@/data_model/draft";
-import { mergeModel } from "@/data_model/merge";
-import type { LibraryCatalogEntry } from "@/data_model/ModuleSource";
-import { publishItems } from "@/data_model/publishClient";
-import { getEditorModuleSource } from "@/data_model/sourceConfig";
+import { deleteRecordConfirmMessage } from "./editorShell";
 import { EncounterPicker, type EncounterPickerEntry } from "./EncounterPicker";
-import { ID_PATTERN, TagsPicker } from "./TagsPicker";
-import { usePublishServer } from "./usePublishServer";
+import { TagsPicker } from "./TagsPicker";
 import { groupItemsByCategory } from "./itemTags";
-import { effectiveTagOrder } from "./mapTags";
 import { MapPickerField, MapTagOrderContext } from "./MapPickerDialog";
 
-
-const MODEL_KEY = "quests";
-const FILE_NAME = "quests.json";
-const UNTAGGED = "(untagged)";
 // Quest step kinds the editor knows how to author. `kill` finishes
 // when the party clears the named encounter the listed number of
 // times; `retrieve` finishes when the party walks onto a specific
@@ -212,7 +188,7 @@ const START_TRIGGER_LABELS: Record<StartTriggerKind, string> = {
   enter_map: "Party enters map",
   leave_map: "Party leaves map",
   read_lore: "Party reads lore",
-  quest_done: "Another quest is turned in",
+  quest_done: "Another beat is turned in",
 };
 
 interface QuestRecord {
@@ -220,18 +196,9 @@ interface QuestRecord {
   name: string;
   description?: string;
   tags?: string[];
-  /** The module's main quest — pinned to the top of the player's
-   *  quest log and expanded by default. At most one per module; the
-   *  editor clears the flag on the others when one is set. */
+  /** Finishing this beat ends the module's main adventure and plays
+   *  the finale. At most one per module. */
   main_quest?: boolean;
-  /** A side quest: meant to stand on its own (a bounty, a pest to
-   *  clear). The Story Board doesn't count it as a hole when it never
-   *  ties into the main story. Never set together with main_quest. */
-  side_quest?: boolean;
-  /** Storyline this quest belongs to ("The Orc King's War"): quests
-   *  chained one after another share one, and the quest log shows it
-   *  under the name so a chain reads as one arc. */
-  storyline?: string;
   /** When true, the party has to go back to the quest giver to turn
    *  the quest in. Absent / false (the default) → rewards are granted
    *  the moment the last step completes. */
@@ -304,724 +271,101 @@ interface DungeonSummary {
   floors?: number;
 }
 
-type LoadState =
-  | { kind: "loading" }
-  | {
-      kind: "ok";
-      quests: QuestRecord[];
-      /** Quests available to import from `uses` libraries (e.g.
-       *  "Side Quests"). Not auto-merged — surfaced for explicit
-       *  import, mirroring MapsBrowse / DungeonsBrowse. */
-      catalog: LibraryCatalogEntry[];
-      items: ItemSummary[];
-      maps: MapSummary[];
-      /** maps.json tag order — orders the map pickers' tag groups. */
-      mapTagOrder: string[];
-      dungeons: DungeonSummary[];
-      encounters: EncounterPickerEntry[];
-      npcs: NpcSummary[];
-      /** Quest id → who gives it: "Name (map)" for each NPC standing
-       *  on a cell tagged with the quest. */
-      givers: Record<string, string[]>;
-      /** Quests inherited from parents + libraries — saves keep only
-       *  records that differ from these (see ownRecordsAfterEdit). */
-      inherited: QuestRecord[];
-      ownFile: Record<string, unknown> | null;
-      isDraft: boolean;
+/** Link facts, givers and summaries the settings' pickers show. */
+function catalogs(data: StoryInput) {
+  const linkedFrom = new Map<string, Set<string>>();
+  const hasExit = new Set<string>();
+  const npcName = new Map(data.npcs.map((n) => [n.id, n.name || n.id]));
+  // Quest id → "Name (map)" for each NPC standing on a cell tagged with it.
+  const givers: Record<string, string[]> = {};
+  type Cell = { link?: { map_id?: string } | null; quest?: string; npc?: string } | null;
+  for (const m of data.maps) {
+    const id = String(m.id);
+    for (const cell of ((m.grid as Cell[][] | undefined) ?? []).flat()) {
+      if (cell?.quest && cell.npc) (givers[cell.quest] ??= []).push(`${npcName.get(cell.npc) ?? cell.npc} (${m.name || id})`);
+      const target = cell?.link?.map_id;
+      if (!target) continue;
+      hasExit.add(id);
+      if (target !== id) linkedFrom.set(target, (linkedFrom.get(target) ?? new Set<string>()).add(id));
     }
-  | { kind: "error"; message: string };
-
-export function QuestsBrowse({ moduleId }: { moduleId: string }) {
-  const { available: publishAvailable } = usePublishServer();
-  const [state, setState] = useState<LoadState>({ kind: "loading" });
-  const [creating, setCreating] = useState(false);
-  const [publishing, setPublishing] = useState(false);
-  // `&id=` opens one record (links from Adventures).
-  const [selectedId, setSelectedId] = useState<string>(useSearchParams().get("id") ?? "");
-
-  const refresh = async () => {
-    try {
-      const src = getEditorModuleSource();
-      const [
-        questsLayers,
-        catalog,
-        itemsLayers,
-        mapsLayers,
-        dungeonsLayers,
-        encountersLayers,
-        npcsLayers,
-      ] = await Promise.all([
-          src.loadModelLayers(moduleId, "quests"),
-          // Quests offered by `uses` libraries. Not part of the
-          // resolved view — the import section below copies them in.
-          src.listLibraryRecords(moduleId, "quests"),
-          src.loadModelLayers(moduleId, "items"),
-          src.loadModelLayers(moduleId, "maps"),
-          src.loadModelLayers(moduleId, "dungeons"),
-          src.loadModelLayers(moduleId, "encounters"),
-          // NPC catalog — backs the "meet" step's person picker.
-          src.loadModelLayers(moduleId, "npcs").catch(() => null),
-        ]);
-      const draft = await loadDraft<Record<string, unknown>>(moduleId, MODEL_KEY);
-      const ownEffective =
-        draft ?? (questsLayers.ownFile as Record<string, unknown> | null);
-      const merged = mergeModel(
-        "quests",
-        questsLayers.inherited,
-        ownEffective,
-      ) as { quests?: QuestRecord[] } | null;
-      const quests = merged?.quests ?? [];
-
-      const itemsMerged = mergeModel(
-        "items",
-        itemsLayers.inherited,
-        itemsLayers.ownFile,
-      ) as { items?: ItemSummary[] } | null;
-      const items = (itemsMerged?.items ?? []).map((i) => ({
-        id: i.id,
-        name: i.name,
-        category: i.category,
-        item_type: i.item_type,
-      }));
-
-      const mapsMerged = mergeModel(
-        "maps",
-        mapsLayers.inherited,
-        mapsLayers.ownFile,
-      ) as {
-        maps?: Array<
-          MapSummary & {
-            grid?: Array<Array<{ link?: { map_id?: string } | null; quest?: string; npc?: string } | null>>;
-          }
-        >;
-      } | null;
-      // Link-graph facts for the Travel reward editor: which maps are
-      // reachable by a link tile from elsewhere, and which have a way
-      // out. Cheap — one pass over every cell of every map.
-      const rawMaps = mapsMerged?.maps ?? [];
-      const linkedFrom = new Map<string, Set<string>>();
-      const hasExit = new Set<string>();
-      for (const m of rawMaps) {
-        for (const row of m.grid ?? []) {
-          for (const cell of row ?? []) {
-            const target = cell?.link?.map_id;
-            if (!target) continue;
-            hasExit.add(m.id);
-            if (target === m.id) continue;
-            const from = linkedFrom.get(target) ?? new Set<string>();
-            from.add(m.id);
-            linkedFrom.set(target, from);
-          }
-        }
-      }
-      const maps = rawMaps.map((m) => ({
-        id: m.id,
-        name: m.name,
-        tags: m.tags,
-        description: m.description,
-        width: m.width,
-        height: m.height,
-        linkedFrom: linkedFrom.get(m.id)?.size ?? 0,
-        hasExit: hasExit.has(m.id),
-      }));
-
-      const dungeonsMerged = mergeModel(
-        "dungeons",
-        dungeonsLayers.inherited,
-        dungeonsLayers.ownFile,
-      ) as {
-        dungeons?: Array<{ id: string; name?: string; levels?: unknown[] }>;
-      } | null;
-      const dungeons = (dungeonsMerged?.dungeons ?? []).map((d) => ({
-        id: d.id,
-        name: d.name,
-        floors: Array.isArray(d.levels) ? d.levels.length : undefined,
-      }));
-
-      const encountersMerged = mergeModel(
-        "encounters",
-        encountersLayers.inherited,
-        encountersLayers.ownFile,
-      ) as { encounters?: EncounterPickerEntry[] } | null;
-      const encounters = (encountersMerged?.encounters ?? []).map((e) => ({
-        id: e.id,
-        name: e.name,
-        area: e.area,
-        level: e.level,
-        weight: e.weight,
-        theme: e.theme,
-        monster_party_tile: e.monster_party_tile,
-        monsters: e.monsters,
-      }));
-
-      const npcsMerged = npcsLayers
-        ? (mergeModel("npcs", npcsLayers.inherited, npcsLayers.ownFile) as {
-            npcs?: Array<{ id: string; name?: string }>;
-          } | null)
-        : null;
-      const npcs = (npcsMerged?.npcs ?? []).map((n) => ({
-        id: n.id,
-        name: n.name,
-      }));
-      // Who gives each quest: the NPCs standing on its cells.
-      const npcName = new Map(npcs.map((n) => [n.id, n.name || n.id]));
-      const givers: Record<string, string[]> = {};
-      for (const m of rawMaps) {
-        for (const row of m.grid ?? []) {
-          for (const cell of row ?? []) {
-            if (!cell?.quest || !cell.npc) continue;
-            (givers[cell.quest] ??= []).push(`${npcName.get(cell.npc) ?? cell.npc} (${m.name || m.id})`);
-          }
-        }
-      }
-
-      setState({
-        kind: "ok",
-        quests,
-        inherited: inheritedRecords<QuestRecord>(questsLayers.inherited, "quests"),
-        catalog,
-        items,
-        maps,
-        mapTagOrder: effectiveTagOrder(mapsMerged),
-        givers,
-        dungeons,
-        encounters,
-        npcs,
-        ownFile: ownEffective ?? null,
-        isDraft: hasDraft(moduleId, MODEL_KEY),
-      });
-    } catch (e) {
-      setState({
-        kind: "error",
-        message: e instanceof Error ? e.message : String(e),
-      });
-    }
-  };
-
-  useEffect(() => {
-    setState({ kind: "loading" });
-    refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [moduleId]);
-
-  const allTags = useMemo(() => {
-    if (state.kind !== "ok") return [];
-    const s = new Set<string>();
-    for (const q of state.quests) for (const t of q.tags ?? []) s.add(t);
-    return [...s].sort();
-  }, [state]);
-
-  const groupedByTag = useMemo(() => {
-    if (state.kind !== "ok") return new Map<string, QuestRecord[]>();
-    const groups = new Map<string, QuestRecord[]>();
-    for (const q of state.quests) {
-      const tags =
-        Array.isArray(q.tags) && q.tags.length > 0 ? q.tags : [UNTAGGED];
-      for (const tag of tags) {
-        if (!groups.has(tag)) groups.set(tag, []);
-        groups.get(tag)!.push(q);
-      }
-    }
-    const sorted = new Map<string, QuestRecord[]>();
-    const keys = [...groups.keys()].sort((a, b) => {
-      if (a === UNTAGGED) return 1;
-      if (b === UNTAGGED) return -1;
-      return a.localeCompare(b);
-    });
-    for (const k of keys) sorted.set(k, groups.get(k)!);
-    return sorted;
-  }, [state]);
-
-  const persist = (updated: QuestRecord[]) => {
-    if (state.kind !== "ok") return;
-    const baseFile: Record<string, unknown> = state.ownFile
-      ? { ...state.ownFile }
-      : { quests: [] };
-    // Own quests + inherited ones changed here — never a frozen copy
-    // of every inherited quest.
-    baseFile.quests = ownRecordsAfterEdit(updated, state.inherited);
-    // saveDraft is async — fire-and-forget; see CharactersBrowse.persist.
-    void saveDraft(moduleId, MODEL_KEY, baseFile);
-    setState({
-      ...state,
-      quests: updated,
-      ownFile: baseFile,
-      isDraft: true,
-    });
-  };
-
-  const onCreate = (rec: QuestRecord) => {
-    if (state.kind !== "ok") return;
-    persist([...state.quests, rec]);
-    setCreating(false);
-    setSelectedId(rec.id);
-  };
-
-  /**
-   * Import one or more quests from a `uses` library into THIS
-   * module's own quests file. Deep-clones each record so the copy
-   * decouples from the library — afterwards the author edits it like
-   * any quest they wrote themselves.
-   *
-   * IDs are preserved, NOT renamed, mirroring DungeonsBrowse: a quest
-   * id is a referenceable key (trigger tiles can carry
-   * `quest: "<quest_id>"`, and saves track progress by quest id), so
-   * renaming on import would break references. The import catalog
-   * already filters out ids present in the resolved view; collisions
-   * across two libraries exposing the same id are skipped, not
-   * renamed.
-   *
-   * Library quests may reference encounters / items / maps / dungeons
-   * the importing module doesn't have — that's deliberate (location
-   * fields are often left blank in libraries for the host author to
-   * fill in). The quest editor's pickers surface unresolved ids so
-   * they're easy to spot after import.
-   */
-  const onImportQuests = (records: QuestRecord[]) => {
-    if (state.kind !== "ok") return;
-    const existing = new Set(state.quests.map((q) => q.id));
-    const toAdd: QuestRecord[] = [];
-    for (const rec of records) {
-      if (!rec.id || existing.has(rec.id)) continue;
-      const clone: QuestRecord = JSON.parse(JSON.stringify(rec));
-      toAdd.push(clone);
-      existing.add(clone.id);
-    }
-    if (toAdd.length === 0) return;
-    persist([...state.quests, ...toAdd]);
-  };
-
-  const onDeleteQuest = (id: string) => {
-    if (state.kind !== "ok") return;
-    if (
-      typeof window !== "undefined" &&
-      !window.confirm(
-        deleteRecordConfirmMessage({
-          kind: "quest",
-          name: id,
-          fileName: FILE_NAME,
-          detail: "This deletes the whole quest, including its steps.",
-        }),
-      )
-    )
-      return;
-    persist(state.quests.filter((q) => q.id !== id));
-  };
-
-  const onUpdateQuest = (id: string, patch: Partial<QuestRecord>) => {
-    if (state.kind !== "ok") return;
-    persist(
-      state.quests.map((q) => {
-        if (q.id === id) {
-          const next = { ...q, ...patch };
-          // Main and side are exclusive: the one just set wins.
-          if (patch.main_quest === true) delete next.side_quest;
-          if (patch.side_quest === true) delete next.main_quest;
-          // Keep the file clean — absent means "not main" / "no return".
-          if (next.main_quest !== true) delete next.main_quest;
-          if (next.side_quest !== true) delete next.side_quest;
-          if (next.return_to_giver !== true) delete next.return_to_giver;
-          if (next.complete_on !== "any") delete next.complete_on;
-          if (!next.start_triggers?.length) delete next.start_triggers;
-          if (!next.requires?.length) delete next.requires;
-          if (!next.boards?.length) delete next.boards;
-          return next;
-        }
-        // Only one main quest: setting it here clears it elsewhere.
-        if (patch.main_quest === true && q.main_quest) {
-          const rest = { ...q };
-          delete rest.main_quest;
-          return rest;
-        }
-        return q;
-      }),
-    );
-  };
-
-  const onAddStep = (questId: string) => {
-    if (state.kind !== "ok") return;
-    const parent = state.quests.find((q) => q.id === questId);
-    if (!parent) return;
-    const nextIdx = (parent.steps?.length ?? 0) + 1;
-    const newStep: QuestStep = {
-      id: `${questId}_step_${nextIdx}`,
-      name: `Step ${nextIdx}`,
-      kind: "kill",
-    };
-    onUpdateQuest(questId, { steps: [...(parent.steps ?? []), newStep] });
-  };
-
-  const onUpdateStep = (
-    questId: string,
-    stepIdx: number,
-    patch: Partial<QuestStep>,
-  ) => {
-    if (state.kind !== "ok") return;
-    const parent = state.quests.find((q) => q.id === questId);
-    if (!parent) return;
-    const newSteps = (parent.steps ?? []).map((s, i) => {
-      if (i !== stepIdx) return s;
-      // Drop keys patched to `undefined` so clearing a cell removes
-      // the field from the JSON instead of writing `undefined`.
-      const merged = { ...s, ...patch };
-      for (const k of Object.keys(patch) as Array<keyof QuestStep>) {
-        if (patch[k] === undefined) delete (merged as Record<string, unknown>)[k];
-      }
-      return merged;
-    });
-    onUpdateQuest(questId, { steps: newSteps });
-  };
-
-  const onDeleteStep = (questId: string, stepIdx: number) => {
-    if (state.kind !== "ok") return;
-    const parent = state.quests.find((q) => q.id === questId);
-    if (!parent) return;
-    const target = parent.steps?.[stepIdx];
-    if (
-      target &&
-      typeof window !== "undefined" &&
-      !window.confirm(
-        deleteRecordConfirmMessage({
-          kind: "step",
-          name: `${target.name} (${target.id})`,
-          fileName: FILE_NAME,
-          detail: `This removes the step from quest "${questId}".`,
-        }),
-      )
-    )
-      return;
-    const newSteps = (parent.steps ?? []).filter((_, i) => i !== stepIdx);
-    onUpdateQuest(questId, { steps: newSteps });
-  };
-
-  const onDiscardDraft = () => {
-    if (typeof window === "undefined") return;
-    if (!hasDraft(moduleId, MODEL_KEY)) return;
-    if (
-      !window.confirm(
-        discardDraftConfirmMessage(FILE_NAME),
-      )
-    )
-      return;
-    discardDraft(moduleId, MODEL_KEY);
-    refresh();
-  };
-
-  const onExport = () => {
-    if (state.kind !== "ok" || !state.ownFile) return;
-    downloadJson(FILE_NAME, state.ownFile);
-  };
-
-  const onPublish = async () => {
-    if (state.kind !== "ok" || !state.ownFile) return;
-    setPublishing(true);
-    try {
-      const res = await publishItems([
-        {
-          kind: "model",
-          moduleId,
-          modelKey: MODEL_KEY,
-          fileName: FILE_NAME,
-          content: state.ownFile,
-        },
-      ]);
-      const r = res.results[0];
-      if (!r.ok) {
-        window.alert(`Publish failed: ${r.error}`);
-        return;
-      }
-      discardDraft(moduleId, MODEL_KEY);
-      await refresh();
-    } catch (e) {
-      window.alert(
-        `Publish error: ${e instanceof Error ? e.message : String(e)}`,
-      );
-    } finally {
-      setPublishing(false);
-    }
-  };
-
-  if (state.kind === "loading") {
-    return <p className="p-4 text-parchment/80">Loading quests…</p>;
   }
-  if (state.kind === "error") {
-    return (
-      <div className="p-4">
-        <p className="text-ember">Failed to load quests.</p>
-        <p className="mt-2 font-mono text-sm text-parchment/80">
-          {state.message}
-        </p>
-      </div>
-    );
-  }
+  return {
+    givers,
+    maps: data.maps.map((m) => ({ ...(m as unknown as MapSummary), linkedFrom: linkedFrom.get(String(m.id))?.size ?? 0, hasExit: hasExit.has(String(m.id)) })),
+    dungeons: data.dungeons.map((d) => ({ id: String(d.id), name: d.name as string | undefined, floors: Array.isArray(d.levels) ? d.levels.length : undefined })),
+  };
+}
 
-  const existingIds = new Set(state.quests.map((q) => q.id));
-  const canExport = state.ownFile !== null;
+/** Every setting of one beat. `edit` saves a new version of it;
+ *  `endsMain` makes it the one beat that ends the main adventure. */
+export function BeatSettings({ moduleId, beat, data, mapTagOrder, edit, endsMain }: {
+  moduleId: string;
+  beat: Record<string, unknown>;
+  data: StoryInput;
+  mapTagOrder: string[];
+  edit: (fn: (b: Record<string, unknown>) => Record<string, unknown>) => void;
+  endsMain: (on: boolean) => void;
+}) {
+  const quest = { ...beat, steps: Array.isArray(beat.steps) ? beat.steps : [] } as unknown as QuestRecord;
+  const quests = data.quests as unknown as QuestRecord[];
+  const { givers, maps, dungeons } = useMemo(() => catalogs(data), [data]);
+  const existingTags = useMemo(() => [...new Set(quests.flatMap((q) => q.tags ?? []))].sort(), [quests]);
 
-  // Library quests available to import, with ids already present in
-  // the resolved view filtered out (an imported quest no longer needs
-  // an import button). Empty libraries drop out.
-  const availableCatalog = state.catalog
-    .map((entry) => ({
-      libraryId: entry.libraryId,
-      records: (entry.records as unknown as QuestRecord[]).filter(
-        (r) => r.id && !existingIds.has(r.id),
+  const onUpdate = (patch: Partial<QuestRecord>) => {
+    if ("main_quest" in patch) return endsMain(patch.main_quest === true);
+    edit((b) => {
+      const next = { ...b, ...patch } as unknown as QuestRecord;
+      // Keep the file clean: absent means off / none.
+      if (next.return_to_giver !== true) delete next.return_to_giver;
+      if (next.complete_on !== "any") delete next.complete_on;
+      if (!next.start_triggers?.length) delete next.start_triggers;
+      if (!next.requires?.length) delete next.requires;
+      if (!next.boards?.length) delete next.boards;
+      return next as unknown as Record<string, unknown>;
+    });
+  };
+  const onAddStep = () => {
+    const taken = new Set(quest.steps.map((s) => s.id));
+    let n = quest.steps.length + 1;
+    while (taken.has(`${quest.id}_step_${n}`)) n++;
+    onUpdate({ steps: [...quest.steps, { id: `${quest.id}_step_${n}`, name: `Step ${n}`, kind: "kill" }] });
+  };
+  const onUpdateStep = (idx: number, patch: Partial<QuestStep>) =>
+    onUpdate({
+      steps: quest.steps.map((s, i) =>
+        // Fields patched to `undefined` leave the file.
+        i === idx ? (Object.fromEntries(Object.entries({ ...s, ...patch }).filter(([, v]) => v !== undefined)) as unknown as QuestStep) : s,
       ),
-    }))
-    .filter((entry) => entry.records.length > 0);
-
-  const current =
-    state.quests.find((q) => q.id === selectedId) ?? state.quests[0] ?? null;
+    });
+  const onDeleteStep = (idx: number) => {
+    const s = quest.steps[idx];
+    if (s && !window.confirm(deleteRecordConfirmMessage({ kind: "goal", name: s.name, fileName: "adventures.json", detail: `This removes it from the beat "${quest.name}".` }))) return;
+    onUpdate({ steps: quest.steps.filter((_, i) => i !== idx) });
+  };
 
   return (
-    <MapTagOrderContext.Provider value={state.mapTagOrder}>
-    <div className="p-4">
-      <header className="flex flex-wrap items-baseline justify-between gap-3">
-        <div>
-          <h1 className="font-display text-3xl text-parchment">Quest Editor</h1>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-parchment/80">
-            <span>
-              {state.quests.length} quest
-              {state.quests.length === 1 ? "" : "s"}
-            </span>
-            <span className="text-parchment/60">·</span>
-            <span className="font-mono">modules/{moduleId}/{FILE_NAME}</span>
-            {state.isDraft ? (
-              <span className="rounded bg-ember/30 px-2 py-0.5 text-[13px] text-parchment/90">
-                draft active
-              </span>
-            ) : null}
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          {state.isDraft ? (
-            <button
-              type="button"
-              onClick={onDiscardDraft}
-              className="rounded border border-parchment/20 px-3 py-1 text-sm text-parchment/85 hover:bg-ink/40"
-            >
-              Discard
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={onExport}
-            disabled={!canExport}
-            className="rounded border border-parchment/30 px-3 py-1 text-sm text-parchment/90 hover:bg-ink/40 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            ⬇ Export
-          </button>
-          {state.isDraft && publishAvailable === true ? (
-            <button
-              type="button"
-              onClick={onPublish}
-              disabled={publishing}
-              className="rounded border border-ember/60 bg-ember/30 px-3 py-1 text-sm text-parchment hover:bg-ember/50 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {publishing ? "Publishing…" : "Publish"}
-            </button>
-          ) : null}
-        </div>
-      </header>
-      {state.isDraft ? <DraftBanner /> : null}
-
-      {/* Picker toolbar — same shape as the Dungeon Editor's. */}
-      <section className="mt-4 flex flex-wrap items-end gap-3">
-        <div className="flex flex-col gap-1">
-          <label className="text-xs uppercase tracking-wide text-parchment/65">
-            Quest
-          </label>
-          <select
-            value={current?.id ?? ""}
-            onChange={(e) => setSelectedId(e.target.value)}
-            disabled={state.quests.length === 0}
-            className="min-w-[260px] rounded border border-parchment/30 bg-ink/60 px-2 py-1 text-sm text-parchment focus:border-parchment/60 focus:outline-none"
-          >
-            {state.quests.length === 0 ? (
-              <option value="">(no quests)</option>
-            ) : (
-              [...groupedByTag.entries()].map(([tag, qs]) => (
-                <optgroup key={tag} label={tag}>
-                  {qs.map((q) => (
-                    <option key={`${tag}::${q.id}`} value={q.id}>
-                      {q.main_quest ? "★ " : ""}
-                      {q.name} — {q.steps?.length ?? 0} step
-                      {(q.steps?.length ?? 0) === 1 ? "" : "s"}
-                    </option>
-                  ))}
-                </optgroup>
-              ))
-            )}
-          </select>
-        </div>
-        {!creating ? (
-          <button
-            type="button"
-            onClick={() => setCreating(true)}
-            className="rounded border border-ember/60 bg-ember/30 px-3 py-1 text-sm text-parchment hover:bg-ember/50"
-          >
-            + New Quest
-          </button>
-        ) : null}
-        {current ? (
-          <button
-            type="button"
-            onClick={() => onDeleteQuest(current.id)}
-            className="rounded border border-parchment/20 px-3 py-1 text-sm text-parchment/80 hover:border-ember/60 hover:bg-ember/30 hover:text-parchment"
-            title="Delete this quest and all its steps."
-          >
-            Delete quest
-          </button>
-        ) : null}
-      </section>
-
-      {creating ? (
-        <div className="mt-4">
-          <NewQuestForm
-            existingIds={existingIds}
-            existingTags={allTags}
-            onCreate={onCreate}
-            onCancel={() => setCreating(false)}
-          />
-        </div>
-      ) : null}
-
-      {current ? (
-        <QuestEditor
-          key={current.id}
-          moduleId={moduleId}
-          quest={current}
-          items={state.items}
-          maps={state.maps}
-          dungeons={state.dungeons}
-          npcs={state.npcs}
-          givenBy={state.givers[current.id] ?? []}
-          encounters={state.encounters}
-          existingTags={allTags}
-          otherQuests={state.quests.filter((q) => q.id !== current.id).map((q) => ({ id: q.id, name: q.name, storyline: q.storyline }))}
-          onUpdate={(patch) => onUpdateQuest(current.id, patch)}
-          onAddStep={() => onAddStep(current.id)}
-          onUpdateStep={(idx, patch) => onUpdateStep(current.id, idx, patch)}
-          onDeleteStep={(idx) => onDeleteStep(current.id, idx)}
-        />
-      ) : (
-        <p className="mt-6 text-sm text-parchment/75">
-          No quests yet. Click <strong>+ New Quest</strong> to create one.
-        </p>
-      )}
-
-      {/* Available from libraries (uses) — explicit import, not
-          auto-merged. Each quest is a self-contained record (steps are
-          inline), so the granularity is per-quest, with a per-library
-          "Import all" for convenience. Ids are preserved so trigger
-          tiles / saves that reference a quest by id keep resolving. */}
-      {availableCatalog.length > 0 ? (
-        <section className="mt-8">
-          <h2 className="mb-1 text-[13px] uppercase tracking-wide text-parchment/65">
-            Available from libraries
-            <span className="ml-2 normal-case tracking-normal text-parchment/55">
-              ({availableCatalog.reduce((n, e) => n + e.records.length, 0)}{" "}
-              quest
-              {availableCatalog.reduce((n, e) => n + e.records.length, 0) === 1
-                ? ""
-                : "s"}{" "}
-              ready to import)
-            </span>
-          </h2>
-          <p className="mb-3 text-[13px] text-parchment/65">
-            Quests from libraries this module uses. Importing copies a
-            quest into this module&apos;s own file (id preserved) — edit
-            it freely afterward without affecting the library. Library
-            quests often leave location fields (map, dungeon, positions)
-            blank for you to fill in after import.
-          </p>
-          <div className="space-y-4">
-            {availableCatalog.map((entry) => (
-              <div
-                key={entry.libraryId}
-                className="rounded border border-parchment/10 bg-ink/20"
-              >
-                <div className="flex items-center justify-between gap-3 border-b border-parchment/10 bg-ink/40 px-3 py-1.5">
-                  <span className="text-[13px] text-parchment/85">
-                    <span className="text-parchment/85">{entry.libraryId}</span>
-                    <span className="ml-2 text-parchment/60">
-                      ({entry.records.length} available)
-                    </span>
-                  </span>
-                  {entry.records.length > 1 ? (
-                    <button
-                      type="button"
-                      onClick={() => onImportQuests(entry.records)}
-                      className="shrink-0 rounded border border-ember/60 bg-ember/30 px-2 py-0.5 text-[13px] text-parchment hover:bg-ember/50"
-                      title={`Import all ${entry.records.length} quests from ${entry.libraryId}.`}
-                    >
-                      + Import all ({entry.records.length})
-                    </button>
-                  ) : null}
-                </div>
-                <ul className="divide-y divide-parchment/5">
-                  {entry.records.map((q) => (
-                    <li
-                      key={`${entry.libraryId}::${q.id}`}
-                      className="flex items-center justify-between gap-3 px-3 py-2"
-                    >
-                      <div className="min-w-0 flex-1 text-sm text-parchment/85">
-                        <div className="truncate">
-                          {q.main_quest ? (
-                            <span
-                              className="mr-1 text-ember"
-                              title="Main quest"
-                            >
-                              ★
-                            </span>
-                          ) : null}
-                          <span className="font-display">{q.name}</span>
-                          <span className="ml-2 font-mono text-[13px] text-parchment/65">
-                            {q.id}
-                          </span>
-                          <span className="ml-2 text-[13px] text-parchment/60">
-                            {q.steps?.length ?? 0} step
-                            {(q.steps?.length ?? 0) === 1 ? "" : "s"}
-                          </span>
-                          {state.givers[q.id]?.length ? (
-                            <span className="ml-2 text-[13px] text-parchment/60">
-                              · giver: {state.givers[q.id].map((g) => g.replace(/ \(.*\)$/, "")).join(", ")}
-                            </span>
-                          ) : null}
-                          {Array.isArray(q.tags) && q.tags.length > 0 ? (
-                            <span className="ml-2 text-[13px] text-parchment/60">
-                              · {q.tags.join(", ")}
-                            </span>
-                          ) : null}
-                        </div>
-                        {q.description ? (
-                          <p className="mt-0.5 truncate text-[13px] text-parchment/70">
-                            {q.description}
-                          </p>
-                        ) : null}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onImportQuests([q])}
-                        className="shrink-0 rounded border border-ember/50 bg-ember/20 px-2 py-0.5 text-[13px] text-parchment hover:bg-ember/40"
-                        title={`Import just this quest from ${entry.libraryId}.`}
-                      >
-                        + Import
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
-    </div>
+    <MapTagOrderContext.Provider value={mapTagOrder}>
+      <QuestEditor
+        moduleId={moduleId}
+        quest={quest}
+        items={data.items as unknown as ItemSummary[]}
+        maps={maps}
+        dungeons={dungeons}
+        encounters={data.encounters as unknown as EncounterPickerEntry[]}
+        npcs={data.npcs as unknown as NpcSummary[]}
+        givenBy={givers[quest.id] ?? []}
+        existingTags={existingTags}
+        otherQuests={quests.filter((q) => q.id !== quest.id).map((q) => ({ id: q.id, name: q.name }))}
+        onUpdate={onUpdate}
+        onAddStep={onAddStep}
+        onUpdateStep={onUpdateStep}
+        onDeleteStep={onDeleteStep}
+      />
     </MapTagOrderContext.Provider>
   );
 }
 
-// ── Editor for the selected quest: details, steps grid, quest-wide ──
+// ── The form: details, steps grid, beat-wide panels ──
 
 function QuestEditor({
   moduleId,
@@ -1041,7 +385,7 @@ function QuestEditor({
 }: {
   moduleId: string;
   quest: QuestRecord;
-  otherQuests: Array<{ id: string; name: string; storyline?: string }>;
+  otherQuests: Array<{ id: string; name: string }>;
   items: ItemSummary[];
   maps: MapSummary[];
   dungeons: DungeonSummary[];
@@ -1091,28 +435,6 @@ function QuestEditor({
                 className="mt-0.5 w-full resize-y rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-sm text-parchment/90"
               />
             </label>
-            <label className="block">
-              <span className="text-xs uppercase tracking-wide text-parchment/65">
-                Storyline
-              </span>
-              <input
-                type="text"
-                list="quest-storylines"
-                value={quest.storyline ?? ""}
-                placeholder="e.g. The Orc King's War"
-                onChange={(e) => onUpdate({ storyline: e.target.value || undefined })}
-                className="mt-0.5 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-sm text-parchment/90 placeholder:text-parchment/35"
-              />
-              <datalist id="quest-storylines">
-                {Array.from(new Set(otherQuests.map((q) => q.storyline).filter((x): x is string => !!x))).map((x) => (
-                  <option key={x} value={x} />
-                ))}
-              </datalist>
-              <span className="mt-0.5 block text-xs text-parchment/55">
-                Quests chained one after another (&ldquo;Only available after&rdquo;, &ldquo;Starts after a quest&rdquo;) can share a
-                storyline; the quest log shows it under each name so the chain reads as one arc.
-              </span>
-            </label>
             <div>
               <span className="text-xs uppercase tracking-wide text-parchment/65">
                 Tags
@@ -1133,27 +455,10 @@ function QuestEditor({
                 className="mt-0.5"
               />
               <span className="flex flex-col">
-                <span className="text-[13px] text-parchment/85">Main quest</span>
+                <span className="text-[13px] text-parchment/85">Ends the main adventure</span>
                 <span className="text-xs text-parchment/65">
-                  Pinned to the top of the player&apos;s quest log and expanded
-                  by default. Only one quest can be the main quest — checking
-                  this clears it on any other.
-                </span>
-              </span>
-            </label>
-            <label className="flex items-start gap-2">
-              <input
-                type="checkbox"
-                checked={quest.side_quest === true}
-                onChange={(e) => onUpdate({ side_quest: e.target.checked })}
-                className="mt-0.5"
-              />
-              <span className="flex flex-col">
-                <span className="text-[13px] text-parchment/85">Side quest</span>
-                <span className="text-xs text-parchment/65">
-                  Meant to stand on its own (a bounty, a pest to clear). The
-                  Story Board won&apos;t call it a hole when it doesn&apos;t tie
-                  into the main story. Can&apos;t also be the main quest.
+                  Finishing this beat plays the finale. Only one beat can
+                  do this: checking it clears it on any other.
                 </span>
               </span>
             </label>
@@ -1170,7 +475,7 @@ function QuestEditor({
                 </span>
                 <span className="text-xs text-parchment/65">
                   When on, the party must go back to the quest giver to turn
-                  the quest in and collect the rewards. Off (default): rewards
+                  the beat in and collect the rewards. Off (default): rewards
                   are granted the moment the last step completes.
                 </span>
               </span>
@@ -1187,7 +492,7 @@ function QuestEditor({
                   A choice: any one step finishes it
                 </span>
                 <span className="text-xs text-parchment/65">
-                  The first step the party finishes completes the quest, and
+                  The first step the party finishes completes the beat, and
                   the others are left undone for good (save one of two
                   prisoners). Off (default): every step must be done.
                 </span>
@@ -1587,7 +892,7 @@ function StepsGrid({
         ) : (
           <MapPickerField
             className="[&>button]:rounded-none [&>button]:border-0 [&>button]:bg-transparent"
-            title="Quest step map"
+            title="Step map"
             value={s.map_id ?? ""}
             maps={maps}
             allowNone
@@ -1701,10 +1006,9 @@ function StepsGrid({
     >
       {steps.length > 1 && (
         <p className="mb-2 rounded border border-amber-400/40 bg-amber-900/20 px-3 py-2 text-[13px] text-amber-100/90">
-          This quest has {steps.length} steps. The convention is <b>one objective per quest</b>: for a sequence, make
-          each step its own quest and chain them (&ldquo;Starts after a quest&rdquo;, no giver, turned in automatically)
-          under one storyline. The Story Board can show and rearrange chained quests; steps inside one quest stay
-          hidden from it. Multi-step quests still play fine.
+          This beat has {steps.length} goals. The convention is <b>one goal per beat</b>: for a sequence, make each
+          one its own beat and chain them (&ldquo;Another beat is turned in&rdquo;, no giver, turned in automatically). The
+          Story Board shows chained beats and hides the goals inside one. Beats with several goals still play fine.
         </p>
       )}
       <div className="overflow-x-auto rounded border border-parchment/15">
@@ -1887,7 +1191,7 @@ const DIALOG_FIELDS: Array<{
   {
     key: "locked_dialog",
     label: "Before it's available (optional)",
-    placeholder: "Blank: the giver's own NPC dialog shows while a quest under “Only available after” isn't turned in.",
+    placeholder: "Blank: the giver's own NPC dialog shows while a beat under “Only available after” isn't turned in.",
   },
 ];
 
@@ -1909,7 +1213,7 @@ function QuestDialogEditor({
         {givenBy.length ? (
           <>Given by {givenBy.join(", ")}.</>
         ) : (
-          <>No NPC gives this quest. To add one, tag an NPC&apos;s cell with this quest in the map editor.</>
+          <>No NPC gives this beat. To add one, set the Quest on an NPC&apos;s cell in the Map Editor.</>
         )}
       </p>
       <div className="mt-2 grid gap-2">
@@ -1974,7 +1278,7 @@ function RewardsEditor({
             type="button"
             onClick={() => onUpdate(undefined)}
             className="rounded border border-parchment/20 px-2 py-0.5 text-xs text-parchment/80 hover:border-ember/60 hover:bg-ember/30 hover:text-parchment"
-            title="Remove the rewards block from this quest."
+            title="Remove the rewards block from this beat."
           >
             Remove
           </button>
@@ -2673,135 +1977,6 @@ function TileOpsList({
   );
 }
 
-// ── New Quest form ──────────────────────────────────────────────────
-
-function NewQuestForm({
-  existingIds,
-  existingTags,
-  onCreate,
-  onCancel,
-}: {
-  existingIds: Set<string>;
-  existingTags: string[];
-  onCreate: (rec: QuestRecord) => void;
-  onCancel: () => void;
-}) {
-  const [id, setId] = useState("");
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [tags, setTags] = useState<string[]>([]);
-
-  const trimmedId = id.trim();
-  const idValid = ID_PATTERN.test(trimmedId);
-  const idCollision = existingIds.has(trimmedId);
-  const idError =
-    trimmedId.length === 0
-      ? null
-      : !idValid
-        ? "ID must be lowercase letters/digits/hyphens/underscores, starting with a letter."
-        : idCollision
-          ? `A quest with id "${trimmedId}" already exists.`
-          : null;
-  const canSubmit =
-    trimmedId.length > 0 && !idError && name.trim().length > 0;
-
-  const onSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!canSubmit) return;
-    const rec: QuestRecord = {
-      id: trimmedId,
-      name: name.trim(),
-      description: description.trim(),
-      tags,
-      steps: [],
-    };
-    onCreate(rec);
-  };
-
-  return (
-    <form
-      onSubmit={onSubmit}
-      className="rounded-md border border-parchment/15 bg-ink/30 p-4"
-    >
-      <h2 className="font-display text-lg text-parchment">New Quest</h2>
-      <p className="mt-1 text-sm text-parchment/75">
-        Create the quest record first. Add steps inline after it opens.
-      </p>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <label className="block">
-          <span className="text-[13px] uppercase tracking-wide text-parchment/65">
-            ID
-          </span>
-          <input
-            type="text"
-            value={id}
-            onChange={(e) => setId(e.target.value)}
-            placeholder="the_lost_amulet"
-            className="mt-1 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 font-mono text-sm text-parchment/90"
-          />
-          {idError ? (
-            <p className="mt-1 text-[13px] text-ember/80">{idError}</p>
-          ) : (
-            <p className="mt-1 text-[13px] text-parchment/65">
-              Key in <code>quests.json</code>.
-            </p>
-          )}
-        </label>
-        <label className="block">
-          <span className="text-[13px] uppercase tracking-wide text-parchment/65">
-            Name
-          </span>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="The Lost Amulet"
-            className="mt-1 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-sm text-parchment/90"
-          />
-        </label>
-        <label className="block sm:col-span-2">
-          <span className="text-[13px] uppercase tracking-wide text-parchment/65">
-            Description
-          </span>
-          <input
-            type="text"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="An old hermit asks the party to retrieve a family heirloom…"
-            className="mt-1 w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-sm text-parchment/90"
-          />
-        </label>
-        <div className="block sm:col-span-2">
-          <span className="text-[13px] uppercase tracking-wide text-parchment/65">
-            Tags
-          </span>
-          <TagsPicker
-            tags={tags}
-            existing={existingTags}
-            onChange={setTags}
-          />
-        </div>
-      </div>
-      <div className="mt-4 flex items-center gap-2">
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          className="rounded border border-ember/60 bg-ember/30 px-3 py-1 text-sm text-parchment hover:bg-ember/50 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          Create
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded border border-parchment/20 px-3 py-1 text-sm text-parchment/85 hover:bg-ink/40"
-        >
-          Cancel
-        </button>
-      </div>
-    </form>
-  );
-}
-
 /** "How else does this quest start?" — automatic start triggers.
  *  Each row is one event; the first matching event while the quest
  *  is still untaken starts it and shows the player a New Quest
@@ -2852,14 +2027,14 @@ function StartTriggersEditor({
         </button>
       </div>
       <p className="mt-1 text-xs text-parchment/65">
-        Starts the quest with no giver conversation — the player gets a
+        Starts the beat with no giver conversation — the player gets a
         &ldquo;New Quest&rdquo; notification. Any one trigger is enough;
-        a quest the party already has is never restarted.
+        a beat the party already has is never restarted.
       </p>
       {triggers.length > 0 && returnToGiver && !hasGiver ? (
         <p className="mt-1 text-xs text-amber-300/90">
           ⚠ &ldquo;Return to quest giver&rdquo; is on but no giver is set
-          — the party would have no one to turn this quest in to.
+          — the party would have no one to turn this beat in to.
         </p>
       ) : null}
       <ul className="mt-2 space-y-2">
@@ -2900,9 +2075,9 @@ function StartTriggersEditor({
                       value={t.quest_id ?? ""}
                       onChange={(e) => updateAt(i, { quest_id: e.target.value })}
                       className="w-full rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
-                      title="Starts when this quest is turned in (its rewards granted). Chains quests into stages of a story."
+                      title="Starts when this beat is turned in (its rewards granted). Chains beats into stages of a story."
                     >
-                      <option value="">— choose the quest before —</option>
+                      <option value="">— choose the beat before —</option>
                       {t.quest_id && !quests.some((q) => q.id === t.quest_id) ? (
                         <option value={t.quest_id}>{t.quest_id} (missing)</option>
                       ) : null}
@@ -2923,7 +2098,7 @@ function StartTriggersEditor({
                   ) : (
                     <span className="text-xs text-parchment/65">
                       Fires when a new game begins (and on the first load
-                      of an existing save after this quest is added).
+                      of an existing save after this beat is added).
                     </span>
                   )}
                 </div>
@@ -2973,7 +2148,7 @@ function RequiresEditor({
         Only available after ({requires.length})
       </h3>
       <p className="mt-1 text-xs text-parchment/65">
-        Quests the party must turn in first. Until then this quest isn&apos;t
+        Beats the party must turn in first. Until then this beat isn&apos;t
         offered anywhere: {hasGiver ? "its giver just chats (their locked line), " : ""}notice
         boards don&apos;t list it and its start triggers don&apos;t fire. All of
         them are needed.
@@ -2987,7 +2162,7 @@ function RequiresEditor({
             >
               {nameOf(id)}
               {!quests.some((q) => q.id === id) ? (
-                <span className="text-amber-300/90" title="No quest with this id — it's ignored in play">
+                <span className="text-amber-300/90" title="No beat with this id — it's ignored in play">
                   (missing)
                 </span>
               ) : null}
@@ -3008,7 +2183,7 @@ function RequiresEditor({
         onChange={(e) => e.target.value && onChange([...requires, e.target.value])}
         className="mt-2 rounded border border-parchment/20 bg-ink/50 px-2 py-1 text-[13px] text-parchment/90"
       >
-        <option value="">+ Add a quest to finish first…</option>
+        <option value="">+ Add a beat to finish first…</option>
         {left.map((q) => (
           <option key={q.id} value={q.id}>
             {q.name || q.id}
@@ -3042,7 +2217,7 @@ function BoardsEditor({
       </h3>
       <p className="mt-1 text-xs text-parchment/65">
         Board ids (a map cell&apos;s <strong>Board</strong> field in the Map
-        Editor). Bumping the board lists every untaken quest posted there and
+        Editor). Bumping the board lists every untaken beat posted there and
         lets the player pick. The quest giver, if any, is shown as the poster.
       </p>
       <div className="mt-1 flex flex-wrap items-center gap-1.5">
