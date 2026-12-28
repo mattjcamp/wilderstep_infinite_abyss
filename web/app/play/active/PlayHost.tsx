@@ -112,6 +112,7 @@ import type { CombatResolved } from "@/battle/scenes/CombatScene";
 import { PlayCombatHost } from "./PlayCombatHost";
 import { buildArenaCells, buildCustomArenaCells } from "@/play/buildArenaCells";
 import { generateDungeonFromRecord } from "@/sim/dungeon/generateFromRecord";
+import { placeDungeonItems } from "@/play/dungeonItems";
 import { questEncountersByFloor } from "@/play/questFloorEncounters";
 import {
   dungeonEncounterRefs,
@@ -3681,7 +3682,7 @@ export function PlayHost() {
       // silently skipped — which is the bug that made authored
       // quest items vanish on level 4. parseQuestsFile is idempotent
       // and inexpensive enough to run twice per scene mount.
-      const questDefsForPreload = parseQuestsFile({ quests: catalog.quests });
+      const questDefsForPreload = placeDungeonItems(parseQuestsFile({ quests: catalog.quests }), catalog.map);
       for (const def of questDefsForPreload) {
         for (const step of def.steps) {
           if (step.kind !== "retrieve") continue;
@@ -4331,7 +4332,7 @@ export function PlayHost() {
             const acceptedSet = new Set(save.acceptedQuests ?? []);
             const turnedInSet = new Set(save.turnedInQuests ?? []);
             const questDefsForPlacement = withQuestGivers(
-              parseQuestsFile({ quests: catalog.quests }),
+              placeDungeonItems(parseQuestsFile({ quests: catalog.quests }), catalog.map),
               catalog.allMaps,
               catalog.npcs,
             );
@@ -5295,7 +5296,7 @@ export function PlayHost() {
           // step rounds DOWN on reload. Acceptable trade-off given
           // how many credits a single step typically takes.
           const questDefs = withQuestGivers(
-            parseQuestsFile({ quests: catalog.quests }),
+            placeDungeonItems(parseQuestsFile({ quests: catalog.quests }), catalog.map),
             catalog.allMaps,
             catalog.npcs,
           );
@@ -5352,7 +5353,8 @@ export function PlayHost() {
             ? {
                 kind: "dungeon",
                 dungeonId: dungeonNow.dungeonId,
-                dungeonLevel: dungeonNow.floorIdx,
+                // Steps count floors from 1.
+                dungeonLevel: dungeonNow.floorIdx + 1,
               }
             : { kind: "map", mapId: save.party.currentMapId };
 

@@ -66,6 +66,13 @@ Kill steps spawn `count` copies of the named encounter on the step's map. By def
 
 With this authoring, the three rat encounters appear at the three named cells when the quest is accepted. If only two positions are listed for a count of three, the first two copies land at the authored cells and the third picks a random walkable cell. If an authored cell isn't walkable at spawn time (a wall got painted over it after the quest was authored, or another spawn consumed it first) that copy quietly falls back to random selection too — defensive against the map evolving after the quest was authored.
 
+### On a dungeon floor (`kill`, `retrieve`)
+
+A generated dungeon has no cells to name in advance, so these steps name a floor: `location_kind: "dungeon"`, `dungeon_id` and `dungeon_level` (1 = the entrance floor).
+
+- **Fights** are part of the floor from the start, before the beat opens, `count` of them, with the gold halo of a quest target. On the bottom floor they wait in the last rooms, else in the first free room past the entrance. A random fight that is the same encounter counts as one of them. Winning it early counts (`web/src/play/questFloorEncounters.ts`). In a run whose floors were laid out before the beat was written, they are added when the party is on the floor and the beat is open.
+- **Items** appear when the beat opens, on the open cell farthest from the stairs up that no locked door cuts off (`web/src/play/dungeonItems.ts`).
+
 ### Where people stand (`meet`)
 
 Someone's home is the map cell that has them as its `npc`. A `meet` step with `map_id`, `col` and `row` gives them a spot of its own (`web/src/play/adventurePlaces.ts`):

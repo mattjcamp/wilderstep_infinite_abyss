@@ -60,6 +60,7 @@ import { editDraftRecords, loadModuleWithDrafts, withRequirement } from "@/story
 import { STORY_DRAFT_KEY, STORY_FILE, storyHasDraft } from "@/story/storyFile";
 import { BeatSettings } from "./BeatSettings";
 import { PersonPlace } from "./PersonPlace";
+import { GoalPlace } from "./SpotPicker";
 import { StoryBoard, type StoryBoardScope } from "./StoryBoard";
 import { deleteRecordConfirmMessage, discardDraftConfirmMessage, DraftBanner } from "./editorShell";
 import { editorMapHref, editorModelHref, editorStorySimHref } from "./moduleRoutes";
@@ -434,6 +435,16 @@ function Detail({ a, tab, checks, go, firstTile, ctx, board }: {
     use(plan.cardId);
   };
 
+  /** Fixes a "still missing" line about a place right there. */
+  const placeButton = ({ beat, step: i }: { beat: string; step: number }) => {
+    const step = stepsOf(a.beats.find((b) => b.id === beat) ?? {})[i];
+    if (!step) return null;
+    const save = (fn: (s: Rec) => Rec) => edit("adventures", (rs) => editBeatIn(rs, beat, (b) => ({ ...b, steps: stepsOf(b).map((s, n) => (n === i ? fn(s) : s)) })));
+    return step.kind === "meet"
+      ? <PersonPlace buttonOnly moduleId={ctx.moduleId} step={step} beatId={beat} data={data} onPlace={(at) => save((s) => withSpot(s, at))} />
+      : <GoalPlace buttonOnly moduleId={ctx.moduleId} step={step} data={data} onChange={save} />;
+  };
+
   const tabs: Array<[Tab, string]> = [["overview", "Overview"], ["storyboard", "Storyboard"], ["beats", `Beats (${a.beats.length})`], ["cast", `Cast and places (${a.cast.length})`]];
   return (
     <>
@@ -449,7 +460,7 @@ function Detail({ a, tab, checks, go, firstTile, ctx, board }: {
           <summary className="cursor-pointer font-semibold text-amber-200">Still missing ({checks.length})</summary>
           <ul className="mt-1 list-disc space-y-0.5 pl-5">
             {checks.map((c) => (
-              <li key={c.message}>{c.message}{c.tab !== tab ? <button type="button" className="ml-2 text-[13px] text-parchment/60 underline" onClick={() => go(c.tab)}>Go to {c.tab === "cast" ? "cast and places" : c.tab}</button> : null}</li>
+              <li key={c.message}>{c.message}{c.place ? <span className="ml-2">{placeButton(c.place)}</span> : null}{c.tab !== tab ? <button type="button" className="ml-2 text-[13px] text-parchment/60 underline" onClick={() => go(c.tab)}>Go to {c.tab === "cast" ? "cast and places" : c.tab}</button> : null}</li>
             ))}
           </ul>
         </details>
@@ -665,10 +676,7 @@ function Goal({ step, beat, beatId, data, moduleId, save, createRecord }: {
   const s = step ?? { kind: "meet", name: beat };
   const kind = str(s.kind);
   const target = GOAL_TARGET[kind];
-  const hasMap = kind === "kill" || kind === "retrieve" || kind === "discover";
   const setTarget = (ref: string) => target && save((x) => ({ ...x, [target.key]: parseRef(ref)?.id }));
-  // A new place starts without an exact spot; the old one was on another map.
-  const setMap = (ref: string) => save(({ col: _c, row: _r, positions: _p, ...x }) => ({ ...x, location_kind: "map", map_id: parseRef(ref)?.id }));
   return (
     <div className="flex flex-wrap items-end gap-3">
       <div className="w-44">
@@ -682,11 +690,10 @@ function Goal({ step, beat, beatId, data, moduleId, save, createRecord }: {
       {target ? (
         <LinkPicker label={s[target.key] ? refName(`${PREFIX[target.model]}:${str(s[target.key])}`, data) : `${target.label}…`} title={target.label} models={[target.model]} data={data} onPick={setTarget} onCreate={createRecord(setTarget)} />
       ) : null}
-      {hasMap ? <LinkPicker label={s.map_id ? `in ${refName(`map:${str(s.map_id)}`, data)}` : "Where…"} title="Where" models={["maps"]} data={data} onPick={setMap} /> : null}
       {kind === "kill" || kind === "clear_dungeon" ? <div className="w-20"><Field label="How many"><Num label="How many" value={Number(s.count ?? 1)} onSave={(n) => save((x) => ({ ...x, count: Math.max(1, n) }))} /></Field></div> : null}
       {kind === "meet" && s.npc_id ? (
         <PersonPlace moduleId={moduleId} step={s} beatId={beatId} data={data} onPlace={(at) => save((x) => withSpot(x, at))} />
-      ) : null}
+      ) : <GoalPlace moduleId={moduleId} step={s} data={data} onChange={save} />}
     </div>
   );
 }

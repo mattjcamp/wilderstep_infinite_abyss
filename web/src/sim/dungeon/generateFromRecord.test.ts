@@ -609,6 +609,21 @@ describe("required encounters (a quest's named fight on a floor)", () => {
     }
   });
 
+  it("waits at the end of the bottom floor, as many as asked for", () => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const bottom = generateDungeonFromRecord(makeRecord({ levels }), {
+        seed,
+        encounters: { dungeon: [villain] },
+        requiredEncountersByFloor: new Map([[1, [villain, villain]]]),
+      })[1];
+      const placed = bottom.monsters.filter((m) => m.encounterId === "copper_compact");
+      expect(placed.length).toBeGreaterThanOrEqual(2);
+      expect(placed.filter((m) => m.questName)).toHaveLength(2);
+      expect(new Set(placed.map((m) => `${m.col},${m.row}`)).size).toBe(placed.length);
+      expect(new Set(placed.map((m) => m.id)).size).toBe(placed.length);
+    }
+  });
+
   it("draws a raw record's sprite (monster_party_tile only)", () => {
     const raw = { id: "lethiel", area: "dungeon", name: "Lethiel", level: 3, weight: 0, monsters: ["gnoll"], monster_party_tile: "monster/gnoll.png" };
     const out = generateDungeonFromRecord(makeRecord({ levels }), {

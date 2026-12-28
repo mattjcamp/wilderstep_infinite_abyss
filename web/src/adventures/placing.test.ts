@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StoryInput } from "../story/derive";
-import { blockedBecause, cellAt, lifted, meetPlaceProblem, placesOf, whereabouts, withSpot } from "./placing";
+import { blockedBecause, cellAt, goalFloor, goalPlaceProblem, goalSpots, lifted, spotBlocked, withGoalFloor, withGoalSpots, meetPlaceProblem, placesOf, whereabouts, withSpot } from "./placing";
 
 const maps = [
   { id: "manor", name: "Manor", grid: [[{ id: "floor", npc: "mayor", quest: "job" }, { id: "floor" }]] },
@@ -23,6 +23,44 @@ describe("placing people", () => {
     expect(placed).toEqual({ ...step, location_kind: "map", map_id: "town", col: 0, row: 0 });
     expect(withSpot(placed, null)).toEqual(step);
     expect(blockedBecause({ id: "door", link: { map_id: "manor" } })).toMatch(/leads/);
+  });
+
+  it("puts a goal on exact cells: several for a fight, one for the rest", () => {
+    const cells = [{ col: 0, row: 0 }, { col: 1, row: 0 }];
+    const fight = withGoalSpots({ kind: "kill", count: 2 }, "town", cells);
+    expect(fight).toEqual({ kind: "kill", count: 2, location_kind: "map", map_id: "town", positions: cells });
+    expect(goalSpots(fight)).toEqual([at("town", 0, 0), at("town", 1, 0)]);
+    expect(withGoalSpots(fight, "manor", [])).toEqual({ kind: "kill", count: 2, location_kind: "map", map_id: "manor" });
+    const reach = withGoalSpots({ kind: "discover" }, "town", cells);
+    expect(reach).toEqual({ kind: "discover", location_kind: "map", map_id: "town", col: 0, row: 0 });
+    expect(withGoalSpots(reach, "", [])).toEqual({ kind: "discover" });
+  });
+
+  it("says what is wrong with a goal's place", () => {
+    const reach = (map_id: string, col?: number, row?: number) => goalPlaceProblem({ kind: "discover", map_id, col, row }, maps);
+    expect(reach("town", 0, 0)).toBeNull();
+    expect(reach("town")).toBe("choose the exact spot in Town");
+    expect(reach("")).toBe("choose where");
+    expect(reach("town", 1, 0)).toMatch(/leads to another map/);
+    // A fight needs no exact cell, nor a map.
+    expect([goalPlaceProblem({ kind: "kill", map_id: "town" }, maps), goalPlaceProblem({ kind: "kill" }, maps)]).toEqual([null, null]);
+    expect(blockedBecause({ walkable: false }, "item")).toMatch(/walk/);
+    expect(blockedBecause({ walkable: false }, "tile")).toBeNull();
+    const landing = [...maps, { id: "road", grid: [[{ link: { map_id: "town", x: 0, y: 0 } }]] }];
+    expect(spotBlocked(landing, at("town", 0, 0), "reach")).toMatch(/arrives/);
+    expect(spotBlocked(landing, at("town", 0, 0), "fight")).toBeNull();
+  });
+
+  it("puts a fight or an item on a dungeon floor", () => {
+    const lair = [{ id: "lair", name: "Lair", levels: [{}, {}] }];
+    const fight = withGoalFloor({ kind: "kill", map_id: "town", positions: [{ col: 0, row: 0 }] }, { dungeon: "lair", level: 2 });
+    expect(fight).toEqual({ kind: "kill", location_kind: "dungeon", dungeon_id: "lair", dungeon_level: 2 });
+    expect(goalFloor(fight)).toEqual({ dungeon: "lair", level: 2 });
+    expect(goalPlaceProblem(fight, maps, lair)).toBeNull();
+    expect(goalPlaceProblem({ ...fight, dungeon_level: 3 }, maps, lair)).toBe("choose the floor of Lair");
+    expect(goalPlaceProblem(fight, maps, [])).toMatch(/doesn't exist/);
+    expect(withGoalSpots(fight, "town", [])).toEqual({ kind: "kill", location_kind: "map", map_id: "town" });
+    expect(goalFloor({ kind: "reach", dungeon_id: "lair" })).toBeNull();
   });
 
   it("finds the clicked cell when the picture is stretched and scrolled", () => {

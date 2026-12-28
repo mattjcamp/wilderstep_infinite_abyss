@@ -56,6 +56,7 @@ import {
 import {
   activeKillStepsAt,
   creditQuestKill,
+  type ActiveKillStepRow,
   type CombatLocation,
   type QuestDef,
   type QuestState,
@@ -1054,13 +1055,7 @@ export class MapSimulation {
         this.currentLocation,
       );
       if (rows.length > 0) {
-        const requests: QuestPlacementRequest[] = rows.map((r) => ({
-          questId: r.questId,
-          stepIdx: r.stepIdx,
-          encounterId: r.encounterId,
-          count: r.remaining,
-          positions: r.positions,
-        }));
+        const requests = this.questPlacementRequests(rows);
         const walkable = this.collectQuestPlacementCells(opts);
         const placedQuest = findQuestPlacedEncounters(
           requests,
@@ -3209,13 +3204,7 @@ export class MapSimulation {
       (r) => !placedKeys.has(`${r.questId}|${r.stepIdx}`),
     );
     if (fresh.length === 0) return;
-    const requests: QuestPlacementRequest[] = fresh.map((r) => ({
-      questId: r.questId,
-      stepIdx: r.stepIdx,
-      encounterId: r.encounterId,
-      count: r.remaining,
-      positions: r.positions,
-    }));
+    const requests = this.questPlacementRequests(fresh);
     const walkable = this.liveWalkableCellsForQuestPlacement();
     const fresher = findQuestPlacedEncounters(
       requests,
@@ -3228,6 +3217,21 @@ export class MapSimulation {
       this.snapshotPlacedEncounters(),
     );
     this.bridge.setSuppressedEncounterCells?.(this.suppressedEncounterCells());
+  }
+
+  /** What to place for these kill steps. A dungeon floor is generated
+   *  with its quest fights already on it (questFloorEncounters.ts), so
+   *  there only the ones it lacks are added: a run that began before the
+   *  beat was written. */
+  private questPlacementRequests(rows: ReadonlyArray<ActiveKillStepRow>): QuestPlacementRequest[] {
+    const inDungeon = this.currentLocation?.kind === "dungeon";
+    return rows.map((r) => ({
+      questId: r.questId,
+      stepIdx: r.stepIdx,
+      encounterId: r.encounterId,
+      count: Math.max(0, r.remaining - (inDungeon ? this.placedEncounters.filter((p) => p.encounterId === r.encounterId).length : 0)),
+      positions: r.positions,
+    }));
   }
 
   /** Walkable-cell list for the refresh path. Same exclusion rules
