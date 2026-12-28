@@ -36,6 +36,48 @@ export function beatFromQuest(q: Rec): Rec {
   return beat;
 }
 
+/** Files whose beats are stored inside the adventure say so
+ *  (`"format": 2`). Before that a beat was `{ quest, learn }`, naming a
+ *  record in quests.json. */
+export const ADVENTURES_FORMAT = 2;
+
+/** Names of beats in the old shape, which can't be read. */
+export const oldBeats = (adventures: readonly Rec[]): string[] =>
+  adventures.flatMap((a) => list(a.beats).filter((b) => !str(b.id) && str(b.quest)).map((b) => str(b.quest)));
+
+/**
+ * An unpublished draft from before format 2, brought up to date: its
+ * beats are filled in from the old quests draft or the published
+ * adventures, and published beats it doesn't mention are put back, so an
+ * old draft can neither hide nor overwrite them. The draft's own
+ * adventures, order and links stay as they were.
+ */
+export function upgradeDraft(draft: Rec, ownFile: Rec | null, inherited: Rec | null, questsDraft: Rec | null): Rec {
+  if (Number(draft.format ?? 1) >= ADVENTURES_FORMAT) return draft;
+  const own = list(ownFile?.adventures);
+  const published = new Map([...list(inherited?.adventures), ...own].flatMap((a) => list(a.beats).filter((b) => str(b.id)).map((b) => [str(b.id), b])));
+  const edited = new Map(list(questsDraft?.quests).map((q) => [str(q.id), beatFromQuest(q)]));
+  const adventures = list(draft.adventures).map((a) => ({
+    ...a,
+    beats: list(a.beats).map((b) => {
+      if (str(b.id) || !str(b.quest)) return b;
+      const id = str(b.quest);
+      const learned = published.get(id)?.learned ?? b.learn;
+      // Known to neither: keep it, empty, so the checks ask for it.
+      return { ...(edited.get(id) ?? published.get(id) ?? { id, name: id, steps: [] }), ...(learned ? { learned } : {}) };
+    }),
+  }));
+  const have = new Set(adventures.flatMap((a) => a.beats.map((b) => str(b.id))));
+  for (const a of own) {
+    const missing = list(a.beats).filter((b) => str(b.id) && !have.has(str(b.id)));
+    if (!missing.length) continue;
+    const mine = adventures.find((x) => (x as Rec).id === a.id);
+    if (mine) mine.beats.push(...missing);
+    else adventures.push({ ...a, beats: missing });
+  }
+  return { ...draft, _comment: ownFile?._comment ?? draft._comment, format: ADVENTURES_FORMAT, adventures };
+}
+
 export function slug(s: string, taken: ReadonlySet<string>): string {
   const base = s.toLowerCase().replace(/['’]/g, "").replace(/^the\s+/, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) || "untitled";
   let id = base;

@@ -1,5 +1,6 @@
 {
   "_comment": "Adventures: complete stories set in this world. They link to game records by Story Board card id and never copy them. Each beat is one goal, and is a quest record in full: what to do, who asks, what it pays, what starts it. Edited in DM Mode → Story → Adventures. See docs/data_dictionary/adventure.md.",
+  "format": 2,
   "adventures": [
     {
       "id": "giant_bats",

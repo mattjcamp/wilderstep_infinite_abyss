@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { questsFile, questsFromAdventures, withQuests } from "./beats";
+import { oldBeats, questsFile, questsFromAdventures, upgradeDraft, withQuests } from "./beats";
 
 type Rec = Record<string, unknown>;
 const rolled = (q: Rec) => q.rolled === true;
@@ -47,5 +47,20 @@ describe("beats", () => {
 
   it("keeps an adventure its writer emptied", () => {
     expect(withQuests([side], [], rolled)).toEqual([{ ...side, beats: [] }]);
+  });
+
+  it("brings an old draft up to date without losing a published beat", () => {
+    const own = { format: 2, adventures: [{ ...main, beats: [{ id: "a", name: "A", learned: "Why." }, { id: "b", name: "B" }] }, side] };
+    const draft = { adventures: [{ ...main, premise: "New premise.", beats: [{ quest: "b" }, { quest: "a", learn: "Old note." }, { quest: "n" }, { quest: "gone" }] }] };
+    expect(oldBeats(draft.adventures)).toEqual(["b", "a", "n", "gone"]);
+    const next = upgradeDraft(draft, own, null, { quests: [{ id: "n", name: "N", storyline: "The War" }] });
+    expect(next).toMatchObject({ format: 2 });
+    expect(next.adventures).toEqual([
+      { ...main, premise: "New premise.", beats: [{ id: "b", name: "B" }, { id: "a", name: "A", learned: "Why." }, { id: "n", name: "N" }, { id: "gone", name: "gone", steps: [] }] },
+      side,
+    ]);
+    // Opened once in the version that dropped them: still put back.
+    expect(upgradeDraft({ adventures: [{ ...main, beats: [] }] }, own, null, null).adventures).toEqual(own.adventures);
+    expect(upgradeDraft(next, own, null, null)).toBe(next);
   });
 });

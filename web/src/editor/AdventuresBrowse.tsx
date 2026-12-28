@@ -43,7 +43,7 @@ import {
   type CastLink,
   type LinkModel,
 } from "@/adventures/adventure";
-import { questsFromAdventures, slug } from "@/adventures/beats";
+import { oldBeats, questsFromAdventures, slug } from "@/adventures/beats";
 import { discardDraft, hasDraft, loadDraft } from "@/data_model/draft";
 import { MODELS } from "@/data_model/models";
 import { inheritedRecords } from "@/data_model/ownRecords";
@@ -267,6 +267,7 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
 
   const publish = async () => {
     await queue.current;
+    if (oldBeats(raw).length) return window.alert("Not published: some beats can't be read. Restore adventures.json from git first.");
     const files = EDITED.filter((k) => hasDraft(moduleId, k));
     if (!window.confirm(`Publish these files of ${moduleId}?\n\n${files.map((k) => MODELS[k].fileName).join("\n")}\n\nThis includes any unpublished changes made to them on other pages.`)) return;
     setBusy(true);
@@ -292,6 +293,7 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
     await load();
   };
 
+  const unread = oldBeats(raw);
   const a = all.find((x) => x.id === openId);
   const beat = a?.beats.find((b) => b.id === beatId);
   const remove = () => {
@@ -314,6 +316,12 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
         {canPublish && drafts.length ? <button type="button" className={`${btn} bg-ember/40`} disabled={busy} onClick={() => void publish()}>{busy ? "Publishing…" : "Publish"}</button> : null}
       </header>
       {drafts.length ? <DraftBanner /> : null}
+      {unread.length ? (
+        <p role="alert" className="mt-2 rounded border border-ember/60 bg-ember/25 px-3 py-2 text-sm text-parchment">
+          <strong>{unread.length} beat{unread.length === 1 ? "" : "s"} can’t be read.</strong> This module’s published adventures.json was written by an
+          older version of this screen, and the game doesn’t have these goals either: {unread.join(", ")}. Restore the file from git before you edit or publish here.
+        </p>
+      ) : null}
       {a && beat ? (
         <section className="mt-4">
           <div className="flex flex-wrap items-center gap-3">

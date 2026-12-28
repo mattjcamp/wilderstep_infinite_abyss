@@ -18,6 +18,8 @@ An adventure **links** to records and never copies them, so one town or characte
 
 Each beat is a whole [Quest](quest.md) record: goal, text, rewards and what starts it. The game plays it as a quest, and the player's quest log shows one entry per adventure, by name, with the beats taken so far as its goals. Beats still to come are never listed.
 
+The file starts with `"format": 2`. Without it, a browser draft is from when a beat was `{ quest, learn }` pointing into quests.json, and DM Mode brings it up to date when it opens it (`upgradeDraft` in `beats.ts`).
+
 ## Fields
 
 | Field | Type | Required | Description |
