@@ -1531,15 +1531,27 @@ export function generateDungeonLevel(opts: GenerateLevelOptions): DungeonLevel {
     const usedRooms = new Set<number>();
     for (let i = 1; i < rooms.length; i++) {
       const r = rooms[i];
-      const [rcx, rcy] = r.center;
-      if (monsters.some((m) => m.col === rcx && m.row === rcy)) {
+      if (monsters.some((m) => m.col >= r.x && m.col < r.x + r.w && m.row >= r.y && m.row < r.y + r.h)) {
         usedRooms.add(i);
       }
     }
+    // A random fight that is already the one asked for counts, and
+    // shows it: mark it as the quest's.
+    const missing: EncounterTemplate[] = [];
+    const found = new Set<DungeonMonster>();
+    for (const e of opts.requiredEncounters ?? []) {
+      const m = monsters.find((x) => x.encounterId === e.id && !found.has(x));
+      if (!m) {
+        missing.push(e);
+        continue;
+      }
+      found.add(m);
+      m.questName = `__quest_target_${e.id}`;
+    }
     // Exact encounters first (a quest's named fight), then monsters.
     const wanted: Array<{ requiredId: string; exact?: EncounterTemplate }> = [
-      ...(opts.requiredEncounters ?? [])
-        .filter((e) => e.monsters.length > 0 && !monsters.some((m) => m.encounterId === e.id))
+      ...missing
+        .filter((e) => e.monsters.length > 0)
         .map((e) => ({ requiredId: e.id, exact: e })),
       ...(opts.requiredMonsterIds ?? []).map((requiredId) => ({ requiredId })),
     ];
@@ -1569,9 +1581,12 @@ export function generateDungeonLevel(opts: GenerateLevelOptions): DungeonLevel {
         const pool = inBand.length > 0 ? inBand : containing;
         enc = pool[Math.floor(rng() * pool.length)];
       }
-      // Pick the first un-used non-entrance room.
+      // Pick the first un-used non-entrance room; on the bottom floor a
+      // named fight waits in the last one, at the end of the dungeon.
       let placedAt: { col: number; row: number } | null = null;
-      for (let i = 1; i < rooms.length; i++) {
+      const fromEnd = !!exact && !opts.placeStairsDown;
+      for (let n = 1; n < rooms.length; n++) {
+        const i = fromEnd ? rooms.length - n : n;
         if (usedRooms.has(i)) continue;
         const r = rooms[i];
         let [mx, my] = r.center;
@@ -1607,8 +1622,9 @@ export function generateDungeonLevel(opts: GenerateLevelOptions): DungeonLevel {
         }
       }
       if (!placedAt) continue;
+      const copy = monsters.filter((m) => m.encounterId === enc.id).length;
       monsters.push({
-        id: `m-${opts.seed}-q-${requiredId}`,
+        id: `m-${opts.seed}-q-${requiredId}${copy ? `-${copy}` : ""}`,
         col: placedAt.col,
         row: placedAt.row,
         name: enc.monsterPartyTile,

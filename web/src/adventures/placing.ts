@@ -95,6 +95,36 @@ export function goalSpotUse(kind: unknown): SpotUse | null {
   return kind === "kill" ? "fight" : kind === "retrieve" ? "item" : kind === "discover" ? "reach" : null;
 }
 
+/** A floor of a dungeon. Its layout is generated, so there is no cell to choose. */
+export interface Floor {
+  dungeon: string;
+  /** 1 = the entrance floor. */
+  level: number;
+}
+
+export const floorsOf = (dungeon: Rec | undefined): Rec[] => (Array.isArray(dungeon?.levels) ? (dungeon.levels as Rec[]) : []);
+
+/** "Level 3, the bottom floor". */
+export function floorName(dungeon: Rec | undefined, level: number): string {
+  const floors = floorsOf(dungeon);
+  const name = String(floors[level - 1]?.name || `Floor ${level}`);
+  return level === floors.length ? `${name}, the bottom floor` : level === 1 ? `${name}, the entrance floor` : name;
+}
+
+/** Only fights and items can wait on a dungeon floor. */
+export const canUseFloors = (use: SpotUse | null) => use === "fight" || use === "item";
+
+/** The dungeon floor a fight or an item is on, or null. Level 0 = none chosen yet. */
+export function goalFloor(step: Rec): Floor | null {
+  if (!canUseFloors(goalSpotUse(step.kind)) || typeof step.dungeon_id !== "string" || !step.dungeon_id) return null;
+  return { dungeon: step.dungeon_id, level: typeof step.dungeon_level === "number" ? step.dungeon_level : 0 };
+}
+
+/** A goal on a dungeon floor. */
+export function withGoalFloor(step: Rec, { dungeon, level }: Floor): Rec {
+  return { ...withGoalSpots(step, "", []), location_kind: "dungeon", dungeon_id: dungeon, ...(level ? { dungeon_level: level } : {}) };
+}
+
 /** The exact cells a goal names: several for a fight, else one or none. */
 export function goalSpots(step: Rec): Place[] {
   const map = typeof step.map_id === "string" ? step.map_id : "";
@@ -108,7 +138,7 @@ export function goalSpots(step: Rec): Place[] {
 
 /** A goal on these cells of a map. No map = no place at all. */
 export function withGoalSpots(step: Rec, map: string, cells: ReadonlyArray<{ col: number; row: number }>): Rec {
-  const { col: _c, row: _r, positions: _p, map_id: _m, location_kind: _l, ...rest } = step;
+  const { col: _c, row: _r, positions: _p, map_id: _m, location_kind: _l, dungeon_id: _d, dungeon_level: _v, ...rest } = step;
   if (!map) return rest;
   const placed: Rec = { ...rest, location_kind: "map", map_id: map };
   if (!cells.length) return placed;
@@ -116,9 +146,16 @@ export function withGoalSpots(step: Rec, map: string, cells: ReadonlyArray<{ col
 }
 
 /** What's wrong with where a goal takes place, or null. */
-export function goalPlaceProblem(step: Rec, maps: readonly Rec[]): string | null {
+export function goalPlaceProblem(step: Rec, maps: readonly Rec[], dungeons: readonly Rec[] = []): string | null {
   const use = goalSpotUse(step.kind);
   if (!use) return null;
+  const floor = goalFloor(step);
+  if (floor) {
+    const dungeon = dungeons.find((d) => d.id === floor.dungeon);
+    if (!dungeon) return `the dungeon ${floor.dungeon} doesn't exist any more`;
+    const floors = floorsOf(dungeon).length;
+    return floor.level >= 1 && floor.level <= floors ? null : `choose the floor of ${String(dungeon.name || dungeon.id)}`;
+  }
   const map = maps.find((m) => m.id === step.map_id);
   const spots = goalSpots(step);
   if (use !== "fight" && !spots.length) return map ? `choose the exact spot in ${String(map.name || map.id)}` : "choose where";

@@ -17,7 +17,7 @@
  */
 
 import { useMemo, useState, type ReactNode } from "react";
-import { dungeonOf, goalPlaceProblem, goalSpots, goalSpotUse, meetPlaceProblem, placesOf, withSpot } from "@/adventures/placing";
+import { dungeonOf, floorName, goalFloor, goalPlaceProblem, goalSpots, goalSpotUse, meetPlaceProblem, placesOf, withSpot } from "@/adventures/placing";
 import type { StoryInput } from "@/story/derive";
 import { PersonPlace } from "./PersonPlace";
 import { GoalPlace, SpotButton, SpotText } from "./SpotPicker";
@@ -102,14 +102,11 @@ interface QuestStep {
    *  - Unset (or omitted) means the step has no fixed location —
    *    talk steps with the quest giver, abstract objectives, etc.
    *
-   *  The legacy "dungeon" location kind was removed from the editor —
-   *  baked dungeons are just maps, so authors point at the specific
-   *  baked map instead of a dungeon+level pair. The runtime
-   *  `QuestLocationKind` still accepts "dungeon" for save-data
-   *  back-compat with quests authored before the bake feature.
+   *  - "dungeon" pairs with `dungeon_id` + `dungeon_level` (a floor of
+   *    a generated dungeon), for fights and items.
    *
    *  JSON key: `location_kind`. */
-  location_kind?: "map";
+  location_kind?: "map" | "dungeon";
   /** Map catalog id. Only consulted when `location_kind === "map"`. */
   map_id?: string;
   /** For `kind === "reach"` (spelunking) — the dungeon record whose
@@ -118,6 +115,8 @@ interface QuestStep {
    *  single step into one reach step per floor. JSON key:
    *  `dungeon_id`. */
   dungeon_id?: string;
+  /** The floor of `dungeon_id` a fight or an item waits on; 1 = the entrance. */
+  dungeon_level?: number;
   /** Per-step rewards block. Mirrors the quest-level {@link Rewards}
    *  envelope but narrowed to two keys — `items` and `tile_add`. XP
    *  and gold are intentionally absent: those stay quest-level so the
@@ -619,7 +618,7 @@ function missingFields(step: QuestStep): string[] {
 }
 
 /** Clears where a step takes place, before a new place is set. */
-const NOWHERE: Partial<QuestStep> = { location_kind: undefined, map_id: undefined, col: undefined, row: undefined, positions: undefined };
+const NOWHERE: Partial<QuestStep> = { location_kind: undefined, map_id: undefined, col: undefined, row: undefined, positions: undefined, dungeon_id: undefined, dungeon_level: undefined };
 
 type StepDrawerField = "encounter" | "place" | "meet_dialog" | "tags" | "rewards";
 const STEP_DRAWER_LABELS: Record<StepDrawerField, string> = {
@@ -737,6 +736,11 @@ function StepsGrid({
     return `${mapName(first.map)} ${first.col},${first.row}${rest.length ? ` +${rest.length}` : ""}`;
   };
   const placeText = (s: QuestStep) => {
+    const floor = goalFloor({ ...s });
+    if (floor) {
+      const dungeon = data.dungeons.find((d) => d.id === floor.dungeon);
+      return `${String(dungeon?.name || floor.dungeon)}, ${floor.level ? floorName(dungeon, floor.level) : "(choose the floor…)"}`;
+    }
     const spots = goalSpots({ ...s }).map((p) => `${p.col},${p.row}`).join(" · ");
     if (!s.map_id) return s.kind === "kill" ? "anywhere" : "(choose…)";
     return `${mapName(s.map_id)} ${spots || (s.kind === "kill" ? "(random)" : "(choose the spot…)")}`;
@@ -910,7 +914,7 @@ function StepsGrid({
         s.kind === "meet" && s.npc_id
           ? drawerCell(i, "place", s.col !== undefined && s.row !== undefined && s.map_id ? `${mapName(s.map_id)} ${s.col},${s.row}` : personAt(s.npc_id), meetPlaceProblem({ ...s }, data) === null)
           : goalSpotUse(s.kind)
-            ? drawerCell(i, "place", placeText(s), goalPlaceProblem({ ...s }, data.maps) === null)
+            ? drawerCell(i, "place", placeText(s), goalPlaceProblem({ ...s }, data.maps, data.dungeons) === null)
             : DASH,
     },
     // ── Extras ──
@@ -1018,7 +1022,7 @@ function StepsGrid({
               const border = "border-b border-b-parchment/10";
               const missing = missingFields(s);
               if (meetPlaceProblem({ ...s }, data)) missing.push("their place");
-              if (goalPlaceProblem({ ...s }, data.maps)) missing.push("a place");
+              if (goalPlaceProblem({ ...s }, data.maps, data.dungeons)) missing.push("a place");
               return (
                 <tr key={`${s.id}-${i}`} className={bg}>
                   <td className={`sticky left-0 z-10 ${bg} ${border} border-r border-r-parchment/15 px-2 py-1`}>

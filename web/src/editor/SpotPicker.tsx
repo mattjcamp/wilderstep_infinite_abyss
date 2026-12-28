@@ -10,11 +10,11 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { cellAt, goalPlaceProblem, goalSpots, goalSpotUse, spotBlocked, withGoalSpots, type Place, type SpotUse } from "@/adventures/placing";
+import { canUseFloors, cellAt, floorName, floorsOf, goalFloor, goalPlaceProblem, goalSpots, goalSpotUse, spotBlocked, withGoalFloor, withGoalSpots, type Floor, type Place, type SpotUse } from "@/adventures/placing";
 import { spriteUrl } from "@/data_model/spriteUrl";
 import type { StoryInput } from "@/story/derive";
 import { MapPickerField, type PickableMap } from "./MapPickerDialog";
-import { editorMapHref } from "./moduleRoutes";
+import { editorMapHref, editorModelHref } from "./moduleRoutes";
 import { PickerDialogFrame } from "./PickerDialog";
 
 type Rec = Record<string, unknown>;
@@ -87,7 +87,7 @@ export function SpotText({ moduleId, maps, at }: { moduleId: string; maps: reado
   return <><Link className="underline" href={editorMapHref(moduleId, at.map)}>{str(maps.find((m) => m.id === at.map)?.name) || at.map}</Link> ({at.col}, {at.row})</>;
 }
 
-export function SpotButton({ label, title, note, use, data, map, spots, count = 1, sprite = "", mine, wholeMap, onPick }: {
+export function SpotButton({ label, title, note, use, data, map, spots, count = 1, sprite = "", mine, wholeMap, floors, onPick }: {
   /** The button that opens the dialog. */
   label: string;
   title: string;
@@ -106,11 +106,15 @@ export function SpotButton({ label, title, note, use, data, map, spots, count = 
   mine?: (cell: Rec) => boolean;
   /** Offered when no exact cell is needed, e.g. "Anywhere on this map". */
   wholeMap?: string;
+  /** Offers the dungeons too, by floor. */
+  floors?: { dungeons: readonly Rec[]; now: Floor | null; onPick: (floor: Floor) => void };
   onPick: (map: string, cells: Place[]) => void;
 }) {
+  const [floor, setFloor] = useState<Floor | null>(null);
   const [open, setOpen] = useState(false);
   const [onMap, setOnMap] = useState("");
   const [chosen, setChosen] = useState<Place[] | null>(null);
+  const dungeon = floors?.dungeons.find((d) => d.id === floor?.dungeon);
   const picked = chosen ?? (spots ?? []).filter((p) => p.map === onMap).slice(0, count);
   const target = data.maps.find((m) => m.id === onMap);
   const whyNot = (p: Place) => {
@@ -132,22 +136,41 @@ export function SpotButton({ label, title, note, use, data, map, spots, count = 
   const at = (p: Place) => `Column ${p.col}, row ${p.row}`;
   return (
     <>
-      <button type="button" className={spotButton} onClick={() => { setOnMap(map || spots?.[0]?.map || ""); setChosen(null); setOpen(true); }}>{label}</button>
+      <button type="button" className={spotButton} onClick={() => { setOnMap(map || spots?.[0]?.map || ""); setChosen(null); setFloor(floors?.now ?? null); setOpen(true); }}>{label}</button>
       {open ? (
         <PickerDialogFrame title={title} onClose={() => setOpen(false)} toolbar={
           <>
-            <MapPickerField className="w-full max-w-md" title="Map" value={onMap} maps={data.maps as unknown as PickableMap[]} onChange={(id) => { setOnMap(id); setChosen(null); }} />
+            <MapPickerField className="w-full max-w-md" title="Map" value={onMap} maps={data.maps as unknown as PickableMap[]} onChange={(id) => { setOnMap(id); setChosen(null); setFloor(null); }} />
+            {floors?.dungeons.length ? (
+              <select aria-label="Dungeon" className="rounded border border-parchment/25 bg-ink px-2 py-1.5 text-sm text-parchment" value={floor?.dungeon ?? ""}
+                onChange={(e) => { setOnMap(""); setChosen(null); setFloor(e.target.value ? { dungeon: e.target.value, level: floorsOf(floors.dungeons.find((d) => d.id === e.target.value)).length } : null); }}>
+                <option value="">or a dungeon…</option>
+                {floors.dungeons.map((d) => <option key={String(d.id)} value={String(d.id)}>{str(d.name) || String(d.id)}</option>)}
+              </select>
+            ) : null}
             <span className={`mr-auto text-sm ${bad ? "text-amber-200" : "text-parchment/80"}`} role="status">
-              {!target ? "Choose a map."
+              {floor ? (floor.level ? floorName(dungeon, floor.level) : "Choose a floor.")
+                : !target ? (floors?.dungeons.length ? "Choose a map or a dungeon." : "Choose a map.")
                 : bad ? `${at(bad)}: ${whyNot(bad)}. Pick another.`
                 : count > 1 ? `${picked.length} of ${count} spots chosen.${picked.length ? " Click one again to take it back." : " Click the map."}`
                 : picked.length ? at(picked[0]) : "Click a cell."}
             </span>
             {wholeMap ? <button type="button" className={spotButton} disabled={!target} onClick={() => done([])}>{wholeMap}</button> : null}
-            <button type="button" className={`${spotButton} bg-ember/40`} disabled={!picked.length || !!bad} onClick={() => done(picked)}>Place here</button>
+            <button type="button" className={`${spotButton} bg-ember/40`} disabled={floor ? !floor.level : !picked.length || !!bad} onClick={() => { if (!floor) return done(picked); floors?.onPick(floor); setOpen(false); }}>Place here</button>
           </>
         }>
-          {note ? <p className="mb-2 text-[13px] text-parchment/65">{note}</p> : null}
+          {floor ? (
+            <div className="space-y-2">
+              <p className="text-[13px] text-parchment/65">
+                A dungeon&apos;s rooms are laid out by the game, so choose the floor. {use === "fight" ? "On the bottom floor the fight waits in the last room; on the others, in a room past the entrance." : "The item lies far from the stairs, never behind a locked door."}
+              </p>
+              {floorsOf(dungeon).map((_, i) => (
+                <button key={i} type="button" aria-pressed={floor.level === i + 1} onClick={() => setFloor({ ...floor, level: i + 1 })}
+                  className={`block w-full max-w-md rounded border px-3 py-2 text-left text-sm text-parchment ${floor.level === i + 1 ? "border-amber-200 bg-amber-200/10" : "border-parchment/20 hover:bg-ink/60"}`}>{floorName(dungeon, i + 1)}</button>
+              ))}
+            </div>
+          ) : null}
+          {note && !floor ? <p className="mb-2 text-[13px] text-parchment/65">{note}</p> : null}
           {target ? <MapCells map={target} npcs={data.npcs} picked={picked} sprite={sprite} onPick={pick} /> : null}
         </PickerDialogFrame>
       ) : null}
@@ -165,19 +188,22 @@ export function GoalPlace({ moduleId, step, data, onChange, buttonOnly }: {
   const mapId = str(step.map_id);
   const mapName = str(data.maps.find((m) => m.id === mapId)?.name) || mapId;
   const spots = goalSpots(step);
-  const problem = goalPlaceProblem(step, data.maps);
+  const floor = goalFloor(step);
+  const dungeon = floor ? data.dungeons.find((d) => d.id === floor.dungeon) : undefined;
+  const problem = goalPlaceProblem(step, data.maps, data.dungeons);
   const fight = data.encounters.find((e) => e.id === step.encounter_id);
   const item = data.items.find((i) => i.id === step.item_id);
   const icon = str(item?.icon);
   const what = use === "fight" ? str(fight?.name) || "The fight" : use === "item" ? str(item?.name) || "The item" : "The party";
   const button = (
     <SpotButton
-      label={spots.length ? "Change…" : mapId && use !== "fight" ? "Choose the spot…" : mapId ? "Choose the spots…" : "Place on a map…"}
+      label={spots.length || floor ? "Change…" : mapId && use !== "fight" ? "Choose the spot…" : mapId ? "Choose the spots…" : canUseFloors(use) ? "Choose where…" : "Place on a map…"}
       title={use === "fight" ? `Where is ${what}?` : use === "item" ? `Where does ${what} lie?` : "Where must the party go?"}
       note={use === "fight" ? count > 1 ? `Choose up to ${count} spots, one for each fight; the rest appear at random. They appear when the beat starts. The map itself doesn't change.` : "It appears when the beat starts. The map itself doesn't change."
         : use === "item" ? "It appears when the beat starts. The map itself doesn't change." : "The beat is done when the party walks onto this cell."}
       use={use} data={data} map={mapId} spots={spots} count={count}
       sprite={use === "fight" ? str(fight?.monster_party_tile) : icon ? `item/${icon}.png` : ""}
+      floors={canUseFloors(use) ? { dungeons: data.dungeons, now: floor, onPick: (f) => onChange((s) => withGoalFloor(s, f)) } : undefined}
       wholeMap={use === "fight" ? "Anywhere on this map" : undefined}
       onPick={(map, cells) => onChange((s) => withGoalSpots(s, map, cells))} />
   );
@@ -185,13 +211,14 @@ export function GoalPlace({ moduleId, step, data, onChange, buttonOnly }: {
   return (
     <div className="flex flex-wrap items-center gap-2 text-[13px] text-parchment/80">
       <span className={problem ? "text-amber-200" : ""}>
-        {!mapId ? (use === "fight" ? "No place set: it counts wherever the party wins it." : "Not placed yet.")
+        {floor ? <>{what} {use === "fight" ? "waits" : "lies"} in <Link className="underline" href={editorModelHref(moduleId, "dungeons", { id: floor.dungeon })}>{str(dungeon?.name) || floor.dungeon}</Link>{problem ? `: ${problem}.` : ` (${floorName(dungeon, floor.level)}).`}</>
+          : !mapId ? (use === "fight" ? "No place set: it counts wherever the party wins it." : "Not placed yet.")
           : spots.length ? <>{what} {use === "fight" ? "is in" : use === "item" ? "lies in" : "must reach"} {spots.map((p, i) => <span key={i}>{i ? ", " : ""}<SpotText moduleId={moduleId} maps={data.maps} at={p} /></span>)}.</>
           : <>In <Link className="underline" href={editorMapHref(moduleId, mapId)}>{mapName}</Link>{use === "fight" ? ", at a random spot." : ": no exact spot yet."}</>}
         {problem && spots.length ? ` ${problem[0].toUpperCase()}${problem.slice(1)}.` : null}
       </span>
       {button}
-      {mapId ? <button type="button" className={spotButton} onClick={() => onChange((s) => withGoalSpots(s, "", []))}>Clear</button> : null}
+      {mapId || floor ? <button type="button" className={spotButton} onClick={() => onChange((s) => withGoalSpots(s, "", []))}>Clear</button> : null}
     </div>
   );
 }

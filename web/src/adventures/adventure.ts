@@ -12,7 +12,7 @@
  */
 
 import { questsFromAdventures, slug } from "./beats";
-import { goalPlaceProblem, goalSpots, goalSpotUse, meetPlaceProblem, withGoalSpots } from "./placing";
+import { canUseFloors, goalFloor, goalPlaceProblem, goalSpots, goalSpotUse, meetPlaceProblem, withGoalFloor, withGoalSpots } from "./placing";
 import { wordsWhenMet, type MeetBeat } from "../play/meetWords";
 import { deriveStoryGraph, EMPTY_ANNOTATIONS, type StoryGraph, type StoryInput, type StoryNode } from "../story/derive";
 
@@ -130,7 +130,8 @@ const field = (s: Rec, k: string) => str(s[k]) || str((s.params as Rec | undefin
 export function goalText(step: Rec, input: StoryInput): string {
   const kind = str(step.kind);
   const map = field(step, "map_id");
-  const where = map ? ` in ${refName(`map:${map}`, input)}` : "";
+  const place = map ? `map:${map}` : field(step, "dungeon_id") ? `dungeon:${field(step, "dungeon_id")}` : "";
+  const where = place ? ` in ${refName(place, input)}` : "";
   const count = Number(step.count ?? 1);
   const name = (prefix: string, key: string) => (field(step, key) ? refName(`${prefix}:${field(step, key)}`, input) : "…");
   switch (kind) {
@@ -206,7 +207,10 @@ export function newBeat(name: string, a: Adventure, all: readonly Adventure[]): 
 export function withGoalKind(step: Rec, kind: string): Rec {
   const { id, name, description, tags, rewards } = step;
   const next = Object.fromEntries(Object.entries({ id, name, kind, description, tags, rewards }).filter(([, v]) => v !== undefined));
-  // A fight, an item and a place to reach all sit on a map: keep it.
+  // A fight, an item and a place to reach all sit somewhere: keep it.
+  const explored = step.kind === "reach" && str(step.dungeon_id);
+  const floor = explored ? { dungeon: explored, level: 0 } : goalFloor(step);
+  if (floor && canUseFloors(goalSpotUse(kind))) return withGoalFloor(next, floor);
   return goalSpotUse(step.kind) && goalSpotUse(kind) ? withGoalSpots(next, str(step.map_id), goalSpots(step)) : next;
 }
 
@@ -324,7 +328,7 @@ export function adventureChecks(a: Adventure, all: readonly Adventure[], g: Stor
       const at = { beat: q.id, step };
       const person = meetPlaceProblem(s, input);
       if (person) add("beats", person, at);
-      const place = goalPlaceProblem(s, input.maps);
+      const place = goalPlaceProblem(s, input.maps, input.dungeons);
       if (place) add("beats", `${name}: ${place}.`, at);
     });
     const quiet = silentMeeting(q, g, input);

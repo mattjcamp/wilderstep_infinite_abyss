@@ -44,6 +44,11 @@ describe("questEncountersByFloor", () => {
     expect(questEncountersByFloor("den", [], encounters, {}, { ...prison, prisoner_npc: undefined }).size).toBe(0);
   });
 
+  it("lists a fight as often as its step asks for, however many are already won", () => {
+    const three = { ...villain, steps: [{ ...villain.steps[0], count: 3 }] };
+    expect(questEncountersByFloor("lair", [three, villain], encounters, {}).get(2)).toHaveLength(3);
+  });
+
   it("lists a shared encounter once per floor", () => {
     const m = questEncountersByFloor("lair", [villain, { ...villain, id: "again" }], encounters, {});
     expect(m.get(2)).toHaveLength(1);

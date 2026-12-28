@@ -515,13 +515,14 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
         const e = encNode(p("encounter_id"));
         edge(qn.id, e.id, "defeat", "story");
         if (p("map_id")) edge(e.id, placeNode(p("map_id")).id, "in", "space");
+        else if (p("dungeon_id")) edge(e.id, dungeonNode(p("dungeon_id")).id, "in", "space");
       } else if (kind === "retrieve" && p("item_id")) {
         const it = itemNode(p("item_id"));
         edge(qn.id, it.id, "find", "story");
         if (p("map_id")) {
           it.at.push({ map: p("map_id"), col: Number(s.col ?? params.col ?? 0), row: Number(s.row ?? params.row ?? 0) });
           edge(it.id, placeNode(p("map_id")).id, "in", "space");
-        }
+        } else if (p("dungeon_id")) edge(it.id, dungeonNode(p("dungeon_id")).id, "in", "space");
       } else if (kind === "discover" && p("map_id")) {
         edge(qn.id, placeNode(p("map_id")).id, "reach", "story");
       } else if (kind === "reach" && p("dungeon_id")) {

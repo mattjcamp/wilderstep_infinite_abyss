@@ -97,6 +97,8 @@ describe("adventures", () => {
     // A place to reach that becomes a fight stays where it was.
     const here = { id: "s", name: "S", location_kind: "map", map_id: "town" };
     expect(withGoalKind({ ...here, kind: "discover", col: 1, row: 2 }, "kill")).toEqual({ ...here, kind: "kill", positions: [{ col: 1, row: 2 }] });
+    // A dungeon to explore that becomes a fight is still that dungeon.
+    expect(withGoalKind({ id: "s", name: "S", kind: "reach", dungeon_id: "cave" }, "kill")).toEqual({ id: "s", name: "S", kind: "kill", location_kind: "dungeon", dungeon_id: "cave" });
   });
 
   it("moves and deletes beats, leaving no link to a deleted one", () => {

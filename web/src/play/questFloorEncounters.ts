@@ -15,6 +15,10 @@
  * bottom floor the same way, quest or no quest, until the prisoner has
  * been freed.
  *
+ * A step that asks for several (`count`) has them all listed, as many
+ * times, until it is done: the floor must come out the same if it is
+ * built again halfway.
+ *
  * Pure: PlayHost passes the result to generateDungeonFromRecord as
  * `requiredEncountersByFloor` (0-based floor index → encounters).
  */
@@ -29,6 +33,7 @@ export interface QuestStepLike {
   dungeon_id?: string;
   dungeon_level?: number;
   encounter_id?: string;
+  count?: number;
 }
 
 export interface QuestLike {
@@ -57,14 +62,14 @@ export function questEncountersByFloor(
   prison?: PrisonLike,
 ): Map<number, EncounterTemplate[]> {
   const out = new Map<number, EncounterTemplate[]>();
-  const place = (encounterId: string, floorIdx: number) => {
+  const place = (encounterId: string, floorIdx: number, copies = 1) => {
     const raw = encounters.find((e) => e.id === encounterId);
     // Hydrate the raw record (monster_party_tile → monsterPartyTile)
     // so the placed fight draws its own sprite.
     const enc = raw ? encounterTemplateFromRaw(raw as RawEncounter) : null;
     if (!enc) return;
     const list = out.get(floorIdx) ?? [];
-    if (!list.some((e) => e.id === enc.id)) list.push(enc);
+    for (let n = list.filter((e) => e.id === enc.id).length; n < copies; n++) list.push(enc);
     out.set(floorIdx, list);
   };
   const turnedIn = new Set(progress.turnedInQuests ?? []);
@@ -75,7 +80,7 @@ export function questEncountersByFloor(
       if (s.kind !== "kill" || s.dungeon_id !== dungeonId || !s.encounter_id) continue;
       if (typeof s.dungeon_level !== "number" || !Number.isFinite(s.dungeon_level)) continue;
       if (s.id && done.has(s.id)) continue;
-      place(s.encounter_id, Math.max(0, s.dungeon_level - 1));
+      place(s.encounter_id, Math.max(0, s.dungeon_level - 1), Math.max(1, Math.floor(Number(s.count) || 1)));
     }
   }
   const floors = prison?.levels?.length ?? 0;
