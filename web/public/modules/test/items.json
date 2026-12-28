@@ -1,0 +1,23 @@
+{
+  "items": [
+    {
+      "lore": null,
+      "id": "trade_seal",
+      "category": "quest_items",
+      "name": "Trade Seal",
+      "fx_id": null,
+      "description": "Hallowmere's Trade Seal",
+      "icon": "book_purple",
+      "item_type": " quest_item",
+      "power": 0,
+      "ranged": false,
+      "throwable": false,
+      "slots": [],
+      "durability": 0,
+      "party_can_equip": false,
+      "character_can_equip": false,
+      "buy": 0,
+      "sell": 0
+    }
+  ]
+}

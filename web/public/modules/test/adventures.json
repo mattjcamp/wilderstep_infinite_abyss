@@ -8,7 +8,7 @@
         {
           "id": "find_richard_to_learn_more_about_the_tra",
           "name": "Find Richard to learn more about the Trade Seal",
-          "description": "Find out more about the Trade Seal rumors by speaking to Richard",
+          "description": "Speak to Richard to find out more about the Trade Seal rumors",
           "tags": [],
           "steps": [
             {
@@ -20,10 +20,10 @@
               "map_id": "town_hallowmere_overview",
               "col": 11,
               "row": 56,
-              "description": "Learn more about the missing Trade Seal"
+              "description": "Learn more about the missing Trade Seal",
+              "meet_dialog": "NO! The Trade Seal is missing, I'm in so much trouble. The town is in so much trouble. The rumor is that those bandit's causing trouble at Otto's Inn might have something to do with this..."
             }
           ],
-          "start_dialog": "NO! The Trade Seal is missing, I'm in so much trouble. The town is in so much trouble.",
           "end_dialog": "Interesting, so that is what happened with the Trade Seal.",
           "learned": "That bandits were seen near the Inn",
           "rewards": {
@@ -106,12 +106,18 @@
               "id": "defeat_the_bandits_and_retrieve_the_seal_goal",
               "name": "Defeat the Bandits and retrieve the seal",
               "kind": "kill",
-              "encounter_id": "bandit_ambush"
+              "encounter_id": "bandit_ambush",
+              "location_kind": "dungeon",
+              "dungeon_id": "bandits_hideout",
+              "dungeon_level": 3
             }
           ],
           "rewards": {
             "xp": 200,
-            "gold": 100
+            "gold": 100,
+            "items": [
+              "trade_seal"
+            ]
           }
         }
       ],
