@@ -40,7 +40,7 @@ export interface QuestGlowQuest {
     kind?: string;
     encounter_id?: string;
     item_id?: string;
-    /** @deprecated Read fallback for legacy quests.json data. */
+    /** @deprecated Read fallback for legacy quest data. */
     params?: Record<string, unknown> | null;
   }>;
 }

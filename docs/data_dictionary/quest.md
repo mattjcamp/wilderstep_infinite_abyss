@@ -2,26 +2,17 @@
 
 ## Purpose
 
-An authored adventure thread — a named sequence of objectives the party works through. Each Quest record names the quest, carries what its giver says (`start_dialog`, `end_dialog`, …), describes the reward block on completion (`rewards`), and embeds its [Quest Step](quest_step.md) records inline under `steps[]`.
+A **beat** of an [Adventure](adventure.md): one goal that moves the story along. The data and code call it a quest. Each Quest record names the quest, carries what its giver says (`start_dialog`, `end_dialog`, …), describes the reward block on completion (`rewards`), and embeds its [Quest Step](quest_step.md) records inline under `steps[]`.
 
 This model supersedes the older `quest_config.md` placeholder, which was a TBD stub for the same concept.
 
 ## Location
 
-`web/public/modules/default/quests.json` — real data drives the schema. Catalog ships empty; adventures populate it.
+Inline under `beats[]` of an [Adventure](adventure.md) in `adventures.json`. There is no quests.json: the module loader lists every adventure's beats as one flat `quests` list (`web/src/adventures/beats.ts`), adding `adventure_id`, `adventure` (its name) and, for a side adventure, `side_quest`. Those three are never stored. Quest ids are unique across the module.
 
 ## Scope of this document
 
 The "Used?" column reflects the v2 TypeScript implementation under `web/`. The codebase is in its early stages, so every field is currently `TBD` until it is wired up. This model is a **stub** — fields beyond the ones below are open.
-
-## File shape
-
-```
-{
-  "_comment": "optional authoring notes",
-  "quests": [ <quest_record>, ... ]
-}
-```
 
 ## Fields
 
@@ -30,8 +21,8 @@ The "Used?" column reflects the v2 TypeScript implementation under `web/`. The c
 | `id` | string | yes | Stable identifier in snake_case (e.g. `"the_lost_amulet"`) | TBD |
 | `name` | string | yes | Display name shown in the quest log | TBD |
 | `description` | string | no | Flavor text / quest-log summary | TBD |
-| `main_quest` | bool | no | Marks the module's main quest. The player's quest log pins it to a MAIN QUEST section at the top (while active or ready to turn in) and shows it expanded; other quests start collapsed. At most one per module — the editor clears the flag elsewhere when it's set. | Yes |
-| `storyline` | string | no | Name of the storyline the quest belongs to (e.g. `"The Orc King's War"`). Quests chained one after another share one; the player's quest log shows it, dim, under the quest's name so a chain reads as one arc. Editor: **Storyline** (suggests the module's existing ones). | Yes |
+| `main_quest` | bool | no | Finishing this quest ends the module's main adventure and plays the finale. The quest log pins its adventure to the top. At most one per module: the editor clears the flag elsewhere when it's set. | Yes |
+| `learned` | string | no | What the party knows once the quest is done; the quest log shows it then. | Yes |
 | `return_to_giver` | bool | no | Default **false**: the quest is turned in automatically — rewards granted, "quest complete" fires — the moment its last step completes. When **true**, the completed quest waits until the party talks to the giver again (who then shows `end_dialog`). | Yes |
 | `start_triggers` | object[] | no | Events that start the quest automatically, with no giver conversation. See *Automatic start triggers* below. | Yes |
 | `boards` | string[] | no | Notice-board ids the quest is posted on. See *Notice boards* below. | Yes |
@@ -136,11 +127,11 @@ Author each quest with a single step — its objective (kill, retrieve, meet,
 reach, discover, clear). For a sequence, make each beat its own quest and
 chain them: the later quest **Starts after a quest** (and/or is **Only
 available after** it), has no giver and turns in automatically, and all of
-them share a `storyline`. Chains can branch and start on events, which steps
+them are beats of one adventure. Chains can branch and start on events, which steps
 can't, and the Story Board, Rule Board, Ideas and the world generator see
 each beat as its own card.
 
-Multi-step quests still play; the Quests editor and the Story Board's data
+Multi-step quests still play; the beat's settings and the Story Board's data
 warnings flag them as candidates to split. Story Board Ideas never add a
 second step to a quest that already has one — the extra objective stays a
 drawn string to chain later.

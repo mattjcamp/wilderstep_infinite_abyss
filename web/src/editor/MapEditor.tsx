@@ -220,7 +220,7 @@ interface TileType {
    *  reading screen; the first read grants XP + a journal entry. */
   lore?: string;
   /** Notice-board id — quests list the boards they're posted on
-   *  (quests.json `boards`). In play, bumping the cell opens the
+   *  (quest `boards`). In play, bumping the cell opens the
    *  board so the player can pick from the untaken quests. */
   board?: string;
   sprite: string;
@@ -291,7 +291,7 @@ interface NpcRecord extends RefRecord {
   /** "wander" (default) | "dance" | "still" — see sim/npcBehavior. */
   behavior?: string;
 }
-/** Quest record from quests.json — only the bits the cell inspector
+/** Quest record from the module's adventures — only the bits the cell inspector
  *  dropdown and the quest-glow / quest-giver renderer actually read.
  *  Full schema is in docs/data_dictionary/quest.md. */
 interface QuestRecord {
@@ -6401,7 +6401,7 @@ function Inspector({
 
           <SelectEditor
             label="Quest"
-            help={`Quest from quests.json. Empty for none. A cell carrying a Quest id is where that quest's giver stands. Each giver can stand in one place only: ${multi ? "with several cells selected you can only clear it" : hiddenQuests ? `${hiddenQuests} already placed (here or on another map) are hidden — clear them there to move them` : "placed givers drop out of this list"}.`}
+            help={`Quest from the module's adventures. Empty for none. A cell carrying a Quest id is where that quest's giver stands. Each giver can stand in one place only: ${multi ? "with several cells selected you can only clear it" : hiddenQuests ? `${hiddenQuests} already placed (here or on another map) are hidden — clear them there to move them` : "placed givers drop out of this list"}.`}
             value={instance.quest ?? ""}
             paletteValue={base?.quest ?? instance.quest ?? ""}
             options={[

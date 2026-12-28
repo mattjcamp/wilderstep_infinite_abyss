@@ -5,11 +5,12 @@
  * world (adventures.json, src/adventures/adventure.ts). The list shows
  * each adventure and what it still needs; opening one gives three
  * views: Overview (premise, villain, opening, ending), Beats (the
- * goals in order — each one is a quest record, edited here and saved to
- * the quests draft) and Cast and places (links to game records, each
+ * goals in order, stored in the adventure; "All settings" opens
+ * BeatSettings for one of them) and Cast and places (links to game records, each
  * with a role).
  *
- * The open adventure and view live in the URL (`&id=`, `&tab=`), so
+ * The open adventure, view and beat live in the URL (`&id=`, `&tab=`,
+ * `&beat=`), so
  * Back from a map or character returns to the same place.
  */
 
@@ -24,22 +25,25 @@ import {
   goalText,
   linkedRefs,
   linksFromBeats,
-  looseQuests,
-  newBeatQuest,
+  newBeat,
   normalizeAdventure,
   openings,
   parseRef,
   recordOf,
   refName,
-  slug,
   stepsOf,
+  withBeatMoved,
+  withFinale,
   withGoalKind,
   withOpensAfter,
+  withoutBeats,
   type Adventure,
   type AdventureCheck,
+  type Beat,
   type CastLink,
   type LinkModel,
 } from "@/adventures/adventure";
+import { questsFromAdventures, slug } from "@/adventures/beats";
 import { discardDraft, hasDraft, loadDraft } from "@/data_model/draft";
 import { MODELS } from "@/data_model/models";
 import { inheritedRecords } from "@/data_model/ownRecords";
@@ -49,16 +53,18 @@ import { spriteUrl } from "@/data_model/spriteUrl";
 import { records, storyInputFromModule, type StoryGraph, type StoryInput, type StoryNodeKind } from "@/story/derive";
 import { planMakeReal } from "@/story/makeReal";
 import { editDraftRecords, loadModuleWithDrafts, withRequirement } from "@/story/questEdits";
+import { BeatSettings } from "./BeatSettings";
 import { deleteRecordConfirmMessage, discardDraftConfirmMessage, DraftBanner } from "./editorShell";
 import { editorMapHref, editorModelHref, editorStorySimHref } from "./moduleRoutes";
+import { effectiveTagOrder } from "./mapTags";
 import { matchesQuery, PickerDialogFrame } from "./PickerDialog";
 import { usePublishServer } from "./usePublishServer";
 
 type Rec = Record<string, unknown>;
 type Tab = AdventureCheck["tab"];
-/** Files this page may write: beats are quests, and "Create" in a link
- *  picker makes the record in its own file's draft. */
-const EDITED = ["adventures", "quests", "maps", "dungeons", "npcs", "encounters", "items", "lore"] as const;
+/** Files this page may write: "Create" in a link picker makes the
+ *  record in its own file's draft. */
+const EDITED = ["adventures", "maps", "dungeons", "npcs", "encounters", "items", "lore"] as const;
 type EditedModel = (typeof EDITED)[number];
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -188,6 +194,7 @@ interface Ctx {
   data: StoryInput;
   all: Adventure[];
   graph: StoryGraph;
+  mapTagOrder: string[];
   edit: (model: EditedModel, fn: (rs: Rec[]) => Rec[]) => void;
 }
 
@@ -197,7 +204,9 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
   const openId = params.get("id") ?? "";
   const tab = (["overview", "beats", "cast"].includes(params.get("tab") ?? "") ? params.get("tab") : "overview") as Tab;
   const { available: canPublish } = usePublishServer();
-  const [data, setData] = useState<StoryInput | null>(null);
+  const beatId = params.get("beat") ?? "";
+  const [base, setData] = useState<StoryInput | null>(null);
+  const [mapTagOrder, setMapTagOrder] = useState<string[]>([]);
   const [raw, setRaw] = useState<Rec[]>([]);
   const [inheritedIds, setInheritedIds] = useState<ReadonlySet<string>>(new Set());
   const [firstTile, setFirstTile] = useState<Rec | undefined>(undefined);
@@ -215,6 +224,7 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
     setRaw(records(m.data, "adventures"));
     setInheritedIds(new Set(inheritedRecords(layers.inherited, "adventures").map((r) => str(r.id))));
     setFirstTile(records(m.data, "map_tiles")[0]);
+    setMapTagOrder(effectiveTagOrder(m.data.maps));
     readDrafts();
   };
   useEffect(() => {
@@ -226,6 +236,7 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moduleId]);
 
+  const data = useMemo(() => base && { ...base, quests: questsFromAdventures(raw) }, [base, raw]);
   const all = useMemo(() => raw.map(normalizeAdventure), [raw]);
   const graph = useMemo(() => (data ? adventureGraph(data, all) : null), [data, all]);
   const checks = useMemo(
@@ -244,14 +255,14 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
       .then(readDrafts)
       .catch((e) => window.alert(`Couldn't save the draft: ${e instanceof Error ? e.message : String(e)}`));
   };
-  const ctx: Ctx = { moduleId, data, all, graph, edit };
-  const go = (id: string, t?: Tab) => router.push(editorModelHref(moduleId, "adventures", { id, tab: t }));
+  const ctx: Ctx = { moduleId, data, all, graph, mapTagOrder, edit };
+  const go = (id: string, t?: Tab, beat?: string) => router.push(editorModelHref(moduleId, "adventures", { id, tab: t, beat }));
 
-  const create = (name: string, kind: Adventure["kind"], quest?: Rec) => {
+  const create = (name: string, kind: Adventure["kind"]) => {
     const id = slug(name, new Set(all.map((a) => a.id)));
-    const next: Rec = { id, name, kind, premise: str(quest?.description), beats: quest ? [{ quest: str(quest.id) }] : [], cast: [] };
+    const next: Rec = { id, name, kind, beats: [], cast: [] };
     edit("adventures", (rs) => [...rs, next]);
-    go(id, quest ? "beats" : "overview");
+    go(id, "overview");
   };
 
   const publish = async () => {
@@ -282,14 +293,16 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
   };
 
   const a = all.find((x) => x.id === openId);
+  const beat = a?.beats.find((b) => b.id === beatId);
   const remove = () => {
-    if (!a || !window.confirm(deleteRecordConfirmMessage({ kind: "adventure", name: a.name, fileName: "adventures.json", detail: "Its quests, characters, maps and other linked records stay in the game." }))) return;
-    edit("adventures", (rs) => rs.filter((r) => r.id !== a.id));
+    if (!a || !window.confirm(deleteRecordConfirmMessage({ kind: "adventure", name: a.name, fileName: "adventures.json", detail: `Its ${a.beats.length} beat${a.beats.length === 1 ? "" : "s"} go with it. Characters, maps and other linked records stay in the game.` }))) return;
+    const beats = new Set(a.beats.map((b) => b.id));
+    edit("adventures", (rs) => withoutBeats(rs.filter((r) => r.id !== a.id), beats));
     go("");
   };
 
   return (
-    <div className="max-w-5xl p-4">
+    <div className={beat ? "p-4" : "max-w-5xl p-4"}>
       <header className="flex flex-wrap items-center gap-2">
         {a ? <button type="button" className={btn} onClick={() => go("")}>← All adventures</button> : null}
         <h1 className="mr-auto font-display text-3xl text-parchment">{a ? a.name : "Adventures"}</h1>
@@ -301,8 +314,18 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
         {canPublish && drafts.length ? <button type="button" className={`${btn} bg-ember/40`} disabled={busy} onClick={() => void publish()}>{busy ? "Publishing…" : "Publish"}</button> : null}
       </header>
       {drafts.length ? <DraftBanner /> : null}
-      {a ? (
-        <Detail key={a.id} a={a} tab={tab} checks={checks.get(a.id) ?? []} go={(t) => go(a.id, t)} firstTile={firstTile} ctx={ctx} />
+      {a && beat ? (
+        <section className="mt-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className={btn} onClick={() => go(a.id, "beats")}>← All beats</button>
+            <h2 className="font-display text-xl text-parchment">Beat {a.beats.indexOf(beat) + 1}: {str(beat.name) || beat.id}</h2>
+          </div>
+          <BeatSettings key={beat.id} moduleId={moduleId} beat={beat} data={data} mapTagOrder={mapTagOrder}
+            edit={(fn) => edit("adventures", (rs) => editBeatIn(rs, beat.id, fn))}
+            endsMain={(on) => edit("adventures", (rs) => withFinale(rs, beat.id, on))} />
+        </section>
+      ) : a ? (
+        <Detail key={a.id} a={a} tab={tab} checks={checks.get(a.id) ?? []} go={(t, b) => go(a.id, t, b)} firstTile={firstTile} ctx={ctx} />
       ) : (
         <List ctx={ctx} checks={checks} missing={openId} open={(id) => go(id)} create={create} inheritedIds={inheritedIds} />
       )}
@@ -312,10 +335,9 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
 
 function List({ ctx, checks, missing, open, create, inheritedIds }: {
   ctx: Ctx; checks: Map<string, AdventureCheck[]>; missing: string; open: (id: string) => void;
-  create: (name: string, kind: Adventure["kind"], quest?: Rec) => void; inheritedIds: ReadonlySet<string>;
+  create: (name: string, kind: Adventure["kind"]) => void; inheritedIds: ReadonlySet<string>;
 }) {
   const [name, setName] = useState("");
-  const loose = looseQuests(ctx.data.quests, ctx.all);
   const add = () => {
     if (name.trim()) create(name.trim(), ctx.all.some((a) => a.kind === "main") ? "side" : "main");
   };
@@ -351,26 +373,18 @@ function List({ ctx, checks, missing, open, create, inheritedIds }: {
         <input className={`${input} max-w-sm`} value={name} onChange={(e) => setName(e.target.value)} placeholder="Name of a new adventure" aria-label="Name of a new adventure" />
         <button type="submit" className={btn} disabled={!name.trim()}>+ New Adventure</button>
       </form>
-      {loose.length ? (
-        <section className="mt-8">
-          <h2 className="font-display text-xl text-parchment">Quests in no adventure</h2>
-          <p className="mt-1 text-sm text-parchment/70">Start an adventure from one, or add it as a beat from an adventure’s Beats view.</p>
-          <ul className="mt-2 space-y-1">
-            {loose.map((q) => (
-              <li key={str(q.id)} className="flex items-center gap-3 text-sm text-parchment/90">
-                <span className="min-w-0 flex-1 truncate">{str(q.name) || str(q.id)}<span className="ml-2 text-parchment/55">{stepsOf(q).map((s) => goalText(s, ctx.data)).join(", ")}</span></span>
-                <button type="button" className={small} onClick={() => create(str(q.name) || str(q.id), q.main_quest === true ? "main" : "side", q)}>Make an adventure</button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
     </>
   );
 }
 
+const editBeatIn = (adventures: Rec[], id: string, fn: (b: Rec) => Rec): Rec[] =>
+  adventures.map((a) => {
+    const beats = (a.beats ?? []) as Rec[];
+    return beats.some((b) => b.id === id) ? { ...a, beats: beats.map((b) => (b.id === id ? fn(b) : b)) } : a;
+  });
+
 function Detail({ a, tab, checks, go, firstTile, ctx }: {
-  a: Adventure; tab: Tab; checks: AdventureCheck[]; go: (t: Tab) => void; firstTile?: Rec; ctx: Ctx;
+  a: Adventure; tab: Tab; checks: AdventureCheck[]; go: (t: Tab, beat?: string) => void; firstTile?: Rec; ctx: Ctx;
 }) {
   const { data, edit } = ctx;
   const change = (fn: (x: Adventure) => Adventure) => edit("adventures", (rs) => rs.map((r) => (r.id === a.id ? (fn(normalizeAdventure(r)) as unknown as Rec) : r)));
@@ -406,7 +420,7 @@ function Detail({ a, tab, checks, go, firstTile, ctx }: {
       ) : <p className="mt-3 text-sm text-emerald-200">Nothing missing: every beat and link checks out.</p>}
       <div className="mt-4">
         {tab === "overview" ? <Overview a={a} change={change} createRecord={createRecord} ctx={ctx} />
-          : tab === "beats" ? <Beats a={a} change={change} createRecord={createRecord} ctx={ctx} />
+          : tab === "beats" ? <Beats a={a} change={change} createRecord={createRecord} ctx={ctx} settings={(id) => go("beats", id)} />
           : <Cast a={a} change={change} createRecord={createRecord} ctx={ctx} />}
       </div>
     </>
@@ -464,7 +478,7 @@ function Overview({ a, change, createRecord, ctx }: ViewProps) {
       </section>
       <Field label="Opening" hint="How the party is pulled in"><Text rows={3} value={a.opening ?? ""} onSave={set("opening")} /></Field>
       <Field label="Ending" hint="What has changed when it is over"><Text rows={3} value={a.ending ?? ""} onSave={set("ending")} /></Field>
-      <p className="text-[13px] text-parchment/55">These are notes for the designer. Players read the text on the beats, characters and lore.</p>
+      <p className="text-[13px] text-parchment/55">These are notes for the designer. Players see the adventure’s name in their quest log, and read the text on the beats, characters and lore.</p>
     </div>
   );
 }
@@ -477,13 +491,17 @@ const GOAL_TARGET: Record<string, { key: string; model: LinkModel; label: string
   reach: { key: "dungeon_id", model: "dungeons", label: "Which dungeon" },
 };
 
-function Beats({ a, change, createRecord, ctx }: ViewProps) {
-  const { data, graph, edit, moduleId } = ctx;
+function Beats({ a, change, createRecord, ctx, settings }: ViewProps & { settings: (beatId: string) => void }) {
+  const { data, graph, edit } = ctx;
   const [name, setName] = useState("");
   // Beats whose form is open; a new one opens by itself.
   const [editing, setEditing] = useState<ReadonlySet<string>>(new Set());
   const setOpen = (id: string, on: boolean) => setEditing((s) => (s.has(id) === on ? s : new Set(on ? [...s, id] : [...s].filter((x) => x !== id))));
-  const editQuest = (id: string, fn: (q: Rec) => Rec) => edit("quests", (qs) => qs.map((q) => (q.id === id ? fn(q) : q)));
+  const editBeat = (id: string, fn: (b: Rec) => Rec) => change((x) => ({ ...x, beats: x.beats.map((b) => (b.id === id ? (fn(b) as Beat) : b)) }));
+  const remove = (b: Beat) => {
+    if (!window.confirm(deleteRecordConfirmMessage({ kind: "beat", name: str(b.name) || b.id, fileName: "adventures.json", detail: "Beats that open after it lose that link." }))) return;
+    edit("adventures", (rs) => withoutBeats(rs, new Set([b.id])));
+  };
   const move = (i: number, d: number) => change((x) => {
     const beats = [...x.beats];
     if (!beats[i] || !beats[i + d]) return x;
@@ -492,66 +510,69 @@ function Beats({ a, change, createRecord, ctx }: ViewProps) {
   });
   const addNew = () => {
     if (!name.trim()) return;
-    const quest = newBeatQuest(name.trim(), a, data.quests);
-    edit("quests", (qs) => [...qs, quest]);
-    change((x) => ({ ...x, beats: [...x.beats, { quest: str(quest.id) }] }));
-    setOpen(str(quest.id), true);
+    const beat = newBeat(name.trim(), a, ctx.all);
+    change((x) => ({ ...x, beats: [...x.beats, beat] }));
+    setOpen(beat.id, true);
     setName("");
   };
-  const loose = looseQuests(data.quests, ctx.all);
   return (
     <div className="space-y-3">
       <p className="text-sm text-parchment/75">Each beat is one goal that moves the story along. The list is the story’s order; “Opens” is what starts a beat in the game.</p>
       {a.beats.map((b, i) => {
-        const q = data.quests.find((x) => x.id === b.quest);
-        const steps = stepsOf(q);
+        const steps = stepsOf(b);
         const head = (
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-display text-lg text-parchment/60">{i + 1}</span>
-            <h2 className="mr-auto font-display text-lg text-parchment">{str(q?.name) || b.quest}</h2>
+            <h2 className="mr-auto font-display text-lg text-parchment">{str(b.name) || b.id}</h2>
             <button type="button" className={small} aria-label="Move earlier" disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
             <button type="button" className={small} aria-label="Move later" disabled={i === a.beats.length - 1} onClick={() => move(i, 1)}>↓</button>
-            {q ? <Link className={small} href={editorModelHref(moduleId, "quests", { id: b.quest })}>All settings</Link> : null}
-            <button type="button" className={small} title="Takes it out of this adventure. The quest stays in the game." onClick={() => change((x) => ({ ...x, beats: x.beats.filter((y) => y.quest !== b.quest) }))}>Take out</button>
+            <button type="button" className={small} onClick={() => settings(b.id)}>All settings</button>
+            {ctx.all.length > 1 ? (
+              <select className="rounded border border-parchment/25 bg-ink/60 px-1 py-0.5 text-[13px] text-parchment/85" value="" aria-label={`Move ${str(b.name) || b.id} to another adventure`}
+                onChange={(e) => { const to = e.target.value; if (to) edit("adventures", (rs) => withBeatMoved(rs, b.id, to)); }}>
+                <option value="">Move to…</option>
+                {ctx.all.filter((o) => o.id !== a.id).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </select>
+            ) : null}
+            <button type="button" className={small} onClick={() => remove(b)}>Delete</button>
           </div>
         );
-        if (!q) return <section key={b.quest} className={panel}>{head}<p className="mt-2 text-sm text-ember">This quest doesn’t exist any more.</p></section>;
-        const opens = openings(b.quest, q, graph, data);
-        const after = (Array.isArray(q.start_triggers) ? (q.start_triggers as Rec[]) : []).filter((t) => t.kind === "quest_done").map((t) => str(t.quest_id));
-        const requires = (Array.isArray(q.requires) ? q.requires : []) as string[];
-        const rewards = (q.rewards ?? {}) as Rec;
-        const setReward = (k: string) => (n: number) => editQuest(b.quest, (x) => ({ ...x, rewards: { ...((x.rewards as Rec) ?? {}), [k]: n } }));
+        const opens = openings(b.id, b, graph, data);
+        const after = (Array.isArray(b.start_triggers) ? (b.start_triggers as Rec[]) : []).filter((t) => t.kind === "quest_done").map((t) => str(t.quest_id));
+        const requires = (Array.isArray(b.requires) ? b.requires : []) as string[];
+        const rewards = (b.rewards ?? {}) as Rec;
+        const setReward = (k: string) => (n: number) => editBeat(b.id, (x) => ({ ...x, rewards: { ...((x.rewards as Rec) ?? {}), [k]: n } }));
         return (
-          <section key={b.quest} className={panel}>
+          <section key={b.id} className={panel}>
             {head}
-            <p className="mt-1 text-sm text-parchment/85"><span className="text-parchment/55">Goal: </span>{steps.length ? steps.map((s) => goalText(s, data)).join(q.complete_on === "any" ? ", or " : ", then ") : "none yet"}</p>
+            <p className="mt-1 text-sm text-parchment/85"><span className="text-parchment/55">Goal: </span>{steps.length ? steps.map((s) => goalText(s, data)).join(b.complete_on === "any" ? ", or " : ", then ") : "none yet"}</p>
             <p className="mt-0.5 text-sm text-parchment/85"><span className="text-parchment/55">Opens: </span>{opens.join(", or ") || "nothing starts it yet"}{requires.length ? ` (only once ${requires.map((r) => str(data.quests.find((x) => x.id === r)?.name) || r).join(" and ")} is done)` : ""}</p>
-            {b.learn ? <p className="mt-0.5 text-sm text-parchment/85"><span className="text-parchment/55">They learn: </span>{b.learn}</p> : null}
-            <details className="mt-2" open={editing.has(b.quest)} onToggle={(e) => setOpen(b.quest, e.currentTarget.open)}>
+            {b.learned ? <p className="mt-0.5 text-sm text-parchment/85"><span className="text-parchment/55">They learn: </span>{b.learned}</p> : null}
+            <details className="mt-2" open={editing.has(b.id)} onToggle={(e) => setOpen(b.id, e.currentTarget.open)}>
               <summary className="cursor-pointer text-[13px] text-parchment/65 hover:text-parchment">Edit this beat</summary>
               <div className="mt-3 space-y-3">
-                <Field label="Name"><Text value={str(q.name)} onSave={(n) => n && editQuest(b.quest, (x) => ({ ...x, name: n }))} /></Field>
+                <Field label="Name"><Text value={str(b.name)} onSave={(n) => n && editBeat(b.id, (x) => ({ ...x, name: n }))} /></Field>
                 {steps.length > 1 ? (
                   <p className="text-[13px] text-parchment/65">This beat has {steps.length} goals. One goal per beat is easier to rearrange; edit them under All settings.</p>
                 ) : (
-                  <Goal step={steps[0]} beat={str(q.name)} data={data} createRecord={createRecord}
-                    save={(fn) => editQuest(b.quest, (x) => ({ ...x, steps: [fn(stepsOf(x)[0] ?? { id: `${b.quest}_goal`, name: str(x.name), kind: "meet" })] }))} />
+                  <Goal step={steps[0]} beat={str(b.name)} data={data} createRecord={createRecord}
+                    save={(fn) => editBeat(b.id, (x) => ({ ...x, steps: [fn(stepsOf(x)[0] ?? { id: `${b.id}_goal`, name: str(x.name), kind: "meet" })] }))} />
                 )}
-                <Field label="In the quest log" hint="What the party has to do, and why"><Text rows={2} value={str(q.description)} onSave={(t) => editQuest(b.quest, (x) => ({ ...x, description: t }))} /></Field>
+                <Field label="In the quest log" hint="What the party has to do, and why"><Text rows={2} value={str(b.description)} onSave={(t) => editBeat(b.id, (x) => ({ ...x, description: t }))} /></Field>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Before" hint="Said by whoever gives it"><Text rows={3} value={str(q.start_dialog)} onSave={(t) => editQuest(b.quest, (x) => ({ ...x, start_dialog: t }))} /></Field>
-                  <Field label="After" hint="Said when it is handed in"><Text rows={3} value={str(q.end_dialog)} onSave={(t) => editQuest(b.quest, (x) => ({ ...x, end_dialog: t }))} /></Field>
+                  <Field label="Before" hint="Said by whoever gives it"><Text rows={3} value={str(b.start_dialog)} onSave={(t) => editBeat(b.id, (x) => ({ ...x, start_dialog: t }))} /></Field>
+                  <Field label="After" hint="Said when it is handed in"><Text rows={3} value={str(b.end_dialog)} onSave={(t) => editBeat(b.id, (x) => ({ ...x, end_dialog: t }))} /></Field>
                 </div>
-                <Field label="What the party learns" hint="Designer’s note"><Text value={b.learn ?? ""} onSave={(t) => change((x) => ({ ...x, beats: x.beats.map((y) => (y.quest === b.quest ? { ...y, learn: t || undefined } : y)) }))} /></Field>
+                <Field label="What the party learns" hint="In the quest log once the beat is done"><Text value={b.learned ?? ""} onSave={(t) => editBeat(b.id, (x) => ({ ...x, learned: t || undefined }))} /></Field>
                 <div className="flex flex-wrap items-end gap-3">
                   <Field label="Opens after another beat">
-                    <select className={input} value="" onChange={(e) => { const before = e.target.value; if (before) editQuest(b.quest, (x) => withOpensAfter(x, before, true)); }}>
+                    <select className={input} value="" onChange={(e) => { const before = e.target.value; if (before) editBeat(b.id, (x) => withOpensAfter(x, before, true)); }}>
                       <option value="">Add…</option>
-                      {a.beats.filter((o) => o.quest !== b.quest && !after.includes(o.quest)).map((o) => <option key={o.quest} value={o.quest}>{str(data.quests.find((x) => x.id === o.quest)?.name) || o.quest}</option>)}
+                      {a.beats.filter((o) => o.id !== b.id && !after.includes(o.id)).map((o) => <option key={o.id} value={o.id}>{str(data.quests.find((x) => x.id === o.id)?.name) || o.id}</option>)}
                     </select>
                   </Field>
-                  {after.map((id) => <button key={id} type="button" className={small} title="Remove" onClick={() => editQuest(b.quest, (x) => withOpensAfter(x, id, false))}>After {str(data.quests.find((x) => x.id === id)?.name) || id} ✕</button>)}
-                  {requires.map((id) => <button key={`r${id}`} type="button" className={small} title="Remove" onClick={() => edit("quests", (qs) => withRequirement(qs, b.quest, id, false))}>Only once {str(data.quests.find((x) => x.id === id)?.name) || id} is done ✕</button>)}
+                  {after.map((id) => <button key={id} type="button" className={small} title="Remove" onClick={() => editBeat(b.id, (x) => withOpensAfter(x, id, false))}>After {str(data.quests.find((x) => x.id === id)?.name) || id} ✕</button>)}
+                  {requires.map((id) => <button key={`r${id}`} type="button" className={small} title="Remove" onClick={() => editBeat(b.id, (x) => withRequirement([x], b.id, id, false)[0])}>Only once {str(data.quests.find((x) => x.id === id)?.name) || id} is done ✕</button>)}
                   <div className="w-24"><Field label="XP"><Num label="XP" value={rewards.xp as number | undefined} onSave={setReward("xp")} /></Field></div>
                   <div className="w-24"><Field label="Gold"><Num label="Gold" value={rewards.gold as number | undefined} onSave={setReward("gold")} /></Field></div>
                 </div>
@@ -564,12 +585,6 @@ function Beats({ a, change, createRecord, ctx }: ViewProps) {
       <form className="flex flex-wrap gap-2 pt-2" onSubmit={(e) => { e.preventDefault(); addNew(); }}>
         <input className={`${input} max-w-xs`} value={name} onChange={(e) => setName(e.target.value)} placeholder="Name of a new beat" aria-label="Name of a new beat" />
         <button type="submit" className={btn} disabled={!name.trim()}>+ Add beat</button>
-        {loose.length ? (
-          <select className={`${input} max-w-xs`} value="" aria-label="Use an existing quest" onChange={(e) => { const quest = e.target.value; if (quest) change((x) => ({ ...x, beats: [...x.beats, { quest }] })); }}>
-            <option value="">Or use an existing quest…</option>
-            {loose.map((q) => <option key={str(q.id)} value={str(q.id)}>{str(q.name) || str(q.id)}</option>)}
-          </select>
-        ) : null}
       </form>
     </div>
   );

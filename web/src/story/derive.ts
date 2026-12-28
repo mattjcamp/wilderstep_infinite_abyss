@@ -178,7 +178,7 @@ export interface StoryThread {
   /** Quest names in this thread, main quest first. */
   quests: string[];
   main: boolean;
-  /** Every quest in it is a side quest (quests.json `side_quest`):
+  /** Every quest in it is a side quest (`side_quest`: a beat of a side adventure):
    *  meant to stand alone, so not a hole when it doesn't touch the main
    *  story. */
   side: boolean;

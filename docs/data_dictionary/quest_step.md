@@ -8,7 +8,7 @@ Quest Steps are not a top-level catalog; they have no meaning outside the Quest 
 
 ## Location
 
-Inline under [Quest](quest.md) records in `web/public/modules/default/quests.json`. The `quest_steps.json` file is a deprecated stub kept empty so old fetches don't 404.
+Inline under [Quest](quest.md) records, which are the beats in `adventures.json`. The `quest_steps.json` file is a deprecated stub kept empty so old fetches don't 404.
 
 ## Scope of this document
 

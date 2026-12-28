@@ -275,7 +275,7 @@ export interface SimCatalog {
    *  pursuit loop. Empty / omitted = placed encounters stay static
    *  (no roaming behaviour). */
   encounters?: ReadonlyArray<SimEncounterRef>;
-  /** Quest catalog (quests.json). Cells carrying a `quest` id match
+  /** Quest catalog (adventure beats). Cells carrying a `quest` id match
    *  here; on step the sim emits `quest_encountered` so the host
    *  opens the offer dialog. Empty / omitted = quest tiles silently
    *  no-op. */
@@ -745,7 +745,7 @@ export interface MapSimulationOptions {
   /** Boat sprite the party is currently riding. Paired with
    *  `initialOnBoat`; ignored when that's false. */
   initialCurrentBoatSprite?: string | null;
-  /** Quest definitions parsed from quests.json. The sim runs the
+  /** Quest definitions parsed from the module's adventures. The sim runs the
    *  v2-structured kill-step pass at construction so any active step
    *  targeting `currentLocation` drops its encounter onto the map
    *  alongside the painted ones. Empty / omitted = no quest-driven

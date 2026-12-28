@@ -3,7 +3,7 @@
 /**
  * Notice board — opens when the party bumps a map cell carrying
  * `board: "<board_id>"`. Lists every quest posted on that board
- * (quests.json `boards: [...]`) that the party hasn't taken yet, and
+ * (quest `boards: [...]`) that the party hasn't taken yet, and
  * lets the player pick which ones to take. Taking a quest starts it
  * on the spot (the usual "New Quest" placard) and drops it from the
  * list; the board stays open so several notices can be taken in one

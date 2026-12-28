@@ -25,14 +25,14 @@
  * registered as a "clip item" and `applyClip()` crops text / trims
  * rectangles against the visible window on every scroll + repaint.
  *
- * Collapsing: each quest's title row toggles it open / closed. The
- * main quest (`main_quest: true`) is pinned to a MAIN QUEST section.
- * Only the most recently taken quest that's still in progress (active
- * or ready to turn in) starts expanded; everything else — the main
- * quest included, unless it IS the newest — starts collapsed to a
- * title + current-step line so the full list scans at a glance. Once
- * the player expands or collapses a quest, that choice wins for the
- * life of the painter (the play session).
+ * Entries: one per adventure, with the beats the party has taken as its
+ * goals (`@/play/questLog`, shared with the phone log). Each title row
+ * toggles its entry open / closed. The main adventure is pinned to a
+ * section at the top. Only the entry of the most recently taken quest
+ * still in progress starts expanded; the rest start collapsed to a
+ * title + current goals, so the full list scans at a glance. Once the
+ * player expands or collapses an entry, that choice wins for the life
+ * of the painter (the play session).
  *
  * What it does NOT do:
  *   - Accept / turn in quests. Those flows live in the in-world
@@ -43,67 +43,11 @@
  */
 
 import type Phaser from "phaser";
+import { newestOpenEntryId, questLogEntries, questLogSections, type EntryState, type LogEntry, type LogGoal, type LogQuest, type QuestLogData } from "@/play/questLog";
 import { isTouchUiActive } from "@/play/touchMode";
 
-/** Step shape pulled out of the loosely-typed quest payload. The
- *  catalog's `SimQuestRef` type doesn't declare `steps` because the
- *  field comes straight from the per-module quest JSON, but every
- *  consumer (this screen, the React overlay, the kill-credit pass)
- *  reads it as `{ name?, description? }[]`. */
-interface QuestStep {
-  /** Stable per-step id (quest JSON `step.id`). Used to look the step
-   *  up in the order-independent `questStepsDone` set so completion is
-   *  tracked per-step, not by position. Optional for back-compat with
-   *  test fixtures that omit it; the painter falls back to index. */
-  id?: string;
-  name?: string;
-  description?: string;
-}
-
-/** The catalog payload shape the painter actually reads. We don't
- *  pin this to `SimQuestRef` from `@/sim/types` because (a) the
- *  catalog gives us extra fields like `steps` that aren't on the
- *  declared type and (b) keeping the painter's input local makes
- *  the unit tests trivial — they hand in plain objects. */
-export interface PaintedQuestLogQuest {
-  id: string;
-  name: string;
-  description?: string;
-  steps?: QuestStep[];
-  /** quests.json `complete_on`: "any" makes the quest a choice, done
-   *  when one step is. */
-  complete_on?: string;
-  /** What the party learned by finishing the quest (a rolled
-   *  situation's reveal). Shown once the quest's steps are done. */
-  learned?: string;
-  /** Authored flag (quests.json `main_quest`). The main quest is
-   *  pinned to its own section at the top of the log and starts
-   *  expanded. One per module — if several are flagged, the first
-   *  one found wins. */
-  main_quest?: boolean;
-  /** Authored storyline (quests.json `storyline`): quests chained one
-   *  after another share one. Shown under the name, dim. */
-  storyline?: string;
-}
-
-export interface PaintedQuestLogData {
-  quests: ReadonlyArray<PaintedQuestLogQuest>;
-  acceptedQuests: ReadonlyArray<string>;
-  /** `questId → highest step index reached` (0-based). When the value
-   *  is `>= quest.steps.length` the quest's body is complete and the
-   *  party just needs to return to the giver to claim rewards. */
-  questStepProgress: Readonly<Record<string, number>>;
-  /** `questId → completed step ids` — the order-independent record.
-   *  When present this is authoritative for which steps render done;
-   *  the painter falls back to `questStepProgress` (leading run) only
-   *  for quests absent here. Lets the checklist show step 3 ticked
-   *  while 1-2 are still open. */
-  questStepsDone?: Readonly<Record<string, ReadonlyArray<string>>>;
-  /** Quest ids whose rewards have been claimed. Surface them in the
-   *  Completed section so the player can review finished adventures
-   *  without losing them in the active queue. */
-  turnedInQuests: ReadonlyArray<string>;
-}
+export type PaintedQuestLogQuest = LogQuest;
+export type PaintedQuestLogData = QuestLogData;
 
 export interface PaintedQuestLogConfig {
   scene: Phaser.Scene;
@@ -134,7 +78,6 @@ const COLOR_BODY_TEXT = "#dcdcc8";
 const COLOR_DIM_TEXT = "#a0a098";
 const COLOR_STATUS_REWARDS = "#e8c97a";
 const COLOR_STATUS_COMPLETE = "#7dd3a3";
-const COLOR_STATUS_TURNED_IN = "#a0a098";
 // Per-step status colors. Picked to share family with the section
 // tags (rewards-amber / complete-green / dim) so the player can
 // pattern-match between "what's the quest doing" and "what's the
@@ -158,8 +101,6 @@ const ENTRY_SPACING = 6;
 const SECTION_SPACING = 12;
 const SCROLL_STEP_WHEEL = 30;
 const SCROLL_STEP_KEY = 40;
-
-type EntryState = "active" | "rewards-pending" | "turned-in";
 
 /** A painted content object plus its natural (unclipped) geometry in
  *  content-local coordinates. `applyClip()` hides, crops or trims each
@@ -206,22 +147,18 @@ export class PaintedQuestLog {
   private data: PaintedQuestLogData | null = null;
   /** Every painted content object, for `applyClip()`. */
   private clipItems: ClipItem[] = [];
-  /** Player's explicit expand/collapse choices, keyed by quest id.
+  /** Player's explicit expand/collapse choices, keyed by entry id.
    *  Survives close / reopen. Absent → default (the most recent
    *  in-progress quest open, everything else collapsed). */
   private readonly expandedOverride = new Map<string, boolean>();
-  /** Id of the quest pinned in the MAIN QUEST section on the last
-   *  paint, so `toggleQuest` resolves its default state correctly. */
-  private mainQuestId: string | null = null;
-  /** The quest that's expanded by default — the most recently taken
-   *  quest still in progress (see {@link mostRecentOpenQuestId}).
-   *  Recomputed on every paint. */
+  /** The entry that's expanded by default: the most recently taken
+   *  quest's, while it is in progress. Recomputed on every paint. */
   private defaultExpandedId: string | null = null;
   /** Quest entries in paint (= on-screen) order with their content-
    *  local geometry — the list the keyboard cursor walks. Rebuilt on
    *  every paint. */
   private entries: Array<{ id: string; y: number; h: number }> = [];
-  /** Keyboard cursor: the selected quest's id. Up/Down move it, Enter
+  /** Keyboard cursor: the selected entry's id. Up/Down move it, Enter
    *  / Space toggle it, Right / Left expand / collapse it. Null only
    *  when the log is empty. */
   private selectedId: string | null = null;
@@ -459,12 +396,12 @@ export class PaintedQuestLog {
     return this.selectedId;
   }
 
-  /** Whether a quest's entry is currently expanded. */
+  /** Whether an entry is currently expanded. */
   isQuestExpanded(questId: string): boolean {
     return this.isExpanded(questId);
   }
 
-  /** Flip a quest between expanded and collapsed and repaint. Title
+  /** Flip an entry between expanded and collapsed and repaint. Title
    *  row clicks route here; exposed for tests. */
   toggleQuest(questId: string): void {
     this.setExpanded(questId, !this.isQuestExpanded(questId));
@@ -553,18 +490,11 @@ export class PaintedQuestLog {
     this.clipItems = [];
     this.entries = [];
 
-    const buckets = pinMainQuest(bucketQuests(data));
-    this.mainQuestId = buckets.main?.quest.id ?? null;
-    this.defaultExpandedId = mostRecentOpenQuestId(data);
+    const sections = questLogSections(questLogEntries(data));
+    this.defaultExpandedId = newestOpenEntryId(data);
 
     let cursorY = 0;
-    if (
-      !buckets.main &&
-      buckets.active.length === 0 &&
-      buckets.pending.length === 0 &&
-      buckets.turnedIn.length === 0 &&
-      data.acceptedQuests.length === 0
-    ) {
+    if (!sections.length && data.acceptedQuests.length === 0) {
       const empty = this.scene.add
         .text(
           0,
@@ -581,31 +511,7 @@ export class PaintedQuestLog {
       this.addClipped(empty, "text");
       cursorY += empty.height + SECTION_SPACING;
     } else {
-      if (buckets.main) {
-        cursorY = this.paintSection(
-          cursorY,
-          "MAIN QUEST",
-          [buckets.main.quest],
-          data,
-          buckets.main.state,
-          true,
-        );
-      }
-      cursorY = this.paintSection(cursorY, "ACTIVE", buckets.active, data, "active");
-      cursorY = this.paintSection(
-        cursorY,
-        "READY TO TURN IN",
-        buckets.pending,
-        data,
-        "rewards-pending",
-      );
-      cursorY = this.paintSection(
-        cursorY,
-        "COMPLETED",
-        buckets.turnedIn,
-        data,
-        "turned-in",
-      );
+      for (const s of sections) cursorY = this.paintSection(cursorY, s.title.toUpperCase(), s.entries);
     }
     this.contentHeight = cursorY;
     // Keep the cursor on a quest that's still listed; otherwise land
@@ -646,19 +552,7 @@ export class PaintedQuestLog {
     return item;
   }
 
-  private paintSection(
-    startY: number,
-    title: string,
-    quests: ReadonlyArray<PaintedQuestLogQuest>,
-    data: PaintedQuestLogData,
-    state: EntryState,
-    isMain = false,
-  ): number {
-    // Sections with no entries collapse entirely — same as the React
-    // version's behavior. Keeps the empty Active or Completed buckets
-    // from leaving a vestigial "ACTIVE" header with nothing below it.
-    if (quests.length === 0) return startY;
-
+  private paintSection(startY: number, title: string, entries: ReadonlyArray<LogEntry>): number {
     const header = this.scene.add
       .text(0, startY, title, {
         fontFamily: FONT,
@@ -669,183 +563,94 @@ export class PaintedQuestLog {
       .setScrollFactor(0);
     this.addClipped(header, "text");
     let cursorY = startY + SECTION_HEADER_HEIGHT;
-    for (const q of quests) {
-      const height = this.paintEntry(
-        cursorY,
-        q,
-        doneSetForQuest(data, q),
-        state,
-        isMain,
-      );
-      cursorY += height + ENTRY_SPACING;
-    }
+    for (const e of entries) cursorY += this.paintEntry(cursorY, e) + ENTRY_SPACING;
     return cursorY + SECTION_SPACING - ENTRY_SPACING;
   }
 
-  /** Paint one quest entry and return its height. Collapsed entries
-   *  show the title row plus the current step's name; expanded ones
-   *  add the quest description and every step with its details. */
-  private paintEntry(
-    startY: number,
-    quest: PaintedQuestLogQuest,
-    doneIds: ReadonlySet<string>,
-    state: EntryState,
-    isMain: boolean,
-  ): number {
+  /** Paint one entry and return its height. Collapsed entries show the
+   *  title row plus the current goals' names; expanded ones add the
+   *  description and every goal with its details. */
+  private paintEntry(startY: number, entry: LogEntry): number {
     // Text is measured before the background is sized, so collect the
     // rows first and add them after the background (containers render
     // in insertion order — bg must go in first to sit underneath).
     const entryWidth = PANEL_WIDTH - PANEL_PADDING * 2;
     const innerWidth = entryWidth - ENTRY_INNER_PADDING * 2;
-    const steps = quest.steps ?? [];
-    const stepId = (i: number): string => steps[i]?.id ?? `__idx_${i}`;
-    const doneCount = steps.reduce(
-      (n, _s, i) => (doneIds.has(stepId(i)) ? n + 1 : n),
-      0,
-    );
-    const choice = quest.complete_on === "any";
-    const complete = steps.length > 0 && (choice ? doneCount > 0 : doneCount >= steps.length);
-    const statusColor = statusColorFor(state, complete);
-    const statusLabel = choice && !complete && state === "active" ? "Choose one" : statusLabelFor(state, complete, doneCount, steps.length);
-    const expanded = this.isExpanded(quest.id);
+    const expanded = this.isExpanded(entry.id);
 
     let rowY = startY + ENTRY_INNER_PADDING;
     const entryX = ENTRY_INNER_PADDING;
     const rows: Phaser.GameObjects.Text[] = [];
 
-    // Title row: disclosure glyph + (★ for the main quest) + name on
-    // the left, status tag on the right. The name wraps short of the
+    // Title row: disclosure glyph + (★ for the main adventure) + name
+    // on the left, status tag on the right. The name wraps short of the
     // tag so a long title can't run underneath it.
     const tag = this.scene.add
-      .text(entryWidth - ENTRY_INNER_PADDING, rowY + 3, statusLabel, {
+      .text(entryWidth - ENTRY_INNER_PADDING, rowY + 3, entry.status, {
         fontFamily: FONT,
         fontSize: "15px",
-        color: statusColor,
+        color: statusColorFor(entry.state),
       })
       .setOrigin(1, 0)
       .setScrollFactor(0);
-    const titleText = `${expanded ? "▾" : "▸"} ${isMain ? "★ " : ""}${quest.name}`;
+    const titleText = `${expanded ? "▾" : "▸"} ${entry.main ? "★ " : ""}${entry.name}`;
     const name = this.scene.add
       .text(entryX, rowY, titleText, {
         fontFamily: FONT,
         fontSize: "20px",
-        color: isMain ? COLOR_HEADER_TEXT : COLOR_BODY_TEXT,
+        color: entry.main ? COLOR_HEADER_TEXT : COLOR_BODY_TEXT,
         fontStyle: "bold",
         wordWrap: { width: Math.max(120, innerWidth - tag.width - 16) },
       })
       .setScrollFactor(0);
     const titleHeight = Math.max(name.height, tag.height + 3);
     rowY += titleHeight + 2;
-    if (quest.storyline) {
-      const arc = this.scene.add
-        .text(entryX + 22, rowY - 2, quest.storyline, {
+
+    const indent = entryX + 22;
+    const width = innerWidth - 22;
+    const addText = (text: string, inset: number, color: string, italic: boolean, gap: number) => {
+      const t = this.scene.add
+        .text(indent + inset, rowY, text, {
           fontFamily: FONT,
-          fontSize: "14px",
-          color: COLOR_DIM_TEXT,
-          fontStyle: "italic",
-          wordWrap: { width: innerWidth - 22 },
+          fontSize: "16px",
+          color,
+          ...(italic ? { fontStyle: "italic" } : {}),
+          wordWrap: { width: width - inset },
         })
         .setScrollFactor(0);
-      rows.push(arc);
-      rowY += arc.height + 2;
-    }
-
-    // "Current" = first step not yet done (out-of-order completion
-    // means there's no single linear cursor). Completed quests have
-    // no current step.
-    const firstIncompleteIdx = complete
-      ? -1
-      : steps.findIndex((_s, i) => !doneIds.has(stepId(i)));
-    const stepIndent = entryX + 22;
-    const stepInnerWidth = innerWidth - 22;
-
-    if (expanded) {
-      if (quest.description) {
-        const desc = this.scene.add
-          .text(entryX + 22, rowY, quest.description, {
-            fontFamily: FONT,
-            fontSize: "16px",
-            color: COLOR_DIM_TEXT,
-            wordWrap: { width: innerWidth - 22 },
-          })
-          .setScrollFactor(0);
-        rows.push(desc);
-        rowY += desc.height + 4;
-      }
-      if (quest.learned && (complete || state !== "active")) {
-        const learned = this.scene.add
-          .text(entryX + 22, rowY, `Learned: ${quest.learned}`, {
-            fontFamily: FONT,
-            fontSize: "16px",
-            color: COLOR_HEADER_TEXT,
-            fontStyle: "italic",
-            wordWrap: { width: innerWidth - 22 },
-          })
-          .setScrollFactor(0);
-        rows.push(learned);
-        rowY += learned.height + 4;
-      }
-      // Full per-step checklist: every step with its description
-      // (current step's detail in body color, the rest dim).
-      for (let i = 0; i < steps.length; i++) {
-        const step = steps[i];
-        // A finished choice shows the step taken as done and the
-        // others as not taken (while it is still in the active list).
-        const stepStatus = stepStatusFor(
-          state,
-          complete && !(choice && !doneIds.has(stepId(i))),
-          doneIds.has(stepId(i)),
-          i === firstIncompleteIdx,
-        );
-        const row = this.paintStepRow(stepIndent, rowY, stepInnerWidth, step, i, stepStatus);
-        rows.push(row);
-        rowY += row.height + 2;
-        if (step?.description) {
-          const sub = this.scene.add
-            .text(stepIndent + 14, rowY, step.description, {
-              fontFamily: FONT,
-              fontSize: "16px",
-              color:
-                stepStatus === "current" ? COLOR_BODY_TEXT : COLOR_DIM_TEXT,
-              fontStyle: "italic",
-              wordWrap: { width: stepInnerWidth - 14 },
-            })
-            .setScrollFactor(0);
-          rows.push(sub);
-          rowY += sub.height + 2;
-        }
-      }
-    } else if (firstIncompleteIdx >= 0 && state === "active") {
-      // Collapsed: just the step the player is working on, so the
-      // list stays scannable but still says what to do next.
-      const row = this.paintStepRow(
-        stepIndent,
-        rowY,
-        stepInnerWidth,
-        steps[firstIncompleteIdx],
-        firstIncompleteIdx,
-        "current",
-      );
+      rows.push(t);
+      rowY += t.height + gap;
+    };
+    const addGoal = (g: LogGoal) => {
+      const inset = g.inner ? 14 : 0;
+      const row = this.paintGoalRow(indent + inset, rowY, width - inset, g);
       rows.push(row);
       rowY += row.height + 2;
+      return inset + 14;
+    };
+
+    if (expanded) {
+      if (entry.description) addText(entry.description, 0, COLOR_DIM_TEXT, false, 4);
+      if (entry.learned) addText(`Learned: ${entry.learned}`, 0, COLOR_HEADER_TEXT, true, 4);
+      for (const g of entry.goals) {
+        const inset = addGoal(g);
+        for (const d of g.details) addText(d, inset, g.status === "current" ? COLOR_BODY_TEXT : COLOR_DIM_TEXT, true, 2);
+        if (g.learned) addText(`Learned: ${g.learned}`, inset, COLOR_DIM_TEXT, true, 2);
+      }
+    } else if (entry.state !== "turned-in") {
+      // Collapsed: just what the player is working on.
+      for (const g of entry.goals) if (g.status === "current" && !g.inner) addGoal(g);
     }
 
     const totalHeight = rowY - startY + ENTRY_INNER_PADDING - 2;
-
+    const selected = entry.id === this.selectedId;
     const bg = this.scene.add
       .rectangle(0, startY, entryWidth, totalHeight, COLOR_ENTRY_BG, 1)
       .setOrigin(0, 0)
       .setScrollFactor(0)
-      .setStrokeStyle(
-        quest.id === this.selectedId ? 2 : 1,
-        quest.id === this.selectedId
-          ? COLOR_ENTRY_SELECTED
-          : isMain
-            ? 0x8a7440
-            : COLOR_ENTRY_BORDER,
-      );
+      .setStrokeStyle(selected ? 2 : 1, selected ? COLOR_ENTRY_SELECTED : entry.main ? 0x8a7440 : COLOR_ENTRY_BORDER);
     this.addClipped(bg, "rect");
-    this.entries.push({ id: quest.id, y: startY, h: totalHeight });
+    this.entries.push({ id: entry.id, y: startY, h: totalHeight });
     this.addClipped(name, "text");
     this.addClipped(tag, "text");
     for (const t of rows) this.addClipped(t, "text");
@@ -861,30 +666,18 @@ export class PaintedQuestLog {
     const hitItem = this.addClipped(hit, "hit");
     hit.on("pointerdown", () => {
       if (!hitItem.clickable) return;
-      setTimeout(() => this.toggleQuest(quest.id), 0);
+      setTimeout(() => this.toggleQuest(entry.id), 0);
     });
 
     return totalHeight;
   }
 
-  private paintStepRow(
-    x: number,
-    y: number,
-    width: number,
-    step: QuestStep | undefined,
-    i: number,
-    status: "done" | "current" | "pending",
-  ): Phaser.GameObjects.Text {
+  private paintGoalRow(x: number, y: number, width: number, goal: LogGoal): Phaser.GameObjects.Text {
+    const { status } = goal;
     const glyph = status === "done" ? "✓" : status === "current" ? "→" : "·";
-    const color =
-      status === "done"
-        ? COLOR_STEP_DONE
-        : status === "current"
-          ? COLOR_STEP_CURRENT
-          : COLOR_STEP_PENDING;
-    const stepName = step?.name ?? `Step ${i + 1}`;
+    const color = status === "done" ? COLOR_STEP_DONE : status === "current" ? COLOR_STEP_CURRENT : COLOR_STEP_PENDING;
     return this.scene.add
-      .text(x, y, `${glyph} ${stepName}`, {
+      .text(x, y, `${glyph} ${goal.name}`, {
         fontFamily: FONT,
         fontSize: "16px",
         color,
@@ -1119,151 +912,8 @@ export class PaintedQuestLog {
   }
 }
 
-// ── Standalone helpers ────────────────────────────────────────────
-
-/** Bucket an `acceptedQuests` list against the catalog + progress
- *  state into the three display groups. Pure, testable, no Phaser
- *  contact — re-used by the painter's `open()` and by the unit
- *  tests directly. */
-export function bucketQuests(data: PaintedQuestLogData): {
-  active: PaintedQuestLogQuest[];
-  pending: PaintedQuestLogQuest[];
-  turnedIn: PaintedQuestLogQuest[];
-} {
-  const byId = new Map(data.quests.map((q) => [q.id, q]));
-  const turnedInSet = new Set(data.turnedInQuests);
-  const active: PaintedQuestLogQuest[] = [];
-  const pending: PaintedQuestLogQuest[] = [];
-  const turnedIn: PaintedQuestLogQuest[] = [];
-  for (const id of data.acceptedQuests) {
-    const q = byId.get(id);
-    if (!q) continue;
-    if (turnedInSet.has(id)) {
-      turnedIn.push(q);
-      continue;
-    }
-    const steps = q.steps ?? [];
-    const done = doneSetForQuest(data, q);
-    const isDone = (s: QuestStep, i: number) => done.has(s.id ?? `__idx_${i}`);
-    const complete = steps.length > 0 && (q.complete_on === "any" ? steps.some(isDone) : steps.every(isDone));
-    if (complete) pending.push(q);
-    else active.push(q);
-  }
-  return { active, pending, turnedIn };
-}
-
-/** The most recently taken quest that's still in progress — active or
- *  waiting to be turned in — i.e. the last such id in `acceptedQuests`
- *  (which is kept in acceptance order). The quest log opens with only
- *  this one expanded. Null when nothing is in progress. */
-export function mostRecentOpenQuestId(data: PaintedQuestLogData): string | null {
-  const known = new Set(data.quests.map((q) => q.id));
-  const turnedIn = new Set(data.turnedInQuests);
-  for (let i = data.acceptedQuests.length - 1; i >= 0; i--) {
-    const id = data.acceptedQuests[i];
-    if (known.has(id) && !turnedIn.has(id)) return id;
-  }
-  return null;
-}
-
-/** Pull the main quest (`main_quest: true`) out of the active /
- *  ready-to-turn-in buckets so the painter can pin it at the top.
- *  Once turned in it stays in COMPLETED like any other quest. If
- *  several quests are flagged, the first active one wins (then the
- *  first pending one); the rest render in their normal sections. */
-export function pinMainQuest(b: {
-  active: PaintedQuestLogQuest[];
-  pending: PaintedQuestLogQuest[];
-  turnedIn: PaintedQuestLogQuest[];
-}): {
-  main: { quest: PaintedQuestLogQuest; state: EntryState } | null;
-  active: PaintedQuestLogQuest[];
-  pending: PaintedQuestLogQuest[];
-  turnedIn: PaintedQuestLogQuest[];
-} {
-  const ai = b.active.findIndex((q) => q.main_quest === true);
-  if (ai >= 0) {
-    return {
-      main: { quest: b.active[ai], state: "active" },
-      active: b.active.filter((_q, i) => i !== ai),
-      pending: b.pending,
-      turnedIn: b.turnedIn,
-    };
-  }
-  const pi = b.pending.findIndex((q) => q.main_quest === true);
-  if (pi >= 0) {
-    return {
-      main: { quest: b.pending[pi], state: "rewards-pending" },
-      active: b.active,
-      pending: b.pending.filter((_q, i) => i !== pi),
-      turnedIn: b.turnedIn,
-    };
-  }
-  return { main: null, ...b };
-}
-
-/** Resolve the set of completed step ids for one quest. Prefers the
- *  authoritative `questStepsDone`; falls back to deriving from the
- *  legacy linear `questStepProgress` integer (first N step ids) for
- *  quests / saves that predate the per-step record. Index-based
- *  synthetic ids (`__idx_N`) mirror the credit path so fixtures and
- *  real data agree even when a step omits its `id`. */
-function doneSetForQuest(
-  data: PaintedQuestLogData,
-  quest: PaintedQuestLogQuest,
-): Set<string> {
-  const steps = quest.steps ?? [];
-  const explicit = data.questStepsDone?.[quest.id];
-  if (explicit) return new Set(explicit);
-  const n = data.questStepProgress[quest.id] ?? 0;
-  const out = new Set<string>();
-  for (let i = 0; i < Math.min(n, steps.length); i++) {
-    out.add(steps[i].id ?? `__idx_${i}`);
-  }
-  return out;
-}
-
-function statusColorFor(
-  state: "active" | "rewards-pending" | "turned-in",
-  complete: boolean,
-): string {
+function statusColorFor(state: EntryState): string {
   if (state === "rewards-pending") return COLOR_STATUS_REWARDS;
-  if (state === "turned-in") return COLOR_STATUS_TURNED_IN;
-  if (complete) return COLOR_STATUS_COMPLETE;
+  if (state === "turned-in") return COLOR_STATUS_COMPLETE;
   return COLOR_DIM_TEXT;
-}
-
-function statusLabelFor(
-  state: "active" | "rewards-pending" | "turned-in",
-  complete: boolean,
-  doneCount: number,
-  stepCount: number,
-): string {
-  if (state === "rewards-pending") return "Return to the giver";
-  if (state === "turned-in") return "Turned in";
-  if (complete) return "Complete";
-  // Count of completed steps regardless of order (e.g. "1/4 steps"
-  // even if the one done is step 3).
-  if (stepCount > 0) return `${doneCount}/${stepCount} steps`;
-  return "In progress";
-}
-
-/** Per-step status used by the painted entry. Order-independent: a
- *  step is "done" when its id is in the completed set, "current" when
- *  it's the first incomplete step (the one the player is most likely
- *  still hunting), and "pending" otherwise. Quests in `turned-in` /
- *  `rewards-pending` buckets — or any active quest flagged `complete`
- *  — render every step done. */
-export function stepStatusFor(
-  state: "active" | "rewards-pending" | "turned-in",
-  complete: boolean,
-  stepDone: boolean,
-  isFirstIncomplete: boolean,
-): "done" | "current" | "pending" {
-  if (state === "turned-in" || state === "rewards-pending" || complete) {
-    return "done";
-  }
-  if (stepDone) return "done";
-  if (isFirstIncomplete) return "current";
-  return "pending";
 }

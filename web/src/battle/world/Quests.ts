@@ -1,8 +1,8 @@
 /**
  * Module quest data + runtime state.
  *
- * Authored quests live in the active module's `quests.json` (parsed
- * via {@link parseQuestsFile} / {@link loadQuests}); per-quest progress
+ * Authored quests are the beats of the active module's adventures (parsed
+ * via {@link parseQuestsFile}); per-quest progress
  * lives on `gameState.moduleQuestStates`. The runtime surface here is
  * deliberately small — only the helpers the sim / scene / play host
  * actually call survive. The v1 string-keyed compat layer that used to
@@ -76,7 +76,6 @@
  * removed in the same cleanup pass that dropped the v1 surface.
  */
 
-import { modulePath } from "./Module";
 import { sampleEncounter, type EncounterTemplate } from "./Encounters";
 
 export type QuestStatus = "available" | "active" | "completed" | "turned_in";
@@ -270,7 +269,7 @@ function emptyStepRewards(): QuestStepRewards {
 }
 
 export interface QuestDef {
-  /** Stable Quest id from quests.json (e.g. `"rats"`). Primary key
+  /** Stable Quest id (e.g. `"rats"`). Primary key
    *  for runtime state lookup. */
   id: string;
   name: string;
@@ -540,7 +539,7 @@ interface RawRewards {
   xp?: number | string;
   gold?: number | string;
   items?: unknown;
-  /** v2 quests.json: list of cells to paint with a named palette
+  /** v2: list of cells to paint with a named palette
    *  tile on quest turn-in. */
   tile_add?: RawRewardTileAddOp[];
   travel?: RawRewardTravel | null;
@@ -587,7 +586,7 @@ interface RawQuest {
   complete_on?: unknown;
 }
 
-/** Top-level envelope. v2 quests.json wraps the list as
+/** Top-level envelope. v2 wraps the list as
  *  `{ quests: [...] }`. Older fixtures may still be a bare array;
  *  the loader handles both. */
 interface RawQuestsFile {
@@ -618,7 +617,7 @@ function coerceLocationKind(v: unknown): QuestLocationKind {
 
 /** Parse a `tile_add` array out of a raw rewards block (quest- or
  *  step-scoped). Malformed entries (missing map id, non-finite coords,
- *  empty `tile_id`) are dropped silently so a bad quests.json never
+ *  empty `tile_id`) are dropped silently so bad data never
  *  crashes a load. Returns an empty array when the input isn't an
  *  array. */
 function parseTileAdds(raw: unknown): RewardTileAddOp[] {
@@ -795,18 +794,7 @@ function fromRaw(raw: RawQuest): QuestDef | null {
   };
 }
 
-let _cache: QuestDef[] | null = null;
-
-export async function loadQuests(url = modulePath("quests.json")): Promise<QuestDef[]> {
-  if (_cache) return _cache;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Failed to load ${url}: ${res.status}`);
-  const raw = await res.json();
-  _cache = parseQuestsFile(raw);
-  return _cache;
-}
-
-/** Parse a `quests.json` payload (either the v2 `{ quests: [...] }`
+/** Parse a quests payload (either the v2 `{ quests: [...] }`
  *  envelope or a bare array) into the runtime QuestDef[]. Exposed
  *  for tests so the loader can be exercised without a fetch. */
 export function parseQuestsFile(raw: unknown): QuestDef[] {
@@ -840,11 +828,6 @@ export function withQuestGivers(
     const npcId = giverOf.get(d.id);
     return npcId ? { ...d, giverName: names.get(npcId) ?? "", giverNpcId: npcId } : d;
   });
-}
-
-/** Test-only: clear the cache. */
-export function _clearQuestsCache(): void {
-  _cache = null;
 }
 
 // ── Spelunking auto-expansion ───────────────────────────────────

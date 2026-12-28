@@ -43,7 +43,8 @@ import { withBasePath } from "@/util/basePath";
 import { loadDraft, loadIndexDraft, MANIFEST_KEY } from "./draft";
 import { moduleIdsEqual, moduleStorageSegment } from "./moduleIds";
 import { extractRecords, mergeModel } from "./merge";
-import { ALL_MODEL_KEYS, MODELS, type ModelKey } from "./models";
+import { questsFile } from "@/adventures/beats";
+import { ALL_MODEL_KEYS, MODELS, type DataKey, type ModelKey } from "./models";
 import {
   resolveFragmentSettings,
   sanitizeFragmentSettings,
@@ -395,6 +396,8 @@ export class StaticModuleSource implements ModuleSource {
       if (ownLevel === null) continue;
       data[key] = mergeModel(def.collectionKey, data[key], ownLevel);
     }
+    const quests = questsFile(data.adventures);
+    if (quests) data.quests = quests;
 
     return { summary, data };
   }
@@ -416,8 +419,14 @@ export class StaticModuleSource implements ModuleSource {
    *  overlay rather than the resolved view. */
   async loadModelLayers(
     moduleId: string,
-    key: ModelKey,
+    key: DataKey,
   ): Promise<ModelLayers> {
+    // Quests are read out of the merged adventures. A module overrides
+    // whole adventures, so there is no inherited layer to merge.
+    if (key === "quests") {
+      const a = await this.loadModelLayers(moduleId, "adventures");
+      return { ...a, inherited: null, ownFile: questsFile(mergeModel("adventures", a.inherited, a.ownFile)) };
+    }
     const def = MODELS[key];
     const chain = await walkExtendsChain(moduleId, this.locator, this.preferDrafts);
     const usedLibraryIds = collectUsedLibraryIds(chain);

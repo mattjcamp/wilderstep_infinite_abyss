@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest";
 import { mergeModel } from "../data_model/merge";
 import { storyInputFromModule, type StoryInput } from "../story/derive";
 import {
-  adventureChecks, adventureGraph, alsoIn, goalText, linksFromBeats, linkedRefs, looseQuests, newBeatQuest,
-  normalizeAdventure, openings, recordOf, stepsOf, withGoalKind, withOpensAfter, type Adventure,
+  adventureChecks, adventureGraph, alsoIn, goalText, linksFromBeats, linkedRefs, newBeat,
+  normalizeAdventure, openings, recordOf, stepsOf, withBeatMoved, withFinale, withGoalKind, withOpensAfter, withoutBeats, type Adventure,
 } from "./adventure";
+import { questsFromAdventures } from "./beats";
 
 type Rec = Record<string, unknown>;
 const ROOT = path.join(process.cwd(), "public/modules");
@@ -16,15 +17,15 @@ const read = (m: string, f: string): Rec | null => {
 };
 const merged = (m: string, f: string) => mergeModel(f, read("default", f), read(m, f)) as Rec;
 
+const FIND: Rec = { id: "find_bob", name: "Find Bob", description: "Bob is gone.", steps: [{ id: "s", kind: "meet", npc_id: "bob" }] };
+const SLAY: Rec = { id: "slay", name: "Slay", description: "End it.", main_quest: true, start_triggers: [{ kind: "quest_done", quest_id: "find_bob" }], steps: [{ id: "s", kind: "kill", encounter_id: "ogre", map_id: "town", count: 2 }] };
+
 function small(over: Partial<StoryInput> = {}): StoryInput {
   const cell = (x: Rec = {}) => ({ id: "grass", walkable: true, ...x });
   return {
     maps: [{ id: "town", name: "Town", grid: [[cell({ npc: "ann", quest: "find_bob" }), cell({ dungeon: "cave" }), cell()]] }],
     npcs: [{ id: "ann", name: "Ann" }, { id: "bob", name: "Bob" }],
-    quests: [
-      { id: "find_bob", name: "Find Bob", description: "Bob is gone.", steps: [{ id: "s", kind: "meet", npc_id: "bob" }] },
-      { id: "slay", name: "Slay", description: "End it.", start_triggers: [{ kind: "quest_done", quest_id: "find_bob" }], steps: [{ id: "s", kind: "kill", encounter_id: "ogre", map_id: "town", count: 2 }] },
-    ],
+    quests: [FIND, SLAY],
     items: [], spawns: [], lore: [{ id: "tale", name: "A Tale" }],
     encounters: [{ id: "ogre", name: "The Ogre", monsters: ["ogre"] }],
     dungeons: [{ id: "cave", name: "Cave", prisoner_npc: "bob", levels: [{}] }],
@@ -33,7 +34,7 @@ function small(over: Partial<StoryInput> = {}): StoryInput {
   };
 }
 const adventure = (over: Rec = {}): Adventure =>
-  normalizeAdventure({ id: "a", name: "A", kind: "main", premise: "An ogre took Bob.", villain: { name: "Ogre", fight: "enc:ogre" }, beats: [{ quest: "find_bob" }, { quest: "slay" }], cast: [], ...over });
+  normalizeAdventure({ id: "a", name: "A", kind: "main", premise: "An ogre took Bob.", villain: { name: "Ogre", fight: "enc:ogre" }, beats: [FIND, SLAY], cast: [], ...over });
 const messages = (a: Adventure, input: StoryInput, all = [a]) => adventureChecks(a, all, adventureGraph(input, all), input).map((c) => c.message);
 
 describe("adventures", () => {
@@ -47,9 +48,9 @@ describe("adventures", () => {
       "No premise yet: what is wrong in the world?", "No villain yet.", "No beats yet: the party has nothing to do.",
     ]);
     expect(messages(adventure({ villain: { name: "Ogre" } }), input)).toContain("Ogre has no fight.");
-    expect(messages(adventure({ beats: [{ quest: "find_bob" }] }), input).join()).toContain("isn't on a map, and no beat sends the party to it");
-    expect(messages(adventure({ beats: [{ quest: "slay" }], cast: [{ ref: "npc:bob" }] }), small({ quests: small().quests.slice(1) })).join()).toContain("Bob is held prisoner in Cave");
-    expect(messages(adventure({ beats: [{ quest: "gone" }, { quest: "slay" }] }), input)).toContain('Beat "gone" doesn\'t exist any more.');
+    expect(messages(adventure({ beats: [FIND] }), input).join()).toContain("isn't on a map, and no beat sends the party to it");
+    expect(messages(adventure({ beats: [SLAY], cast: [{ ref: "npc:bob" }] }), small({ quests: small().quests.slice(1) })).join()).toContain("Bob is held prisoner in Cave");
+    expect(messages(adventure({ beats: [FIND, { ...SLAY, main_quest: undefined }] }), input).join()).toContain("No beat ends this adventure");
     expect(messages(adventure({ cast: [{ ref: "npc:zed" }, { ref: "lore:tale" }] }), input)).toEqual([
       "zed is linked but doesn't exist any more.", "A Tale isn't placed anywhere the party can read it.",
     ]);
@@ -58,7 +59,7 @@ describe("adventures", () => {
   it("doesn't ask a side adventure for a villain, and flags a beat used twice", () => {
     const a = adventure({ kind: "side", villain: undefined });
     const b = adventure({ id: "b", name: "B", cast: [{ ref: "npc:ann" }] });
-    expect(messages(a, small(), [a, b])).toEqual(["Find Bob is also a beat of B.", "Slay is also a beat of B."]);
+    expect(messages(a, small(), [a, b])).toEqual(["Find Bob has the same id (find_bob) as a beat of B.", "Slay has the same id (slay) as a beat of B."]);
     expect(alsoIn("npc:ann", a, [a, b]).map((x) => x.id)).toEqual(["b"]);
   });
 
@@ -76,12 +77,28 @@ describe("adventures", () => {
   });
 
   it("makes a new beat that opens after the last one", () => {
-    const input = small();
-    const q = newBeatQuest("Find Bob", adventure(), input.quests);
+    const q = newBeat("Find Bob", adventure(), [adventure()]);
     expect(q).toMatchObject({ id: "find_bob_2", start_triggers: [{ kind: "quest_done", quest_id: "slay" }] });
     expect(withOpensAfter(q, "slay", false).start_triggers).toBeUndefined();
     expect(withOpensAfter(q, "slay", true).start_triggers).toHaveLength(1);
     expect(withGoalKind({ id: "s", name: "S", kind: "kill", encounter_id: "ogre", count: 2 }, "meet")).toEqual({ id: "s", name: "S", kind: "meet" });
+  });
+
+  it("moves and deletes beats, leaving no link to a deleted one", () => {
+    const all = [adventure(), adventure({ id: "b", beats: [] })] as unknown as Rec[];
+    const ids = (as: Rec[]) => as.map((a) => (a.beats as Rec[]).map((b) => b.id));
+    expect(ids(withBeatMoved(all, "slay", "b"))).toEqual([["find_bob"], ["slay"]]);
+    const left = withoutBeats(all, new Set(["find_bob"]));
+    expect(ids(left)).toEqual([["slay"], []]);
+    expect((left[0].beats as Rec[])[0].start_triggers).toBeUndefined();
+  });
+
+  it("has one ending in the module", () => {
+    const flags = (as: Rec[]) => (as[0].beats as Rec[]).map((b) => b.main_quest);
+    const all = [adventure()] as unknown as Rec[];
+    expect(flags(withFinale(all, "find_bob", true))).toEqual([true, undefined]);
+    expect(flags(withFinale(all, "find_bob", false))).toEqual([undefined, true]);
+    expect(flags(withFinale(all, "slay", false))).toEqual([undefined, undefined]);
   });
 
   it("keeps fields it doesn't know", () => {
@@ -90,17 +107,16 @@ describe("adventures", () => {
 });
 
 describe("The Crystal Skull's adventures.json", () => {
-  const data = Object.fromEntries(["maps", "npcs", "quests", "items", "encounters", "spawns", "dungeons", "lore"].map((f) => [f, merged("the-crystal-skull", f)]));
-  const input = storyInputFromModule({ ...data, party: read("the-crystal-skull", "party") });
-  const all = (read("the-crystal-skull", "adventures")?.adventures as Rec[]).map(normalizeAdventure);
+  const data = Object.fromEntries(["maps", "npcs", "items", "encounters", "spawns", "dungeons", "lore"].map((f) => [f, merged("the-crystal-skull", f)]));
+  const file = read("the-crystal-skull", "adventures")?.adventures as Rec[];
+  const input = storyInputFromModule({ ...data, quests: { quests: questsFromAdventures(file) }, party: read("the-crystal-skull", "party") });
+  const all = file.map(normalizeAdventure);
 
-  it("links only to records that exist, and uses every quest once", () => {
+  it("links only to records that exist, and names each beat once", () => {
     for (const a of all) {
       for (const ref of linkedRefs(a)) expect(recordOf(ref, input), ref).toBeTruthy();
-      for (const b of a.beats) expect(input.quests.some((q) => q.id === b.quest), b.quest).toBe(true);
     }
-    expect(looseQuests(input.quests, all)).toEqual([]);
-    const beats = all.flatMap((a) => a.beats.map((b) => b.quest));
+    const beats = all.flatMap((a) => a.beats.map((b) => b.id));
     expect(new Set(beats).size).toBe(beats.length);
   });
 

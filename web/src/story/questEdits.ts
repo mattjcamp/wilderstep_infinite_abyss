@@ -2,20 +2,20 @@
  * Story Board → game data: quest order edited from the board.
  *
  * Drawing an "unlocks" string from one quest to another writes the
- * second quest's `requires` (Quests editor: "Only available after");
+ * second quest's `requires` (beat settings: "Only available after");
  * removing it there takes the requirement — and any "after a quest"
- * start trigger behind the same string — back out. Writes go to the
- * module's quests draft exactly as the Quests editor's own edits do
- * (own records + inherited ones changed here), so publishing happens
- * from the Quests page as usual.
+ * start trigger behind the same string — back out. A quest is a beat of
+ * an adventure, so writes go to the module's adventures draft and are
+ * published from the Adventures page.
  */
 
+import { questsFile, questsFromAdventures, withQuests } from "@/adventures/beats";
 import { hasDraft, loadDraft, saveDraft } from "@/data_model/draft";
 import { mergeModel } from "@/data_model/merge";
 import { inheritedRecords, ownRecordsAfterEdit } from "@/data_model/ownRecords";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
+import { ROLLED_TAG } from "@/rolled/rollWorld";
 
-const MODEL_KEY = "quests" as const;
 type Rec = Record<string, unknown>;
 
 /** The relation whose strings between two quests are game data. */
@@ -51,10 +51,14 @@ export function withRequirement(quests: Rec[], questId: string, before: string, 
 /**
  * Read-modify-write one model's records in the module's draft, the way
  * the editor pages do: merged view in, own records (plus inherited ones
- * changed here) out. `modelKey` doubles as the collection key (quests,
- * lore).
+ * changed here) out. `modelKey` doubles as the collection key. "quests"
+ * edits the beats of the module's adventures as one list (withQuests).
  */
 export async function editDraftRecords(moduleId: string, modelKey: "quests" | "lore" | "maps" | "dungeons" | "npcs" | "encounters" | "items" | "adventures", edit: (records: Rec[]) => Rec[]): Promise<void> {
+  if (modelKey === "quests") {
+    const isRolled = (q: Rec) => Array.isArray(q.tags) && q.tags.includes(ROLLED_TAG);
+    return editDraftRecords(moduleId, "adventures", (as) => withQuests(as, edit(questsFromAdventures(as)), isRolled));
+  }
   const layers = await getEditorModuleSource().loadModelLayers(moduleId, modelKey);
   const draft = await loadDraft<Rec>(moduleId, modelKey);
   const own = draft ?? (layers.ownFile as Rec | null);
@@ -65,9 +69,9 @@ export async function editDraftRecords(moduleId: string, modelKey: "quests" | "l
   await saveDraft(moduleId, modelKey, baseFile);
 }
 
-/** Read-modify-write the module's quests draft. */
+/** Write a quest's `requires` to the adventures draft. */
 export async function setQuestRequirement(moduleId: string, questId: string, before: string, add: boolean): Promise<void> {
-  await editDraftRecords(moduleId, MODEL_KEY, (quests) => {
+  await editDraftRecords(moduleId, "quests", (quests) => {
     if (!quests.some((q) => q.id === questId)) throw new Error(`No quest "${questId}" in this module.`);
     return withRequirement(quests, questId, before, add);
   });
@@ -75,7 +79,7 @@ export async function setQuestRequirement(moduleId: string, questId: string, bef
 
 /** Models the Story Board reads that it (or the editor pages) may have
  *  changed in a draft. */
-const STORY_MODELS = ["quests", "lore", "maps", "dungeons", "npcs", "encounters", "items", "patterns", "adventures"] as const;
+const STORY_MODELS = ["lore", "maps", "dungeons", "npcs", "encounters", "items", "patterns", "adventures"] as const;
 
 /** The module as the board should see it: published files with this
  *  module's unpublished drafts on top, so text and records saved from
@@ -89,6 +93,8 @@ export async function loadModuleWithDrafts(moduleId: string) {
     const layers = await src.loadModelLayers(moduleId, key);
     m.data[key] = mergeModel(key, layers.inherited, draft);
   }
+  const quests = questsFile(m.data.adventures);
+  if (quests) m.data.quests = quests;
   // A roll on a generated overview moves the start (party.json).
   const party = await loadDraft<Rec>(moduleId, "party");
   if (party) {
@@ -112,4 +118,4 @@ export async function saveStartPosition(moduleId: string, start: Rec | null): Pr
 export const loreHasDraft = (moduleId: string): boolean =>
   hasDraft(moduleId, "lore") || hasDraft(moduleId, "maps") || hasDraft(moduleId, "dungeons") || hasDraft(moduleId, "npcs") || hasDraft(moduleId, "encounters") || hasDraft(moduleId, "items");
 
-export const questsHaveDraft = (moduleId: string): boolean => hasDraft(moduleId, MODEL_KEY);
+export const questsHaveDraft = (moduleId: string): boolean => hasDraft(moduleId, "adventures");

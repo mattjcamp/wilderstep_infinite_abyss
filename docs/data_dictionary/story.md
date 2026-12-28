@@ -81,7 +81,7 @@ list.
 
 | Prefix | Comes from |
 |---|---|
-| `quest:<id>` | quests.json |
+| `quest:<id>` | a beat in adventures.json |
 | `npc:<id>` | npcs.json (placed with a map cell `npc`, a dungeon prisoner/keeper, or a quest `meet` step); an NPC whose cell also carries `quest` *gives* that quest |
 | `map:<id>` | maps.json |
 | `dungeon:<id>` | dungeons.json (entrance cells, quest steps) |

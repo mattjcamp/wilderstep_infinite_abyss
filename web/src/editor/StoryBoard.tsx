@@ -634,7 +634,7 @@ export function StoryBoard({ moduleId }: { moduleId: string }) {
         </button>
         {questsDraft && (
           <span className="text-amber-200">
-            Quests, lore, NPCs, encounters, maps or dungeons changed here are in their drafts — publish them from those pages.
+            Quests (in Adventures), lore, NPCs, encounters, maps or dungeons changed here are in their drafts — publish them from those pages.
           </span>
         )}
       </div>
