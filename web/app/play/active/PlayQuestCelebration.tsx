@@ -10,18 +10,17 @@
  * halo (sim/questGlow.ts) so the celebration reads as part of the
  * same family. Three variants:
  *
- *   - `kind: "step"` — small, "Step Complete" label, subtle gold.
+ *   - `kind: "step"` — small, subtle gold.
  *     Used for intermediate kill / fetch credits while the quest is
  *     still ongoing.
  *   - `kind: "step-final"` — same footprint as `step` but with the
- *     louder gold halo of the `quest` placard and a different label
- *     ("Objectives Complete"). Fires the moment the LAST step of a
+ *     louder gold halo of the `quest` placard. Fires the moment the LAST step of a
  *     quest is credited, so the player immediately reads the
  *     "return to giver" subtitle and knows to head back. Without
  *     this variant the final kill credit looked identical to any
  *     other step and the player had no in-game signal that the
  *     handoff was waiting.
- *   - `kind: "quest"` — larger, "Quest Complete" label, brighter
+ *   - `kind: "quest"` — larger, brighter
  *     gold with a soft glow shadow. Reserved for full turn-ins so
  *     the player feels the bigger payoff.
  *
@@ -76,7 +75,9 @@ export interface PlayQuestCelebrationProps {
    *                 and the player should head back to the giver.
    *  "quest"      = the player turned the quest in and claimed rewards. */
   kind: PlayQuestCelebrationKind;
-  /** Quest name — primary label. e.g. "The Goblin's Nest". */
+  /** The small heading, e.g. the adventure's name. */
+  label?: string;
+  /** Adventure or beat name — primary label. e.g. "The Goblin's Nest". */
   title: string;
   /** Step name or short flavor line, e.g. "Defeated the Goblin Chief",
    *  "Return to Jerald", or "Rewards claimed". Optional — when omitted
@@ -150,8 +151,16 @@ const TIMINGS = {
   craft:        { fadeIn: 210, hold: 2500, fadeOut: 520 },
 } as const;
 
+const HEADINGS: Partial<Record<PlayQuestCelebrationKind, string>> = {
+  pickpocket: "Pickpocketed!",
+  tinker: "Tinkered Up!",
+  craft: "Crafted!",
+  "dungeon-cleared": "Dungeon Cleared!",
+};
+
 export function PlayQuestCelebration({
   kind,
+  label,
   title,
   subtitle,
   onDismiss,
@@ -215,7 +224,7 @@ export function PlayQuestCelebration({
   // live in the move effect above: a party that keeps walking bumps
   // `moveTick` during the fade, which would cancel the timer and leave
   // an invisible card stuck at the head of the queue — blocking every
-  // placard behind it (e.g. the main quest's New Quest card).
+  // placard behind it (e.g. the main quest's New Adventure card).
   useEffect(() => {
     if (!sticky || phase !== "exit") return;
     const t3 = window.setTimeout(() => onDismiss(), t.fadeOut);
@@ -264,27 +273,9 @@ export function PlayQuestCelebration({
   const fadeDur =
     phase === "exit" ? t.fadeOut : phase === "hold" ? t.fadeIn : t.fadeIn;
 
-  // Label text — drives both the placard's heading and (subtly) its
-  // visual weight. Kept in one switch so adding a future variant is
-  // a single touch point.
-  const label =
-    kind === "quest-new"
-      ? "New Quest"
-      : kind === "quest-accept"
-      ? "Quest Accepted"
-      : kind === "quest"
-        ? "Quest Complete"
-        : kind === "step-final"
-          ? "Objectives Complete"
-          : kind === "pickpocket"
-            ? "Pickpocketed!"
-            : kind === "tinker"
-              ? "Tinkered Up!"
-              : kind === "craft"
-                ? "Crafted!"
-                : kind === "dungeon-cleared"
-                  ? "Dungeon Cleared!"
-                  : "Step Complete";
+  // Quest cards bring their own heading (src/play/questCard.ts); the
+  // rest always say the same.
+  const heading = label ?? HEADINGS[kind];
 
   if (kind === "log-event") {
     // Authored narration / tip — parchment card, big readable text,
@@ -352,13 +343,13 @@ export function PlayQuestCelebration({
           className="w-full max-w-xl rounded-lg border-2 border-sky-300/60 bg-ink/95 px-8 py-6 text-center shadow-2xl"
         >
           <div className="font-display text-sm uppercase tracking-[0.22em] text-sky-300">
-            {label}
+            {heading}
           </div>
           <div className="mt-2 font-display text-4xl leading-tight text-parchment">
             {title}
           </div>
           {subtitle ? (
-            <div className="mt-3 text-lg leading-relaxed text-sky-100/90">
+            <div className="mt-3 whitespace-pre-line text-lg leading-relaxed text-sky-100/90">
               {subtitle}
             </div>
           ) : null}
@@ -424,7 +415,7 @@ export function PlayQuestCelebration({
                   : "font-display text-[9px] uppercase tracking-[0.18em] text-amber-300/75"
           }
         >
-          {label}
+          {heading}
         </div>
         <div
           className={
@@ -476,11 +467,11 @@ export function returnToGiverSubtitle(giverName: string | undefined | null): str
   const trimmed = (giverName ?? "").trim();
   return trimmed.length > 0
     ? `Return to ${trimmed}`
-    : "Return to the quest giver";
+    : "Return to whoever asked";
 }
 
 /**
- * Compose the "Objectives Complete" (step-final) placard subtitle for
+ * Compose the "Goal Reached" (step-final) placard subtitle for
  * the step that closes out a quest. Leads with the actionable
  * {@link returnToGiverSubtitle} prompt and, when that closing step also
  * granted or RECLAIMED items, appends the reward/return summary so a

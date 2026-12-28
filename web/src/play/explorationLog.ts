@@ -100,7 +100,8 @@ const NOTABLE: ReadonlyArray<[LogCategory, RegExp]> = [
   ["xp", /\+\d+ XP\b/],
   ["xp", /\breached Level \d+/],
   // Quests.
-  ["quest", /^Quest complete\b/],
+  ["quest", /^(Goal|Adventure|Quest) complete\b/],
+  ["quest", /^New adventure:/],
   ["quest", /^Step complete:/],
   ["quest", /^Step reward:/],
   ["quest", /^Spelunking:/],

@@ -180,7 +180,7 @@ export function QuestDialogOverlay({
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/65"
       role="dialog"
       aria-modal="true"
-      aria-label={`Quest offered: ${quest.name}`}
+      aria-label={`Offered: ${quest.name}`}
     >
       <div className="max-h-[90dvh] w-[480px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-parchment/25 bg-ink/95 p-4 text-parchment shadow-xl">
         <header className="mb-3 flex items-baseline justify-between">
@@ -189,10 +189,10 @@ export function QuestDialogOverlay({
             {complete && doneEarly
               ? "Already done"
               : complete
-              ? "Quest complete"
+              ? "Done"
               : alreadyAccepted
-                ? `Quest in progress (${stepIdx}/${stepCount})`
-                : "Quest offered"}
+                ? `In progress (${stepIdx}/${stepCount})`
+                : "Offered"}
           </span>
         </header>
 

@@ -1213,6 +1213,36 @@ describe("MapSimulation — quest-driven placed encounters", () => {
     expect(last[0].id).toMatch(/^q-rats-0-/);
   });
 
+  it("adds no second copy of a fight the dungeon floor was generated with", () => {
+    const place = (catalogId: string) => {
+      const defs = parseQuestsFile({
+        quests: [{ id: "boss", name: "Boss", steps: [{ id: "s", kind: "kill", encounter_id: "bandits", location_kind: "dungeon", dungeon_id: "den", dungeon_level: 3 }] }],
+      });
+      const states = new Map<string, QuestState>();
+      ensureQuestStates(defs, states);
+      states.get("boss")!.status = "active";
+      const grid = makeGrid();
+      grid[1][1] = { ...grid[1][1], encounter: "__dungeon_enc_m-1__" };
+      const bridge = fakeBridge();
+      const rest = { name: "Bandits", monsters: ["bandit"] };
+      const sim = new MapSimulation({
+        grid,
+        party: makeParty({ start_position: { col: 0, row: 0 } }),
+        catalog: { characters: [], races: [], effects: [], encounters: [{ id: "bandits", ...rest }, { id: "__dungeon_enc_m-1__", catalog_id: catalogId, ...rest }] },
+        classNameById: new Map(),
+        bridge,
+        questDefs: defs,
+        questStates: states,
+        currentLocation: { kind: "dungeon", dungeonId: "den", dungeonLevel: 3 },
+      });
+      sim.refreshQuestPlacements();
+      const calls = (bridge.setPlacedEncounterPositions as ReturnType<typeof vi.fn>).mock.calls;
+      return (calls[calls.length - 1][0] as unknown[]).length;
+    };
+    expect(place("bandits")).toBe(1);
+    expect(place("wolves")).toBe(2);
+  });
+
   it("refreshQuestPlacements is idempotent — repeat calls don't duplicate placements", () => {
     const defs = parseQuestsFile({
       quests: [

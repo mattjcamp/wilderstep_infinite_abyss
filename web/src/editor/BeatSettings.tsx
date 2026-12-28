@@ -1797,7 +1797,7 @@ function TileOpsList({
 
 /** "How else does this quest start?" — automatic start triggers.
  *  Each row is one event; the first matching event while the quest
- *  is still untaken starts it and shows the player a New Quest
+ *  is still untaken starts it and shows the player a pop-up
  *  notification (the row's message, else the first step). */
 function StartTriggersEditor({
   moduleId,
@@ -1846,7 +1846,7 @@ function StartTriggersEditor({
       </div>
       <p className="mt-1 text-xs text-parchment/65">
         Starts the beat with no giver conversation — the player gets a
-        &ldquo;New Quest&rdquo; notification. Any one trigger is enough;
+        pop-up. Any one trigger is enough;
         a beat the party already has is never restarted.
       </p>
       {triggers.length > 0 && returnToGiver && !hasGiver ? (

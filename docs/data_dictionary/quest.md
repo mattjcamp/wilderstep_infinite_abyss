@@ -109,7 +109,7 @@ Quests started the second or third way don't need a giver. If `return_to_giver` 
 | `leave_map` | `map_id` | The party departs the map — through a link, a quest `travel`, or by going down into a generated dungeon. |
 | `read_lore` | `lore_id` | The party reads that [Lore](lore.md) — a map object or a book item. Any read counts, not only the first. The quest starts when the reading screen closes. |
 
-`message` (optional) is the line on the **New Quest** notification and in the log; without it the notification shows the first step. Floor changes inside a generated dungeon don't fire map triggers. A trigger with an unknown `kind`, or missing the id its kind needs, is ignored.
+`message` (optional) is a line on the notification and in the log. The adventure's first beat is announced as **New Adventure**, with the adventure's name and the beat as the goal; later beats show the adventure's name as the heading and the beat as the title, with the message, or else what the beat asks for when that isn't the title again. Floor changes inside a generated dungeon don't fire map triggers. A trigger with an unknown `kind`, or missing the id its kind needs, is ignored.
 
 ## Notice boards
 
@@ -119,7 +119,7 @@ A notice board is a map cell with `board: "<board_id>"` (Map Editor → Board). 
 "boards": ["hallowmere_board"]
 ```
 
-Bumping the board opens a list of every quest posted there that the party hasn't taken yet — name, description, "Posted by" (the name of the NPC who gives it, if any), the first step, and XP / gold. **Take** (or Enter) starts the quest with the usual New Quest notification; the board stays open so more can be taken. Taken quests drop off the board. One quest may be posted on several boards, and several cells may share one board id.
+Bumping the board opens a list of every quest posted there that the party hasn't taken yet — name, description, "Posted by" (the name of the NPC who gives it, if any), the first step, and XP / gold. **Take** (or Enter) starts the quest with the usual notification; the board stays open so more can be taken. Taken quests drop off the board. One quest may be posted on several boards, and several cells may share one board id.
 
 ## One objective per quest (convention, Dec 2026)
 
