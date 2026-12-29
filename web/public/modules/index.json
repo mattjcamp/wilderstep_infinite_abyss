@@ -20,16 +20,6 @@
       "id": "test",
       "title": "Test",
       "role": "playable"
-    },
-    {
-      "id": "adventure-stage",
-      "title": "Adventure Stage",
-      "role": "library"
-    },
-    {
-      "id": "new-adventure",
-      "title": "A New Adventure",
-      "role": "playable"
     }
   ]
 }
