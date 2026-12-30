@@ -31,7 +31,7 @@ function AuthorModules() {
           Modules by @{handle || "…"}
         </h1>
         <p className="mt-2 text-parchment/60">
-          Adventures published by this author.
+          Adventures made by this author.
         </p>
       </header>
 

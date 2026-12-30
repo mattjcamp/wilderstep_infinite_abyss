@@ -67,7 +67,7 @@ export default function MyModulesPage() {
 
   async function onDelete(m: ModuleSummary) {
     const ok = window.confirm(
-      `Delete “${m.title ?? m.id}”?\n\nThis permanently removes the published module and everything in it. It can’t be undone.`,
+      `Delete “${m.title ?? m.id}”?\n\nThis permanently removes the module and everything in it. It can’t be undone.`,
     );
     if (!ok) return;
     setActionError(null);
@@ -104,13 +104,13 @@ export default function MyModulesPage() {
         <p className="text-parchment/55">Checking sign-in…</p>
       ) : !reachable ? (
         <p className="text-parchment/65">
-          The publishing service isn’t reachable from this build, so module
+          The module server isn’t reachable from this build, so module
           management isn’t available here.
         </p>
       ) : !authenticated ? (
         <div className="flex flex-col gap-3">
           <p className="text-parchment/70">
-            Sign in to see and manage the modules you’ve published.
+            Sign in to see and manage the modules you’ve made.
           </p>
           <a
             href={publishSignInUrl()}
@@ -121,7 +121,7 @@ export default function MyModulesPage() {
         </div>
       ) : !handle ? (
         <p className="text-parchment/65">
-          Module management needs the hosted publishing service (no author
+          Module management needs the hosted module server (no author
           handle was resolved for this session).
         </p>
       ) : (
@@ -140,7 +140,7 @@ export default function MyModulesPage() {
             </p>
           ) : list.modules.length === 0 ? (
             <p className="text-parchment/65">
-              You haven’t published any modules yet.{" "}
+              You haven’t made any modules yet.{" "}
               <Link href="/editor" className="text-ember underline">
                 Open the editor
               </Link>{" "}

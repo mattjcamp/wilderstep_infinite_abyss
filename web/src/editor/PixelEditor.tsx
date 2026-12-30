@@ -35,12 +35,9 @@
 import { SPRITE_ART_PX } from "@/util/renderScale";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  discardSpriteDraft,
   loadSpriteDraft,
   saveSpriteDraft,
 } from "@/data_model/spriteDraft";
-import { publishItems } from "@/data_model/publishClient";
-import { usePublishServer } from "./usePublishServer";
 import { spriteUrl } from "@/data_model/spriteUrl";
 
 /** Display scale — every grid cell paints as a SCALE×SCALE block on
@@ -197,11 +194,9 @@ export interface PixelEditorProps {
   /** Initial size for new-sprite mode. Ignored when editing an
    *  existing sprite — the source PNG's dimensions win. */
   newSpriteSize?: { w: number; h: number };
-  /** Fires after a successful Save so the parent (sprite browser)
-   *  can refresh thumbnails / the "modified" pip. Optional. */
-  onSaved?: () => void;
-  /** Fires after Discard Draft. Same purpose as onSaved. Optional. */
-  onDiscarded?: () => void;
+  /** Fires after each finished edit so the parent (sprite browser) can
+   *  refresh thumbnails / the "modified" pip. Optional. */
+  onEdited?: () => void;
 }
 
 /** State of the editing surface — pixel grid + the dimensions it's
@@ -248,8 +243,7 @@ export function PixelEditor({
   path,
   startBlank = false,
   newSpriteSize,
-  onSaved,
-  onDiscarded,
+  onEdited,
 }: PixelEditorProps) {
   const [canvas, setCanvas] = useState<CanvasState>(() =>
     blankCanvas(
@@ -275,13 +269,6 @@ export function PixelEditor({
   /** Live drag flag. Mousedown sets it true and snapshots; mouseup
    *  clears. While true, mousemove paints continuously. */
   const draggingRef = useRef<boolean>(false);
-  /** Bumped to force the source/draft load effect to re-run in place —
-   *  e.g. after Discard (draft gone → reload the on-disk PNG) or
-   *  Publish (now-published PNG becomes the source). Without this the
-   *  canvas kept showing the in-memory draft after Discard, so the
-   *  button looked like it did nothing. */
-  const [reloadNonce, setReloadNonce] = useState(0);
-
   // ── Source / draft load ───────────────────────────────────────────
   useEffect(() => {
     let cancelled = false;
@@ -357,7 +344,7 @@ export function PixelEditor({
     return () => {
       cancelled = true;
     };
-  }, [moduleId, path, startBlank, newSpriteSize?.w, newSpriteSize?.h, reloadNonce]);
+  }, [moduleId, path, startBlank, newSpriteSize?.w, newSpriteSize?.h]);
 
   // ── Paint helpers ─────────────────────────────────────────────────
   /** Active "paint colour" — either the picked hex or the transparent
@@ -454,6 +441,7 @@ export function PixelEditor({
         // grid. Drag is left disabled — fill is one-shot.
         undoRef.current = canvas;
         fillFromCell(col, row);
+        setEdits((n) => n + 1);
         return;
       }
       if (tool === "eyedropper") {
@@ -482,6 +470,7 @@ export function PixelEditor({
   );
 
   const onPointerUp = useCallback(() => {
+    if (draggingRef.current) setEdits((n) => n + 1);
     draggingRef.current = false;
   }, []);
 
@@ -517,6 +506,7 @@ export function PixelEditor({
         if (undoRef.current) {
           setCanvas(undoRef.current);
           undoRef.current = null;
+          setEdits((n) => n + 1);
         }
       }
     };
@@ -524,32 +514,17 @@ export function PixelEditor({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // ── Save / Discard / Download ─────────────────────────────────────
-  const handleSave = useCallback(() => {
-    const native = renderToNativeCanvas(canvas);
-    const dataUrl = native.toDataURL("image/png");
-    const ok = saveSpriteDraft(moduleId, path, dataUrl);
-    if (ok) {
-      setStatusMessage(
-        "Draft saved. Edits show up live; use Download to export the PNG.",
-      );
-      onSaved?.();
-    } else {
-      setStatusMessage(
-        "Could not save the draft — storage may be full or disabled.",
-      );
-    }
-  }, [canvas, moduleId, path, onSaved]);
-
-  const handleDiscard = useCallback(() => {
-    discardSpriteDraft(moduleId, path);
-    // Reload the canvas from the on-disk PNG right away so the artist
-    // SEES the draft revert (the button used to clear the draft but
-    // leave the stale pixels on screen, so it looked like a no-op).
-    setReloadNonce((n) => n + 1);
-    setStatusMessage("Draft discarded — reverted to the published sprite.");
-    onDiscarded?.();
-  }, [moduleId, path, onDiscarded]);
+  // ── Keep edits / Download ─────────────────────────────────────────
+  // Every finished stroke, fill or undo becomes the sprite's draft;
+  // Save and Discard in the left toolbar do the rest.
+  const [edits, setEdits] = useState(0);
+  useEffect(() => {
+    if (edits === 0) return;
+    const ok = saveSpriteDraft(moduleId, path, renderToNativeCanvas(canvas).toDataURL("image/png"));
+    setStatusMessage(ok ? null : "The browser's storage is full, so this edit isn't kept yet. Press Save in the left toolbar, then draw again.");
+    if (ok) onEdited?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per finished edit
+  }, [edits]);
 
   const handleDownload = useCallback(() => {
     const native = renderToNativeCanvas(canvas);
@@ -562,61 +537,6 @@ export function PixelEditor({
     a.download = leaf.endsWith(".png") ? leaf : `${leaf}.png`;
     a.click();
   }, [canvas, path]);
-
-  // ── Publish (publish-server only) ─────────────────────────────────
-  // Mirrors the JSON Publish buttons elsewhere in the editor: a local
-  // POST to the publish-server writes the PNG into
-  // modules/<moduleId>/sprites/<category>/<filename> and rebuilds that module's index.json. On
-  // success the local draft is discarded — the canonical version
-  // lives on disk now. Hidden when the server isn't reachable
-  // (deployed build, no `npm run publish-server` running).
-  const publishAvailable = usePublishServer().available;
-  const [publishing, setPublishing] = useState(false);
-  const handlePublish = useCallback(async () => {
-    // Split "category/leaf.png" — the server validates both halves
-    // anyway, so a bad path comes back as a clean error rather than
-    // a silent write to the wrong place.
-    const slash = path.indexOf("/");
-    if (slash <= 0) {
-      setStatusMessage(
-        `Sprite path needs a category prefix (e.g. "map/${path}").`,
-      );
-      return;
-    }
-    const category = path.slice(0, slash);
-    const fileName = path.slice(slash + 1);
-    const native = renderToNativeCanvas(canvas);
-    const dataUrl = native.toDataURL("image/png");
-    setPublishing(true);
-    try {
-      const response = await publishItems([
-        { kind: "sprite", moduleId, category, fileName, dataUrl },
-      ]);
-      const first = response.results[0];
-      if (!first || !first.ok) {
-        setStatusMessage(
-          `Publish failed: ${first?.error ?? "unknown error"}.`,
-        );
-        return;
-      }
-      // Server wrote the PNG + regenerated index.json. The local
-      // draft is now redundant; discard it so the next page load
-      // shows the on-disk version (and the "Drafted" pip clears).
-      discardSpriteDraft(moduleId, path);
-      setStatusMessage(
-        `Published to ${first.path}. Index regenerated.`,
-      );
-      // Surface the discard via the same callback the Discard button
-      // uses so the parent (sprite browser) refreshes its pip.
-      onDiscarded?.();
-    } catch (e) {
-      setStatusMessage(
-        `Publish failed: ${e instanceof Error ? e.message : String(e)}`,
-      );
-    } finally {
-      setPublishing(false);
-    }
-  }, [canvas, moduleId, onDiscarded, path]);
 
   // ── Render ────────────────────────────────────────────────────────
   if (loadStatus === "loading") {
@@ -661,33 +581,6 @@ export function PixelEditor({
           </span>
         </div>
         <div className="flex gap-1.5">
-          <button
-            type="button"
-            onClick={handleSave}
-            className="rounded border border-emerald-400/40 bg-emerald-700/30 px-3 py-1 text-sm text-parchment hover:bg-emerald-700/50"
-          >
-            Save draft
-          </button>
-          {publishAvailable ? (
-            <button
-              type="button"
-              onClick={() => {
-                void handlePublish();
-              }}
-              disabled={publishing}
-              title="Write the PNG to this module's sprites/ folder + regenerate its index.json. Same publish flow used for maps + other module data."
-              className="rounded border border-amber-300/50 bg-amber-700/30 px-3 py-1 text-sm text-parchment hover:bg-amber-700/50 disabled:opacity-50"
-            >
-              {publishing ? "Publishing…" : "Publish"}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={handleDiscard}
-            className="rounded border border-parchment/20 bg-ink/40 px-3 py-1 text-sm text-parchment/80 hover:bg-ink/60"
-          >
-            Discard draft
-          </button>
           <button
             type="button"
             onClick={handleDownload}

@@ -10,9 +10,8 @@
  */
 
 import type { DungeonLevel } from "@/battle/world/Dungeon";
-import { discardDraft, loadDraft, saveDraft } from "@/data_model/draft";
+import { loadDraft, saveDraft } from "@/data_model/draft";
 import { mergeModel } from "@/data_model/merge";
-import { publishItems } from "@/data_model/publishClient";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
 import type { DungeonRecord } from "@/sim/dungeon/types";
 import { bakeDungeon } from "../dungeonBake";
@@ -20,9 +19,6 @@ import { bakeDungeon } from "../dungeonBake";
 export interface CreateMapsResult {
   mapIds: string[];
   groupTag: string;
-  /** True when the browser draft was full and the maps were written
-   *  straight to disk through the local publish server instead. */
-  publishedDirectly: boolean;
 }
 
 export async function createMapsFromDungeon(args: {
@@ -84,31 +80,6 @@ export async function createMapsFromDungeon(args: {
     ...ownMaps,
     ...(result.maps as unknown as Array<Record<string, unknown>>),
   ];
-  let publishedDirectly = false;
-  try {
-    await saveDraft(moduleId, "maps", ownFile);
-  } catch (storageErr) {
-    // Draft too big for browser storage — fall back to writing the
-    // file directly (local publish server), as Maps → Generate does.
-    const res = await publishItems([
-      {
-        kind: "model",
-        moduleId,
-        modelKey: "maps",
-        fileName: "maps.json",
-        content: ownFile,
-      },
-    ]).catch(() => null);
-    if (!res?.results[0]?.ok) {
-      throw new Error(
-        `Couldn't save the maps to the browser draft (${
-          storageErr instanceof Error ? storageErr.message : String(storageErr)
-        }). Start the publish server to save directly to disk.`,
-      );
-    }
-    // A stale draft would shadow the file just written.
-    discardDraft(moduleId, "maps");
-    publishedDirectly = true;
-  }
-  return { mapIds: result.mapIds, groupTag: result.groupTag, publishedDirectly };
+  await saveDraft(moduleId, "maps", ownFile);
+  return { mapIds: result.mapIds, groupTag: result.groupTag };
 }

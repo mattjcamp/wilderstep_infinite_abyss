@@ -168,7 +168,7 @@ export function MapResizeDialog({
               if (!error) onResize(edges);
             }}
             className="rounded border border-ember/50 bg-ember/25 px-3 py-1 text-[13px] text-parchment enabled:hover:bg-ember/40 disabled:cursor-not-allowed disabled:opacity-50"
-            title="Grow the map. This writes to the maps draft like any other edit — Publish/Discard as usual."
+            title="Grow the map. Save or Discard it in the left toolbar like any other edit."
           >
             Resize Map
           </button>

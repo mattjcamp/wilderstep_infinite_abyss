@@ -37,15 +37,12 @@ import {
 } from "./moduleRoutes";
 import {
   deleteRecordConfirmMessage,
-  discardDraftConfirmMessage,
 } from "./editorShell";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
 import {
-  discardDraft,
-  hasDraft,
   loadDraft,
   saveDraft,
 } from "@/data_model/draft";
@@ -54,7 +51,6 @@ import { lifted, placesOf, whereabouts } from "@/adventures/placing";
 import { loadAdventuresDraft } from "@/story/questEdits";
 import { mergeModel } from "@/data_model/merge";
 import { loadSpriteDraft } from "@/data_model/spriteDraft";
-import { publishItems } from "@/data_model/publishClient";
 import { MapSimulation, type SceneBridge } from "@/sim/MapSimulation";
 import {
   ensureQuestStates,
@@ -134,7 +130,6 @@ import type {
   SimRace,
   SimSpell,
 } from "@/sim/types";
-import { usePublishServer } from "./usePublishServer";
 import { spriteUrl } from "@/data_model/spriteUrl";
 import { isWaterCell } from "@/sim/tileTags";
 import { inheritedBackground } from "./paintBackground";
@@ -425,7 +420,6 @@ type LoadState =
       /** The whole maps.json shape for this module's own file (draft-
        *  aware) — needed so we can write back the modified map. */
       ownFile: Record<string, unknown> | null;
-      isDraft: boolean;
       /** Every map in the module (resolved view, including inherited
        *  + draft). Used by the cell-inspector's Link picker so authors
        *  can dropdown to a target map rather than typing the id by
@@ -490,7 +484,6 @@ export function MapEditor({
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { available: publishAvailable } = usePublishServer();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   /** NPC records for the sim's event handler (which outlives renders):
    *  a quest giver's name and sprite come from the NPC on the cell. */
@@ -818,16 +811,6 @@ export function MapEditor({
       setPartyScreenOpen(false);
     }
   }, [simMode, partyScreenOpen]);
-  const [publishing, setPublishing] = useState(false);
-  /** Set true once a saveDraft call has thrown QuotaExceededError for
-   *  this module's maps.json — typically because the file has grown
-   *  past the ~5MB browser localStorage cap (very common after a
-   *  dungeon bake). When set, the toolbar surfaces a warning chip
-   *  telling the user to Publish to persist their in-memory edits.
-   *  Paint edits still apply to the React + Phaser state so the
-   *  editor remains usable; they just won't survive a reload until
-   *  the user clicks Publish. */
-  const [draftQuotaExceeded, setDraftQuotaExceeded] = useState(false);
   /** When true, the Map Properties modal is mounted. The dialog edits
    *  the top-level Map record metadata (name, description, tags) —
    *  the per-cell painting flow is unaffected. */
@@ -1476,7 +1459,6 @@ export function MapEditor({
           npcs,
           mapRecord,
           ownFile: ownEffective ?? null,
-          isDraft: hasDraft(moduleId, MODEL_KEY),
           availableMaps,
           mapTagOrder: effectiveTagOrder(mapsMerged),
           availableDungeons,
@@ -1515,8 +1497,7 @@ export function MapEditor({
   // so the closure itself returns a promise. The brush-stroke caller
   // doesn't await it; React state is updated synchronously up front so
   // the stroke is visible regardless of how long the localStorage
-  // flush takes, and the quota-error warning toggle moves into the
-  // promise's `.catch`. The synchronous `setState` is the UI source
+  // flush takes. The synchronous `setState` is the UI source
   // of truth — the persist is purely for navigation survival.
   useEffect(() => {
     persistRef.current = () => {
@@ -1543,32 +1524,10 @@ export function MapEditor({
         ...state,
         mapRecord: updatedMap,
         ownFile: baseFile,
-        isDraft: true,
       });
-      // Best-effort write to localStorage. Paint fires this on every
-      // brush stroke, so we explicitly do NOT fall back to publishing
-      // straight to disk here — that would issue an HTTP POST per
-      // stroke for what may be a multi-megabyte file. Instead, catch
-      // the quota error (now via promise rejection), set the warning
-      // flag so the toolbar prompts the user to Publish, and let the
-      // in-memory state above carry the stroke until Publish lands.
-      saveDraft(moduleId, MODEL_KEY, baseFile).then(
-        () => {
-          if (draftQuotaExceeded) setDraftQuotaExceeded(false);
-        },
-        (e) => {
-          if (!draftQuotaExceeded) {
-            // eslint-disable-next-line no-console
-            console.warn(
-              "Map draft exceeded browser storage quota — edits will live in memory only until you Publish.",
-              e,
-            );
-            setDraftQuotaExceeded(true);
-          }
-        },
-      );
+      void saveDraft(moduleId, MODEL_KEY, baseFile);
     };
-  }, [state, moduleId, mapId, draftQuotaExceeded]);
+  }, [state, moduleId, mapId]);
 
   // Sync the fog-of-war ref from the map record (default on; only an
   // explicit `false` disables it) so the sim-mode preview matches how
@@ -4345,60 +4304,9 @@ normalizeNpcBehavior(npc?.behavior) === "dance"
   };
 
   // ── Mutators outside paint flow ─────────────────────────────────
-  /**
-   * Persist a full updated maps.json baseFile. Tries the local draft
-   * first; on QuotaExceededError, falls back to writing straight to
-   * disk via the publish server (and clears any pre-existing draft)
-   * so single-shot operations like Delete map or Save properties
-   * keep working once the module has outgrown the ~5MB browser cap.
-   * Returns `{ publishedDirectly }` so callers can react (e.g. clear
-   * the local quota-warning flag once we've persisted to disk).
-   */
-  const persistMapsFileWithFallback = async (
-    baseFile: Record<string, unknown>,
-  ): Promise<{ publishedDirectly: boolean }> => {
-    try {
-      await saveDraft(moduleId, MODEL_KEY, baseFile);
-      return { publishedDirectly: false };
-    } catch (storageErr) {
-      if (publishAvailable !== true) {
-        throw new Error(
-          `Couldn't save to browser draft: ${
-            storageErr instanceof Error
-              ? storageErr.message
-              : String(storageErr)
-          }. Start the publish server to save directly to disk.`,
-        );
-      }
-      const res = await publishItems([
-        {
-          kind: "model",
-          moduleId,
-          modelKey: MODEL_KEY,
-          fileName: "maps.json",
-          content: baseFile,
-        },
-      ]);
-      const r0 = res.results[0];
-      if (!r0 || !r0.ok) {
-        throw new Error(
-          `Couldn't save to browser draft (${
-            storageErr instanceof Error
-              ? storageErr.message
-              : String(storageErr)
-          }) and direct publish also failed: ${r0?.error ?? "unknown error"}.`,
-        );
-      }
-      // Clear any pre-existing draft so the next load picks up the
-      // freshly-published file.
-      discardDraft(moduleId, MODEL_KEY);
-      return { publishedDirectly: true };
-    }
-  };
-
   /** Delete the current map from the module's maps file. Writes the
    *  pruned file as a draft + navigates back to the maps browse view.
-   *  The user can still Publish or Discard afterward. */
+   *  The user can still Save or Discard afterward. */
   const onDeleteMap = async () => {
     if (typeof window === "undefined") return;
     if (state.kind !== "ok") return;
@@ -4418,7 +4326,7 @@ normalizeNpcBehavior(npc?.behavior) === "dance"
       : [];
     baseFile.maps = list;
     try {
-      await persistMapsFileWithFallback(baseFile);
+      await saveDraft(moduleId, MODEL_KEY, baseFile);
     } catch (e) {
       window.alert(
         `Couldn't delete map: ${e instanceof Error ? e.message : String(e)}`,
@@ -4536,9 +4444,8 @@ normalizeNpcBehavior(npc?.behavior) === "dance"
     if (idx >= 0) list[idx] = updatedMap;
     else list.push(updatedMap);
     baseFile.maps = list;
-    let result: { publishedDirectly: boolean };
     try {
-      result = await persistMapsFileWithFallback(baseFile);
+      await saveDraft(moduleId, MODEL_KEY, baseFile);
     } catch (e) {
       window.alert(
         `Couldn't save map properties: ${
@@ -4551,11 +4458,7 @@ normalizeNpcBehavior(npc?.behavior) === "dance"
       ...state,
       mapRecord: updatedMap,
       ownFile: baseFile,
-      isDraft: !result.publishedDirectly,
     });
-    if (result.publishedDirectly && draftQuotaExceeded) {
-      setDraftQuotaExceeded(false);
-    }
     setEditingMapAttrs(false);
   };
 
@@ -4598,7 +4501,7 @@ normalizeNpcBehavior(npc?.behavior) === "dance"
    *  plates across all maps (inherited maps with such refs are
    *  materialized into the module's own file, where they already win
    *  the merge), and party.json's start_position via its own draft.
-   *  Persists through the same draft/publish fallback as every other
+   *  Persists through the same draft as every other
    *  map edit, then swaps the live grid + state so the scene remounts
    *  at the new dimensions (the mount effect keys on width/height). */
   const onResizeMap = async (edges: ResizeEdges) => {
@@ -4689,7 +4592,7 @@ normalizeNpcBehavior(npc?.behavior) === "dance"
       (list.find((m) => m.id === mapId) as MapRecord | undefined) ?? resized;
 
     try {
-      await persistMapsFileWithFallback(baseFile);
+      await saveDraft(moduleId, MODEL_KEY, baseFile);
     } catch (e) {
       window.alert(
         `Couldn't save resized map: ${
@@ -4754,50 +4657,8 @@ normalizeNpcBehavior(npc?.behavior) === "dance"
       ...state,
       mapRecord: updated,
       ownFile: baseFile,
-      isDraft: hasDraft(moduleId, MODEL_KEY),
     });
     setResizingMap(false);
-  };
-
-  const onDiscardDraft = () => {
-    if (typeof window === "undefined") return;
-    if (!hasDraft(moduleId, MODEL_KEY)) return;
-    if (
-      !window.confirm(discardDraftConfirmMessage("maps.json"))
-    )
-      return;
-    discardDraft(moduleId, MODEL_KEY);
-    window.location.reload();
-  };
-
-  const onPublish = async () => {
-    if (state.kind !== "ok" || !state.ownFile) return;
-    setPublishing(true);
-    try {
-      const res = await publishItems([
-        {
-          kind: "model",
-          moduleId,
-          modelKey: MODEL_KEY,
-          fileName: "maps.json",
-          content: state.ownFile,
-        },
-      ]);
-      const r = res.results[0];
-      if (!r.ok) {
-        window.alert(`Publish failed: ${r.error}`);
-        return;
-      }
-      discardDraft(moduleId, MODEL_KEY);
-      setState({ ...state, isDraft: false });
-      if (draftQuotaExceeded) setDraftQuotaExceeded(false);
-    } catch (e) {
-      window.alert(
-        `Publish error: ${e instanceof Error ? e.message : String(e)}`,
-      );
-    } finally {
-      setPublishing(false);
-    }
   };
 
   // ── Derived ─────────────────────────────────────────────────────
@@ -4836,7 +4697,7 @@ normalizeNpcBehavior(npc?.behavior) === "dance"
     );
   }
 
-  const { palette, mapRecord, isDraft } = state;
+  const { palette, mapRecord } = state;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -5093,38 +4954,6 @@ normalizeNpcBehavior(npc?.behavior) === "dance"
           ) : (
             <span className="text-[13px] text-ember/80">no brush</span>
           )}
-          {isDraft ? (
-            <span className="rounded bg-ember/30 px-2 py-0.5 text-[13px] text-parchment/90">
-              draft
-            </span>
-          ) : null}
-          {draftQuotaExceeded ? (
-            <span
-              className="rounded border border-ember/60 bg-ember/20 px-2 py-0.5 text-[13px] text-ember"
-              title="This module's maps.json is too large to keep in browser local storage. Your latest edits live in memory only — click Publish to write them straight to disk."
-            >
-              draft full — Publish to save
-            </span>
-          ) : null}
-          {isDraft ? (
-            <button
-              type="button"
-              onClick={onDiscardDraft}
-              className="rounded border border-parchment/20 px-2 py-0.5 text-[13px] text-parchment/85 hover:bg-ink/40"
-            >
-              Discard
-            </button>
-          ) : null}
-          {isDraft && publishAvailable === true ? (
-            <button
-              type="button"
-              onClick={onPublish}
-              disabled={publishing}
-              className="rounded border border-ember/60 bg-ember/30 px-2 py-0.5 text-[13px] text-parchment hover:bg-ember/50 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {publishing ? "Publishing…" : "Publish"}
-            </button>
-          ) : null}
           <button
             type="button"
             onClick={onDeleteMap}

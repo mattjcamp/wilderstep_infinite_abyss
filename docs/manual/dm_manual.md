@@ -22,7 +22,7 @@ This manual is a living document. Right now it is deliberately sparse — the bo
   - [The Building Blocks of an Adventure](#the-building-blocks-of-an-adventure)
   - [Quest Steps at a Glance](#quest-steps-at-a-glance)
   - [Dungeons: Generated or Hand-Painted](#dungeons-generated-or-hand-painted)
-  - [The Author's Loop: Edit, Test, Publish](#the-authors-loop-edit-test-publish)
+  - [The Author's Loop: Edit, Save, Test](#the-authors-loop-edit-save-test)
   - [Where to Go Next](#where-to-go-next)
 
 ---
@@ -57,7 +57,7 @@ The rest of this manual is, for now, a single **Getting Started** chapter that o
 
 ## Getting Started
 
-Wilderstep's authoring toolset is built around one central idea: you assemble an adventure as a **module** that inherits from a shared baseline and overrides only what it needs. Understand that idea and the rest of the toolset falls into place. This chapter walks you from signing in, through the module and inheritance model, to the loop of editing, testing, and publishing your work.
+Wilderstep's authoring toolset is built around one central idea: you assemble an adventure as a **module** that inherits from a shared baseline and overrides only what it needs. Understand that idea and the rest of the toolset falls into place. This chapter walks you from signing in, through the module and inheritance model, to the loop of editing, saving, and testing your work.
 
 ### Entering Dungeon Master Mode
 
@@ -134,13 +134,13 @@ You can build a dungeon two ways.
 
 **Hand-painted dungeons** are ordinary maps you draw tile by tile, for set pieces that need an exact layout. The **Generate Dungeon Maps** tool in the Maps editor gives you a head start: it runs the generator once and saves each floor as a regular, editable map with the stairs between floors and the encounters already wired (you connect the entrance and the bottom floor's stairs yourself), so you can polish it by hand. Remember that hand-painted maps are maps, not generated dungeons, so they don't count toward `clear_dungeon` steps or the clear bonus.
 
-### The Author's Loop: Edit, Test, Publish
+### The Author's Loop: Edit, Save, Test
 
 Authoring in Wilderstep is iterative. The rhythm looks like this:
 
-1. **Edit.** Open a content type in the Editor and make a change — add a monster, place it in an encounter, write a quest step that hunts it. Your work-in-progress is held as a draft so you can experiment freely before committing.
-2. **Test.** Play your adventure to see the change in context. The Editor includes tools for trying out battles and dungeons in isolation, so you can check an encounter's balance or a map's flow without replaying your whole adventure to reach it. To preview the main-quest ending against your current save, open the play screen with `?finale` added to its address.
-3. **Publish.** When a change is ready, publish it. Publishing writes your module's records out as the live version and refreshes the catalog so the adventure — and your update to it — is available to play.
+1. **Edit.** Open a content type in the Editor and make a change — add a monster, place it in an encounter, write a quest step that hunts it. Your unsaved changes are kept in the browser, and two buttons appear at the top of the left toolbar: **Save** and **Discard**. They cover everything you've changed in the module, on every screen.
+2. **Save.** Press Save to write the changes to your module, which is what the game plays. Press Discard to go back to the last save.
+3. **Test.** Play your adventure to see the change in context. The Editor includes tools for trying out battles and dungeons in isolation, so you can check an encounter's balance or a map's flow without replaying your whole adventure to reach it. To preview the main-quest ending against your current save, open the play screen with `?finale` added to its address.
 
 Then you go back to step one. Most of building an adventure is small loops like this: a change, a playtest, a tweak.
 

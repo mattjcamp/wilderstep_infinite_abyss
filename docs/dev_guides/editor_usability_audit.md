@@ -182,10 +182,9 @@ browses, and the Map Editor:
   thing and states the draft-vs-published consequence; the
   previously consequence-free confirms (dungeon levels, quest
   steps) now carry it too.
-- `discardDraftConfirmMessage` — one phrasing for every model file.
-- `DraftBanner` — the standard unpublished-draft bar ("the game
-  plays published files; press Publish") rendered under the header
-  of every draft-bearing browse.
+- Since 2026-12-30 every per-screen draft badge, banner, Publish and
+  Discard control is gone: `SaveToolbar` (left toolbar) shows Save and
+  Discard for the whole module when anything in it has changed.
 Remaining (niche, untouched): ModulePicker's module-delete confirm
 (intentionally multi-bullet — different semantics), LibrariesPanel's
 manifest discard, PartyBrowse (no draft lifecycle of its own).

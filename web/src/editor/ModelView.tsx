@@ -39,15 +39,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
 import {
-  DraftBanner,
   deleteRecordConfirmMessage,
-  discardDraftConfirmMessage,
 } from "./editorShell";
 import { RecordSummary } from "./RecordSummary";
 import {
-  discardDraft,
   downloadJson,
-  hasDraft,
   loadDraft,
   saveDraft,
 } from "@/data_model/draft";
@@ -61,7 +57,6 @@ import {
 } from "@/data_model/models";
 import { singularModelLabel } from "@/data_model/models";
 import type { LibraryCatalogEntry } from "@/data_model/ModuleSource";
-import { publishItems } from "@/data_model/publishClient";
 import { RecordForm } from "./RecordForm";
 import { normalizeTags } from "./recordTags";
 import {
@@ -74,7 +69,6 @@ import {
   getSpriteFieldConfig,
   resolveSpritePath,
 } from "./spriteFields";
-import { usePublishServer } from "./usePublishServer";
 
 type Record_ = Record<string, unknown>;
 
@@ -262,14 +256,12 @@ export function ModelView({
   modelKey: ModelKey;
 }) {
   const def = MODELS[modelKey];
-  const { available: publishAvailable } = usePublishServer();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   // `&id=` opens one record (links from Adventures).
   const linkedId = useSearchParams().get("id");
   const [openId, setOpenId] = useState<string | null>(linkedId);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [publishing, setPublishing] = useState(false);
   /** Tag-section collapse state for models that group by tag (the Tile
    *  Palette today). Seeded to ALL collapsed on first load of a grouped
    *  model (see `seededCollapseFor` below) so the screen opens as a
@@ -349,7 +341,6 @@ export function ModelView({
   const derived = useMemo(() => {
     if (state.kind !== "ok") return null;
     const { layers, ownDraft } = state;
-    const isDraft = ownDraft !== null;
     const ownEffective: Record_ | null = ownDraft ?? layers.ownFile;
     const displayedFull = mergeModel(
       def.collectionKey,
@@ -368,7 +359,6 @@ export function ModelView({
       else if (inheritedRec != null) singletonProvenance = "inherited";
       else singletonProvenance = null;
       return {
-        isDraft,
         ownEffective,
         displayedSingleton: displayedRec,
         inheritedSingleton: inheritedRec,
@@ -416,7 +406,6 @@ export function ModelView({
     }
 
     return {
-      isDraft,
       ownEffective,
       displayedSingleton: null,
       inheritedSingleton: null,
@@ -489,76 +478,11 @@ export function ModelView({
     saveOwn(updated);
   };
 
-  const onDiscardDraft = () => {
-    if (!hasDraft(moduleId, modelKey)) return;
-    if (
-      typeof window !== "undefined" &&
-      !window.confirm(discardDraftConfirmMessage(def.fileName))
-    ) {
-      return;
-    }
-    discardDraft(moduleId, modelKey);
-    setState((s) =>
-      s.kind === "ok" ? { ...s, ownDraft: null } : s,
-    );
-    setEditingId(null);
-    setCreating(false);
-  };
-
   const onExport = () => {
     if (state.kind !== "ok" || !derived) return;
     const payload = derived.ownEffective;
     if (payload === null) return; // nothing to export
     downloadJson(def.fileName, payload);
-  };
-
-  const onPublish = async () => {
-    if (state.kind !== "ok" || !derived) return;
-    const payload = derived.ownEffective;
-    if (payload === null) return;
-    setPublishing(true);
-    try {
-      const res = await publishItems([
-        {
-          kind: "model",
-          moduleId,
-          modelKey,
-          fileName: def.fileName,
-          content: payload,
-        },
-      ]);
-      const result = res.results[0];
-      if (!result.ok) {
-        window.alert(`Publish failed: ${result.error}`);
-        return;
-      }
-      // Successful write — clear the draft so the editor reloads from
-      // the on-disk file we just wrote. Re-fetch via the source so
-      // the layered view reflects the new ownFile.
-      discardDraft(moduleId, modelKey);
-      const src = getEditorModuleSource();
-      const fresh = await src.loadModelLayers(moduleId, modelKey);
-      setState((s) =>
-        s.kind === "ok"
-          ? {
-              ...s,
-              layers: {
-                inherited: (fresh.inherited as Record_ | null) ?? null,
-                ownFile: (fresh.ownFile as Record_ | null) ?? null,
-                parentId: fresh.parentId,
-                usedLibraryIds: fresh.usedLibraryIds ?? [],
-              },
-              ownDraft: null,
-            }
-          : s,
-      );
-    } catch (e) {
-      window.alert(
-        `Publish error: ${e instanceof Error ? e.message : String(e)}`,
-      );
-    } finally {
-      setPublishing(false);
-    }
   };
 
   // ── render ────────────────────────────────────────────────────────
@@ -761,14 +685,11 @@ export function ModelView({
       <Header
         def={def}
         counts={derived.counts}
-        isDraft={derived.isDraft}
         isSingleton={def.collectionKey === null}
         parentId={state.layers.parentId}
         usedLibraryIds={state.layers.usedLibraryIds}
         showProvenance={showProvenance}
         canExport={canExport}
-        canPublish={canExport && publishAvailable === true && derived.isDraft}
-        publishing={publishing}
         onAdd={
           def.collectionKey === null || def.readOnlyNote
             ? undefined
@@ -778,11 +699,8 @@ export function ModelView({
                 setOpenId(null);
               }
         }
-        onDiscardDraft={derived.isDraft ? onDiscardDraft : undefined}
         onExport={onExport}
-        onPublish={onPublish}
       />
-      {derived.isDraft ? <DraftBanner /> : null}
       {def.readOnlyNote ? (
         <p className="mt-3 rounded border border-sky-400/30 bg-sky-950/30 px-3 py-2 text-sm text-parchment/85">
           <span className="mr-1.5 font-semibold text-sky-200">Read only.</span>
@@ -1347,33 +1265,23 @@ function ProvenanceBadge({ kind }: { kind: RowProvenance }) {
 function Header({
   def,
   counts,
-  isDraft,
   isSingleton,
   parentId,
   usedLibraryIds,
   showProvenance,
   canExport,
-  canPublish,
-  publishing,
   onAdd,
-  onDiscardDraft,
   onExport,
-  onPublish,
 }: {
   def: (typeof MODELS)[ModelKey];
   counts: { total: number; inherited: number; overridden: number; own: number };
-  isDraft: boolean;
   isSingleton: boolean;
   parentId?: string;
   usedLibraryIds: string[];
   showProvenance: boolean;
   canExport: boolean;
-  canPublish: boolean;
-  publishing: boolean;
   onAdd?: () => void;
-  onDiscardDraft?: () => void;
   onExport: () => void;
-  onPublish: () => void;
 }) {
   return (
     <header className="flex flex-wrap items-baseline justify-between gap-3">
@@ -1420,11 +1328,6 @@ function Header({
           ) : null}
           <span className="text-parchment/60">·</span>
           <span>{def.fileName}</span>
-          {isDraft ? (
-            <span className="rounded bg-ember/30 px-2 py-0.5 text-[13px] text-parchment/90">
-              draft active
-            </span>
-          ) : null}
         </div>
       </div>
       <div className="flex items-center gap-2">
@@ -1435,15 +1338,6 @@ function Header({
             className="rounded border border-parchment/30 px-3 py-1 text-sm text-parchment/90 hover:bg-ink/40"
           >
             + New {singularModelLabel(def.key)}
-          </button>
-        ) : null}
-        {onDiscardDraft ? (
-          <button
-            type="button"
-            onClick={onDiscardDraft}
-            className="rounded border border-parchment/20 px-3 py-1 text-sm text-parchment/85 hover:bg-ink/40"
-          >
-            Discard draft
           </button>
         ) : null}
         {def.readOnlyNote ? null : (
@@ -1461,17 +1355,6 @@ function Header({
           ⬇ Export
         </button>
         )}
-        {canPublish && !def.readOnlyNote ? (
-          <button
-            type="button"
-            onClick={onPublish}
-            disabled={publishing}
-            title="Write this model's overlay directly to disk via the local publish-server."
-            className="rounded border border-ember/60 bg-ember/30 px-3 py-1 text-sm text-parchment hover:bg-ember/50 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {publishing ? "Publishing…" : "Publish"}
-          </button>
-        ) : null}
       </div>
     </header>
   );

@@ -11,12 +11,10 @@
  * generation should move to a build script next to build-module-index.mjs.
  *
  * Editor integration — selecting a sprite reveals a side panel with:
- *   - Path display + a Drafted pip when localStorage has a working copy.
+ *   - Path display + a note when it has unsaved changes.
  *   - Edit       → opens the PixelEditor inline.
  *   - Copy       → duplicates the sprite to a new filename in the same
  *                  category, landing as a draft.
- *   - Delete     → clears any draft (the on-disk PNG is untouched —
- *                  the browser can't reach the filesystem).
  *   - New Sprite → header-level action that opens a blank canvas at
  *                  the requested path; the author paints + saves.
  */
@@ -25,11 +23,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useEditorModuleId } from "./editorShell";
 import {
   copySpriteDraft,
-  discardSpriteDraft,
   hasSpriteDraft,
   listSpriteDrafts,
   loadSpriteDraft,
 } from "@/data_model/spriteDraft";
+import { useAfterSave } from "./SaveToolbar";
 import { PixelEditor } from "./PixelEditor";
 import {
   SpriteFolderTree,
@@ -105,6 +103,12 @@ export function SpriteView() {
     setDraftedPaths(new Set(listSpriteDrafts(moduleId)));
   }, [moduleId]);
 
+  // Saved sprites are files now: list them, and draw the new art.
+  useAfterSave(() => {
+    refreshDrafts();
+    void fetchSpriteCatalog().then((index: SpriteIndex) => setState({ kind: "ok", index }), () => undefined);
+  });
+
   if (state.kind === "loading") {
     return <p className="p-4 text-parchment/80">Loading sprites…</p>;
   }
@@ -154,7 +158,7 @@ export function SpriteView() {
             · from <code className="text-parchment/80">modules/{"<module>"}/sprites/</code>
             {draftedPaths.size > 0 ? (
               <span className="ml-2 text-amber-300/80">
-                · {draftedPaths.size} drafted
+                · {draftedPaths.size} unsaved
               </span>
             ) : null}
           </p>
@@ -245,11 +249,6 @@ export function SpriteView() {
               setPanel({ kind: "edit", path: toPath, startBlank: false });
             }
           }}
-          onDelete={(path) => {
-            discardSpriteDraft(moduleId, path);
-            refreshDrafts();
-            setPanel(null);
-          }}
           refreshDrafts={refreshDrafts}
           // Force-rerender the in-panel thumbnail whenever drafts
           // change on the wider page.
@@ -332,7 +331,8 @@ function Thumbnail({
   const src = useMemo(() => {
     void version; // dep — recompute when bumped
     const draft = loadSpriteDraft(moduleId, path);
-    return draft ?? spriteUrl(path);
+    // The browser would keep showing a saved sprite's old picture.
+    return draft ?? `${spriteUrl(path)}${version ? `?v=${version}` : ""}`;
   }, [moduleId, path, version]);
   return (
     <img
@@ -354,7 +354,6 @@ interface SidePanelProps {
   onClose: () => void;
   onEdit: (path: string) => void;
   onCopy: (fromPath: string, toPath: string) => void;
-  onDelete: (path: string) => void;
   refreshDrafts: () => void;
 }
 
@@ -366,7 +365,6 @@ function SidePanel({
   onClose,
   onEdit,
   onCopy,
-  onDelete,
   refreshDrafts,
 }: SidePanelProps) {
   if (mode.kind === "edit") {
@@ -388,8 +386,7 @@ function SidePanel({
           moduleId={moduleId}
           path={mode.path}
           startBlank={mode.startBlank}
-          onSaved={refreshDrafts}
-          onDiscarded={refreshDrafts}
+          onEdited={refreshDrafts}
         />
       </div>
     );
@@ -411,7 +408,7 @@ function SidePanel({
         </code>
         {drafted ? (
           <div className="mt-1 text-[13px] text-amber-300/90">
-            Drafted — localStorage copy is shadowing the on-disk PNG.
+            Changed, not saved yet.
           </div>
         ) : null}
         <div className="mt-2 text-[13px] text-parchment/70">
@@ -430,23 +427,6 @@ function SidePanel({
             sourcePath={mode.path}
             onCopy={(toPath) => onCopy(mode.path, toPath)}
           />
-          <button
-            type="button"
-            onClick={() => {
-              if (
-                window.confirm(
-                  `Discard the draft for ${mode.path}? The on-disk PNG stays untouched.`,
-                )
-              ) {
-                onDelete(mode.path);
-              }
-            }}
-            className="rounded border border-parchment/20 px-3 py-1 text-sm text-parchment/80 hover:bg-ink/40"
-            disabled={!drafted}
-            title={drafted ? undefined : "No draft to delete."}
-          >
-            Delete draft
-          </button>
           <button
             type="button"
             onClick={onClose}

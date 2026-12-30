@@ -81,7 +81,7 @@ export function DungeonSimLauncher({ moduleId }: { moduleId: string }) {
   const [createState, setCreateState] = useState<
     | { kind: "idle" }
     | { kind: "working" }
-    | { kind: "done"; mapIds: string[]; groupTag: string; publishedDirectly: boolean }
+    | { kind: "done"; mapIds: string[]; groupTag: string; }
     | { kind: "error"; message: string }
   >({ kind: "idle" });
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -115,8 +115,7 @@ export function DungeonSimLauncher({ moduleId }: { moduleId: string }) {
   >(() => new Map());
 
   // Load the dungeons catalog (no draft awareness — we read the
-  // published file). Authors who want to iterate on a draft hit
-  // Publish first; this matches the rest of the simulator pages.
+  // saved file). Authors who want to try an edit press Save first; this matches the rest of the simulator pages.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -400,11 +399,7 @@ export function DungeonSimLauncher({ moduleId }: { moduleId: string }) {
             <span className="text-parchment/85">
               Created {createState.mapIds.length} map
               {createState.mapIds.length === 1 ? "" : "s"} tagged{" "}
-              <span className="font-mono">{createState.groupTag}</span>
-              {createState.publishedDirectly
-                ? " (written to disk)"
-                : " (saved to the maps draft)"}
-              .{" "}
+              <span className="font-mono">{createState.groupTag}</span>. Press Save in the left toolbar to keep them.{" "}
               <Link
                 href={editorMapHref(moduleId, createState.mapIds[0])}
                 className="text-amber-200 underline decoration-dotted hover:text-parchment"

@@ -43,24 +43,20 @@ import {
 import { oldBeats, questsFromAdventures, slug } from "@/adventures/beats";
 import { withSpot } from "@/adventures/placing";
 import { aboutPerson } from "@/play/adventurePlaces";
-import { discardDraft, hasDraft, loadDraft } from "@/data_model/draft";
-import { MODELS } from "@/data_model/models";
+import { trackDraftWork } from "@/data_model/draft";
 import { inheritedRecords } from "@/data_model/ownRecords";
-import { publishItems, type PublishItem } from "@/data_model/publishClient";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
 import { records, storyInputFromModule, type StoryGraph, type StoryInput } from "@/story/derive";
 import { planMakeReal } from "@/story/makeReal";
 import { editDraftRecords, loadModuleWithDrafts } from "@/story/questEdits";
-import { STORY_DRAFT_KEY, STORY_FILE, storyHasDraft } from "@/story/storyFile";
 import { btn, CREATE_AS, Field, input, LinkPicker, panel, small, str, Text, Thumb, type CreateRecord, type Rec } from "./adventureForms";
 import { BeatEditor } from "./BeatEditor";
 import { PersonPlace } from "./PersonPlace";
 import { GoalPlace } from "./SpotPicker";
 import { StoryBoard, type StoryBoardScope } from "./StoryBoard";
-import { deleteRecordConfirmMessage, discardDraftConfirmMessage, DraftBanner } from "./editorShell";
+import { deleteRecordConfirmMessage } from "./editorShell";
 import { editorMapHref, editorModelHref, editorStorySimHref } from "./moduleRoutes";
 import { effectiveTagOrder } from "./mapTags";
-import { usePublishServer } from "./usePublishServer";
 
 type Tab = AdventureCheck["tab"] | "storyboard";
 /** Files this page may write: "Create" in a link picker makes the
@@ -100,7 +96,6 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
   const params = useSearchParams();
   const openId = params.get("id") ?? "";
   const tab = (["overview", "storyboard", "beats", "cast"].includes(params.get("tab") ?? "") ? params.get("tab") : "overview") as Tab;
-  const { available: canPublish } = usePublishServer();
   const beatId = params.get("beat") ?? "";
   const [base, setData] = useState<StoryInput | null>(null);
   const [mapTagOrder, setMapTagOrder] = useState<string[]>([]);
@@ -108,20 +103,11 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
   const [monsters, setMonsters] = useState<Rec[]>([]);
   const [inheritedIds, setInheritedIds] = useState<ReadonlySet<string>>(new Set());
   const [firstTile, setFirstTile] = useState<Rec | undefined>(undefined);
-  const [drafts, setDrafts] = useState<EditedModel[]>([]);
-  const [drawn, setDrawn] = useState(false);
-  // Bumped to make the storyboard re-read its files (after Publish).
-  const [boardRev, setBoardRev] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   // Draft writes run one after another: each reads the draft the last
   // one wrote.
   const queue = useRef<Promise<void>>(Promise.resolve());
 
-  const readDrafts = () => {
-    setDrafts(EDITED.filter((k) => hasDraft(moduleId, k)));
-    setDrawn(storyHasDraft(moduleId));
-  };
   const load = async () => {
     const [m, layers] = await Promise.all([loadModuleWithDrafts(moduleId), getEditorModuleSource().loadModelLayers(moduleId, "adventures")]);
     setData(storyInputFromModule(m.data));
@@ -130,7 +116,6 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
     setInheritedIds(new Set(inheritedRecords(layers.inherited, "adventures").map((r) => str(r.id))));
     setFirstTile(records(m.data, "map_tiles")[0]);
     setMapTagOrder(effectiveTagOrder(m.data.maps));
-    readDrafts();
   };
   useEffect(() => {
     let cancelled = false;
@@ -155,10 +140,8 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
   const edit: Ctx["edit"] = (model, fn) => {
     if (model === "adventures") setRaw(fn);
     else setData((d) => d && { ...d, [model]: fn(d[model]) });
-    queue.current = queue.current
-      .then(() => editDraftRecords(moduleId, model, fn))
-      .then(readDrafts)
-      .catch((e) => window.alert(`Couldn't save the draft: ${e instanceof Error ? e.message : String(e)}`));
+    queue.current = trackDraftWork(queue.current.then(() => editDraftRecords(moduleId, model, fn)))
+      .catch((e) => window.alert(`Couldn't keep that change: ${e instanceof Error ? e.message : String(e)}`));
   };
   const ctx: Ctx = { moduleId, data, monsters, all, graph, mapTagOrder, edit };
   /** Make a record, then hand its link to `use`. */
@@ -177,39 +160,6 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
     const next: Rec = { id, name, kind, beats: [], cast: [] };
     edit("adventures", (rs) => [...rs, next]);
     go(id, "overview");
-  };
-
-  const publish = async () => {
-    await queue.current;
-    if (oldBeats(raw).length) return window.alert("Not published: some beats can't be read. Restore adventures.json from git first.");
-    const files = [
-      ...EDITED.filter((k) => hasDraft(moduleId, k)).map((key) => ({ key: key as string, fileName: MODELS[key].fileName })),
-      ...(storyHasDraft(moduleId) ? [{ key: STORY_DRAFT_KEY, fileName: STORY_FILE }] : []),
-    ];
-    if (!window.confirm(`Publish these files of ${moduleId}?\n\n${files.map((f) => f.fileName).join("\n")}\n\nThis includes any unpublished changes made to them on other pages.`)) return;
-    setBusy(true);
-    try {
-      const items: PublishItem[] = [];
-      for (const f of files) items.push({ kind: "model", moduleId, modelKey: f.key, fileName: f.fileName, content: await loadDraft(moduleId, f.key) });
-      const { results } = await publishItems(items);
-      results.forEach((r, i) => r.ok && discardDraft(moduleId, files[i].key));
-      const failed = results.flatMap((r, i) => (r.ok ? [] : [`${files[i].fileName}: ${r.error}`]));
-      await load();
-      setBoardRev((n) => n + 1);
-      if (failed.length) window.alert(`Couldn't publish:\n${failed.join("\n")}`);
-    } catch (e) {
-      window.alert(`Publish error: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const discard = async () => {
-    if (!window.confirm(discardDraftConfirmMessage("adventures.json"))) return;
-    await queue.current;
-    discardDraft(moduleId, "adventures");
-    await load();
-    setBoardRev((n) => n + 1);
   };
 
   const unread = oldBeats(raw);
@@ -231,14 +181,11 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
           <button type="button" className={btn} disabled={inheritedIds.has(a.id)} onClick={remove}
             title={inheritedIds.has(a.id) ? "It comes from another module: delete it there" : undefined}>Delete</button>
         ) : null}
-        {drafts.includes("adventures") ? <button type="button" className={btn} onClick={() => void discard()}>Discard draft</button> : null}
-        {canPublish && (drafts.length || drawn) ? <button type="button" className={`${btn} bg-ember/40`} disabled={busy} onClick={() => void publish()}>{busy ? "Publishing…" : "Publish"}</button> : null}
       </header>
-      {drafts.length || drawn ? <DraftBanner /> : null}
       {unread.length ? (
         <p role="alert" className="mt-2 rounded border border-ember/60 bg-ember/25 px-3 py-2 text-sm text-parchment">
-          <strong>{unread.length} beat{unread.length === 1 ? "" : "s"} can’t be read.</strong> This module’s published adventures.json was written by an
-          older version of this screen, and the game doesn’t have these goals either: {unread.join(", ")}. Restore the file from git before you edit or publish here.
+          <strong>{unread.length} beat{unread.length === 1 ? "" : "s"} can’t be read.</strong> This module’s adventures.json was written by an
+          older version of this screen, and the game doesn’t have these goals either: {unread.join(", ")}. Restore the file from git before you edit or save here.
         </p>
       ) : null}
       {a && beat ? (
@@ -257,9 +204,10 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
       ) : a ? (
         <Detail key={a.id} a={a} tab={tab} checks={checks.get(a.id) ?? []} go={(t, b) => go(a.id, t, b)} createRecord={createRecord} ctx={ctx}
           board={{
-            rev: boardRev,
             settled: () => queue.current,
-            onChanged: (what) => (what === "story" ? readDrafts() : void load().catch((e) => setError(String(e)))),
+            onChanged: (what) => {
+              if (what === "records") void load().catch((e) => setError(String(e)));
+            },
           }} />
       ) : (
         <List ctx={ctx} checks={checks} missing={openId} open={(id) => go(id)} create={create} inheritedIds={inheritedIds} />
@@ -320,7 +268,7 @@ const editBeatIn = (adventures: Rec[], id: string, fn: (b: Rec) => Rec): Rec[] =
 
 function Detail({ a, tab, checks, go, createRecord, ctx, board }: {
   a: Adventure; tab: Tab; checks: AdventureCheck[]; go: (t: Tab, beat?: string) => void; createRecord: CreateRecord; ctx: Ctx;
-  board: { rev: number } & Pick<StoryBoardScope, "settled" | "onChanged">;
+  board: Pick<StoryBoardScope, "settled" | "onChanged">;
 }) {
   const { data, edit } = ctx;
   const change = (fn: (x: Adventure) => Adventure) => edit("adventures", (rs) => rs.map((r) => (r.id === a.id ? (fn(normalizeAdventure(r)) as unknown as Rec) : r)));
@@ -359,7 +307,7 @@ function Detail({ a, tab, checks, go, createRecord, ctx, board }: {
         {tab === "overview" ? <Overview a={a} change={change} createRecord={createRecord} ctx={ctx} />
           : tab === "beats" ? <Beats a={a} change={change} createRecord={createRecord} ctx={ctx} open={(id) => go("beats", id)} />
           : tab === "storyboard" ? (
-            <StoryBoard key={board.rev} moduleId={ctx.moduleId} scope={{
+            <StoryBoard moduleId={ctx.moduleId} scope={{
               adventure: a,
               all: ctx.all,
               settled: board.settled,

@@ -8,7 +8,7 @@
  *
  * If the server isn't running (the common case for the GH Pages deploy
  * or anyone using the site casually), probePublishServer() returns
- * false and the editor hides the Publish buttons.
+ * false and Save says how to start it.
  */
 
 import { isDemoBuild } from "@/util/demoBuild";

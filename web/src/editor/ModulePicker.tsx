@@ -5,39 +5,23 @@
  * StaticModuleSource and renders a card per module. Clicking a card
  * routes to /editor/[moduleId].
  *
- * Also hosts the "+ New module / library" scaffolding form and the
- * "Export index.json" button when there are pending changes to the
- * modules index (e.g., a newly-created module that hasn't been
- * committed to disk yet).
+ * Also hosts the "+ New module" form. Unsaved changes in any module
+ * show in the Save toolbar on the left (app/editor/page.tsx).
  */
 
-import { STORY_DRAFT_KEY, STORY_FILE } from "@/story/storyFile";
 import { editorModuleHref } from "./moduleRoutes";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
 import {
   discardAllDraftsFor,
-  discardDraft,
-  discardIndexDraft,
-  downloadJson,
-  hasDraft,
-  hasIndexDraft,
-  listDraftKeys,
   loadDraft,
   loadIndexDraft,
   MANIFEST_KEY,
   saveIndexDraft,
 } from "@/data_model/draft";
-import { ALL_MODEL_KEYS, MODELS, type ModelKey } from "@/data_model/models";
-import { oldBeats } from "@/adventures/beats";
-import { loadAdventuresDraft } from "@/story/questEdits";
 import type { ModuleSummary } from "@/data_model/ModuleSource";
-import {
-  deleteModule,
-  publishItems,
-  type PublishItem,
-} from "@/data_model/publishClient";
+import { deleteModule } from "@/data_model/publishClient";
 import { withBasePath } from "@/util/basePath";
 import {
   ModulePropertiesDialog,
@@ -45,6 +29,8 @@ import {
 } from "./ModulePropertiesDialog";
 import { NewModuleForm } from "./NewModuleForm";
 import { saveModuleProperties } from "./moduleProperties";
+import { dropIndexDraftIfSaved, listChanges } from "./saveChanges";
+import { useAfterSave } from "./SaveToolbar";
 import { usePublishServer } from "./usePublishServer";
 import { ownerHandleOf } from "@/data_model/moduleIds";
 
@@ -85,7 +71,7 @@ function ModuleCard({
   onEdit: (m: ModuleSummary) => void;
   onDelete: (m: ModuleSummary) => void;
 }) {
-  const manifestDraft = hasDraft(m.id, MANIFEST_KEY);
+  const changed = listChanges(m.id).some((c) => c.moduleId === m.id);
   // Default / any core module is protected — never deletable from the UI
   // (keeps the inheritance root intact for modules that extend it).
   const isProtected = m.id === "default" || m.role === "core";
@@ -111,9 +97,9 @@ function ModuleCard({
               {m.role}
             </span>
           ) : null}
-          {manifestDraft ? (
+          {changed ? (
             <span className="rounded bg-parchment/20 px-2 py-0.5 text-parchment/90">
-              manifest draft
+              unsaved changes
             </span>
           ) : null}
           <span className="ml-auto uppercase tracking-wide text-parchment/60">
@@ -145,7 +131,7 @@ function ModuleCard({
               onDelete(m);
             }}
             className="rounded border border-parchment/20 bg-ink/60 px-2 py-0.5 text-[13px] text-parchment/80 hover:border-ember/60 hover:bg-ember/30 hover:text-parchment"
-            title="Remove this module from the index and discard its in-browser drafts. The on-disk folder must be deleted manually."
+            title="Remove this module and everything in it."
           >
             Delete
           </button>
@@ -171,14 +157,11 @@ type State =
   | {
       kind: "ok";
       modules: ModuleSummary[];
-      indexDraftActive: boolean;
-      anyDraftActive: boolean;
-      draftCount: number;
     }
   | { kind: "error"; message: string };
 
 export function ModulePicker() {
-  const { available: publishAvailable, handle } = usePublishServer();
+  const { handle } = usePublishServer();
   // Folders start collapsed to draw attention to the player's own work;
   // "My Modules" starts expanded.
   const [collapsed, setCollapsed] = useState<Set<GroupKey>>(
@@ -186,7 +169,6 @@ export function ModulePicker() {
   );
   const [state, setState] = useState<State>({ kind: "loading" });
   const [creating, setCreating] = useState(false);
-  const [publishing, setPublishing] = useState(false);
   /** The module whose Properties dialog is open, or null when no
    *  dialog is mounted. Holds the full summary so the dialog can
    *  seed itself without a second fetch. */
@@ -199,14 +181,9 @@ export function ModulePicker() {
     src
       .list()
       .then((modules) => {
-        const drafts = listDraftKeys();
-        const indexDraftActive = hasIndexDraft();
         setState({
           kind: "ok",
           modules,
-          indexDraftActive,
-          anyDraftActive: drafts.length > 0 || indexDraftActive,
-          draftCount: drafts.length + (indexDraftActive ? 1 : 0),
         });
       })
       .catch((e: unknown) =>
@@ -220,222 +197,7 @@ export function ModulePicker() {
   useEffect(() => {
     refresh();
   }, [refresh]);
-
-  const onExportIndex = async () => {
-    const draft = await loadIndexDraft<unknown>();
-    if (!draft) return;
-    downloadJson("index.json", draft);
-  };
-
-  const onDiscardIndex = () => {
-    if (!hasIndexDraft()) return;
-    if (
-      typeof window !== "undefined" &&
-      !window.confirm(
-        "Discard pending changes to the modules index? Newly-created modules will disappear from the picker (their drafted manifests remain).",
-      )
-    ) {
-      return;
-    }
-    discardIndexDraft();
-    refresh();
-  };
-
-  /** Gather every pending draft + the index draft + any folder
-   *  deletions implied by the draft index → publish payload. */
-  const buildPublishPayload = async (): Promise<{
-    items: PublishItem[];
-    summary: {
-      writes: number;
-      deletes: number;
-      deletedIds: string[];
-      /** Hosted only: built-in modules with browser drafts that the
-       *  hosted API can't accept (they ship with the game and change
-       *  only through a push). Their drafts are kept, not sent. */
-      skippedBuiltIn: string[];
-    };
-  }> => {
-    const items: PublishItem[] = [];
-    const knownModelKeys = new Set<string>(ALL_MODEL_KEYS);
-    const skippedBuiltIn = new Set<string>();
-
-    for (const { moduleId, modelKey } of listDraftKeys()) {
-      // On the hosted site only your own "@handle/…" modules are
-      // writable; built-in modules (default, test, …) and other
-      // players' modules are read-only there and would just come back
-      // as errors, so their drafts stay in the browser.
-      if (IS_REMOTE && (ownerHandleOf(moduleId) === null || ownerHandleOf(moduleId) !== handle)) {
-        skippedBuiltIn.add(moduleId);
-        continue;
-      }
-      const content = modelKey === "adventures" ? await loadAdventuresDraft(moduleId) : await loadDraft<unknown>(moduleId, modelKey);
-      if (content === null || content === undefined) continue;
-      // Beats nothing can read: the Adventures screen says how to fix it.
-      if (modelKey === "adventures" && oldBeats((content as { adventures?: Record<string, unknown>[] }).adventures ?? []).length) continue;
-      if (modelKey === MANIFEST_KEY) {
-        items.push({ kind: "manifest", moduleId, content });
-      } else if (knownModelKeys.has(modelKey)) {
-        const def = MODELS[modelKey as ModelKey];
-        items.push({
-          kind: "model",
-          moduleId,
-          modelKey,
-          fileName: def.fileName,
-          content,
-        });
-      } else if (modelKey === STORY_DRAFT_KEY) {
-        // The Story Board's story.json isn't a data model, but it's
-        // module content: publish it with everything else.
-        items.push({ kind: "model", moduleId, modelKey, fileName: STORY_FILE, content });
-      }
-    }
-
-    const indexDraft = await loadIndexDraft<{ modules?: { id: string }[] }>();
-    if (indexDraft !== null) {
-      items.push({ kind: "index", content: indexDraft });
-    }
-
-    // Deletions: modules on disk but not in the draft index (when
-    // there is a draft index). Skip "default" — server refuses anyway.
-    // Hosted: never — the static index lists built-in modules the
-    // hosted API can't delete, and hosted modules are deleted one at a
-    // time with their own Delete button (onDeleteModule).
-    const deletedIds: string[] = [];
-    if (indexDraft !== null && !IS_REMOTE) {
-      try {
-        const r = await fetch(withBasePath("/modules/index.json"), {
-          cache: "no-store",
-        });
-        if (r.ok) {
-          const onDisk = (await r.json()) as {
-            modules?: { id: string }[];
-          };
-          const draftIds = new Set(
-            (indexDraft.modules ?? []).map((e) => e.id),
-          );
-          for (const entry of onDisk.modules ?? []) {
-            if (
-              entry.id &&
-              entry.id !== "default" &&
-              !draftIds.has(entry.id)
-            ) {
-              deletedIds.push(entry.id);
-              items.push({ kind: "delete-module", moduleId: entry.id });
-            }
-          }
-        }
-      } catch {
-        // No on-disk index — nothing to delete.
-      }
-    }
-
-    return {
-      items,
-      summary: {
-        writes: items.filter((i) => i.kind !== "delete-module").length,
-        deletes: deletedIds.length,
-        deletedIds,
-        skippedBuiltIn: [...skippedBuiltIn],
-      },
-    };
-  };
-
-  const onPublishAll = async () => {
-    if (typeof window === "undefined") return;
-    const { items, summary } = await buildPublishPayload();
-    const builtInNote =
-      summary.skippedBuiltIn.length > 0
-        ? `Edits to modules you can't publish here (${summary.skippedBuiltIn.join(", ")}) ` +
-          `stay in this browser. Built-in modules ship with the game and ` +
-          `can only be changed by editing them locally and pushing to GitHub; ` +
-          `other players' modules can only be published by their owner.`
-        : "";
-    const onlyIndex =
-      IS_REMOTE && items.every((i) => i.kind === "index");
-    if (items.length === 0 || onlyIndex) {
-      window.alert(
-        builtInNote ? `Nothing to publish here.\n\n${builtInNote}` : "No drafts to publish.",
-      );
-      return;
-    }
-    const lines = [
-      `Publish ${summary.writes} file write${summary.writes === 1 ? "" : "s"}` +
-        (summary.deletes
-          ? ` and ${summary.deletes} folder deletion${summary.deletes === 1 ? "" : "s"}`
-          : "") +
-        "?",
-      "",
-      IS_REMOTE
-        ? "This publishes your modules to the hosted site."
-        : "This will write directly to web/public/modules/.",
-    ];
-    if (builtInNote) {
-      lines.push("");
-      lines.push(builtInNote);
-    }
-    if (summary.deletes > 0) {
-      lines.push("");
-      lines.push(`Folders to delete: ${summary.deletedIds.join(", ")}`);
-    }
-    if (!window.confirm(lines.join("\n"))) return;
-
-    setPublishing(true);
-    try {
-      const res = await publishItems(items);
-      // Clear drafts for items that succeeded.
-      for (const r of res.results) {
-        if (!r.ok) continue;
-        const it = r.item;
-        if (it.kind === "manifest") discardDraft(it.moduleId, MANIFEST_KEY);
-        else if (it.kind === "model") discardDraft(it.moduleId, it.modelKey);
-        else if (it.kind === "index") discardIndexDraft();
-        else if (it.kind === "delete-module")
-          discardAllDraftsFor(it.moduleId);
-      }
-      const failures = res.results.filter((r) => !r.ok);
-      if (failures.length > 0) {
-        const detail = failures
-          .map((f) => {
-            const it = f.item;
-            const idPart =
-              "moduleId" in it && it.moduleId
-                ? `${it.moduleId} `
-                : "";
-            return `• ${idPart}(${it.kind}): ${f.error}`;
-          })
-          .join("\n");
-        window.alert(`Some items failed:\n${detail}`);
-      }
-      refresh();
-    } catch (e) {
-      window.alert(
-        `Publish error: ${e instanceof Error ? e.message : String(e)}`,
-      );
-    } finally {
-      setPublishing(false);
-    }
-  };
-
-  const onDiscardAll = () => {
-    if (typeof window === "undefined") return;
-    const drafts = listDraftKeys();
-    const indexActive = hasIndexDraft();
-    const total = drafts.length + (indexActive ? 1 : 0);
-    if (total === 0) {
-      window.alert("No drafts to discard.");
-      return;
-    }
-    const ok = window.confirm(
-      `Discard ${total} pending draft${total === 1 ? "" : "s"}? ` +
-        `This wipes every uncommitted change in your browser and cannot be undone.`,
-    );
-    if (!ok) return;
-    for (const { moduleId, modelKey } of drafts) {
-      discardDraft(moduleId, modelKey);
-    }
-    if (indexActive) discardIndexDraft();
-    refresh();
-  };
+  useAfterSave(refresh);
 
   const onDeleteModule = async (m: ModuleSummary) => {
     if (typeof window === "undefined") return;
@@ -444,10 +206,10 @@ export function ModulePicker() {
       // Hosted: a real, ownership-enforced server delete — removes the
       // module's files AND its catalog entry. (The local index-draft
       // flow below only edits an in-browser index; it can't remove a
-      // hosted module, so "Publish all" would just bring it back.)
+      // hosted module.)
       const ok = window.confirm(
         `Delete module "${m.title ?? m.id}"?\n\n` +
-          `This permanently removes the published module (${m.id}) and ` +
+          `This permanently removes the module (${m.id}) and ` +
           `everything in it from the hosted catalog. It can't be undone.`,
       );
       if (!ok) return;
@@ -476,11 +238,10 @@ export function ModulePicker() {
     }
 
     const ok = window.confirm(
-      `Delete module "${m.id}"?\n\n` +
-        `• Removes it from the modules index in your browser.\n` +
-        `• Discards every in-browser draft for this module (manifest + every model).\n` +
-        `• Does NOT delete the on-disk folder web/public/modules/${m.id}/ — remove that manually if you want the files gone too.\n` +
-        `• Export the updated index.json to commit the removal to disk.`,
+      `Delete module "${m.id}"?
+
+` +
+        `Unsaved changes in it are dropped now. Its folder is deleted from disk when you press Save; Discard brings the module back.`,
     );
     if (!ok) return;
 
@@ -502,10 +263,12 @@ export function ModulePicker() {
     await saveIndexDraft({
       _comment:
         currentIndex._comment ??
-        "Modules index — managed by the editor in draft form; export and drop into web/public/modules/index.json to commit.",
+        "Modules index — written by the editor.",
       modules: nextEntries,
     });
     discardAllDraftsFor(m.id);
+    // A module that was never saved leaves nothing behind to save.
+    await dropIndexDraftIfSaved().catch(() => undefined);
     refresh();
   };
 
@@ -562,61 +325,8 @@ export function ModulePicker() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-parchment/80">
           {modules.length} module{modules.length === 1 ? "" : "s"} known.
-          {state.draftCount > 0 ? (
-            <span className="ml-2 text-parchment/65">
-              · {state.draftCount} pending draft
-              {state.draftCount === 1 ? "" : "s"}
-            </span>
-          ) : null}
         </p>
         <div className="flex items-center gap-2">
-          {/* The index-draft + export controls manage a local
-              modules/index.json on disk — a local-dev concept. Hosted
-              authors never touch it (the catalog is server-derived), so
-              hide them in remote mode. */}
-          {!IS_REMOTE && state.indexDraftActive ? (
-            <>
-              <span className="rounded bg-ember/30 px-2 py-0.5 text-[13px] text-parchment/90">
-                index draft
-              </span>
-              <button
-                type="button"
-                onClick={onDiscardIndex}
-                className="rounded border border-parchment/20 px-2 py-0.5 text-[13px] text-parchment/85 hover:bg-ink/40"
-              >
-                Discard index
-              </button>
-              <button
-                type="button"
-                onClick={onExportIndex}
-                className="rounded border border-parchment/30 px-2 py-0.5 text-[13px] text-parchment/90 hover:bg-ink/40"
-                title="Download the updated modules index — drop into web/public/modules/index.json to commit."
-              >
-                ⬇ Export index.json
-              </button>
-            </>
-          ) : null}
-          {state.anyDraftActive && publishAvailable === true ? (
-            <button
-              type="button"
-              onClick={onPublishAll}
-              disabled={publishing}
-              className="rounded border border-ember/60 bg-ember/30 px-3 py-1 text-sm text-parchment hover:bg-ember/50 disabled:cursor-not-allowed disabled:opacity-40"
-              title="Publish every pending change (incl. newly created modules) to the catalog."
-            >
-              {publishing ? "Publishing…" : "Publish all drafts"}
-            </button>
-          ) : null}
-          {state.anyDraftActive ? (
-            <button
-              type="button"
-              onClick={onDiscardAll}
-              className="rounded border border-parchment/20 px-3 py-1 text-sm text-parchment/85 hover:bg-ink/40"
-              title="Wipe every pending draft in your browser. Cannot be undone."
-            >
-              Discard all drafts
-            </button>
-          ) : null}
           {!creating ? (
             <button
               type="button"

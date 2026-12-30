@@ -27,12 +27,11 @@
  * in module A doesn't bleed into module B; switching modules in the
  * editor shows the right drafts.
  *
- * Export pipeline — out of scope here, but the natural follow-on:
- * a "Download as PNG" button on the editor decodes the data URL
- * and triggers a file save so the author can drop the edited PNG
- * back into the module folder for permanent storage.
+ * Save in the left toolbar writes them to the module's `sprites/`
+ * folder (editor/saveChanges.ts).
  */
 
+import { notifyDraftsChanged } from "./draft";
 import { canonicalSpritePath } from "./spriteUrl";
 
 const DRAFT_PREFIX = "sprite_drafts";
@@ -116,6 +115,7 @@ export function saveSpriteDraft(
   if (typeof localStorage === "undefined") return false;
   try {
     localStorage.setItem(key(moduleId, spritePath), dataUrl);
+    notifyDraftsChanged();
     return true;
   } catch {
     return false;
@@ -132,6 +132,7 @@ export function discardSpriteDraft(
   if (typeof localStorage === "undefined") return;
   try {
     localStorage.removeItem(key(moduleId, spritePath));
+    notifyDraftsChanged();
   } catch {
     /* ignore */
   }
@@ -158,6 +159,23 @@ export function listSpriteDrafts(moduleId: string): ReadonlyArray<string> {
   }
   out.sort();
   return out;
+}
+
+/** Every module that has sprite drafts. */
+export function listSpriteDraftModules(): string[] {
+  if (typeof localStorage === "undefined") return [];
+  const out = new Set<string>();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const parts = localStorage.key(i)?.split("/") ?? [];
+      if (parts[0] !== DRAFT_PREFIX || parts.length < 3) continue;
+      // `@owner/slug` ids contain a slash.
+      out.add(parts[1].startsWith("@") ? `${parts[1]}/${parts[2]}` : parts[1]);
+    }
+  } catch {
+    return [];
+  }
+  return [...out].sort();
 }
 
 /** Copy a draft (or the source-of-record if no draft exists yet for

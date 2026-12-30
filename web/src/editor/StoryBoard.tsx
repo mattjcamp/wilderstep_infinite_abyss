@@ -5,7 +5,7 @@
  * a corkboard. Cards and story strings are derived from the module's
  * game data (src/story/derive.ts); cards and strings that live only in
  * prose (who worships whom, who hired the thieves) are drawn by hand
- * and kept in the module's story.json (draft → Publish, like every
+ * and kept in the module's story.json (edit → Save, like every
  * other editor file). Places where the module's writing names two cards
  * together show as faint "mention" strings, to be named (fears, serves…)
  * or dismissed (src/story/suggest.ts). Cards are grouped into bands by story thread, so
@@ -15,7 +15,7 @@
  * With `scope` it is one adventure's storyboard (a view of the
  * Adventures page): only that adventure's cards, ideas, mentions and
  * prompts (src/adventures/storyboard.ts), and what's drawn or made on it
- * joins the adventure. The page around it publishes story.json.
+ * joins the adventure. 
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -39,7 +39,7 @@ import {
 } from "@/story/derive";
 import { CARD_H, CARD_W, COL_GAP, COLUMNS, layoutBoard, MARGIN, stringPath, visibleNodes } from "@/story/layout";
 import { MENTIONS, suggestStrings, type StorySuggestion } from "@/story/suggest";
-import { editDraftRecords, loadModuleWithDrafts, loreHasDraft, questIdOf, questsHaveDraft, saveStartPosition, setQuestRequirement, UNLOCKS } from "@/story/questEdits";
+import { editDraftRecords, loadModuleWithDrafts, questIdOf, saveStartPosition, setQuestRequirement, UNLOCKS } from "@/story/questEdits";
 import { findLoreSpot, ideasFor, normalizePatterns, type IdeaPlan, type StoryIdea, type StoryPattern } from "@/story/ideas";
 import { normalizeFragments, type Fragment } from "@/fragments/types";
 import { StoryIdeas } from "./StoryIdeas";
@@ -54,8 +54,7 @@ import { newWorldSeed } from "@/worldgen/seed";
 import { fillShape } from "@/story/ideas";
 import { StoryPrompts } from "./StoryPrompts";
 import { isDone, planTextWrite, promptsFor, promptsToMarkdown, writingPrompts, type GiverWhich, type WritingPrompt } from "@/story/prompts";
-import { discardStoryDraft, downloadStory, loadStory, publishStory, saveStoryDraft } from "@/story/storyFile";
-import { usePublishServer } from "./usePublishServer";
+import { loadStory, saveStoryDraft } from "@/story/storyFile";
 import { ruleFromSelection, ruleToRow } from "@/story/rules";
 import { loadRuleWork, saveRuleWork } from "@/story/ruleWork";
 import { editorRulesSimHref } from "./moduleRoutes";
@@ -108,7 +107,6 @@ export interface StoryBoardScope {
 export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: StoryBoardScope }) {
   const [data, setData] = useState<StoryInput | null>(null);
   const [story, setStory] = useState<StoryAnnotations>(EMPTY_ANNOTATIONS);
-  const [isDraft, setIsDraft] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [everything, setEverything] = useState(false);
   const [background, setBackground] = useState(false);
@@ -116,7 +114,6 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
   const [selected, setSelected] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const { available: canPublish } = usePublishServer();
 
   // New-card form
   const [cardKind, setCardKind] = useState<StoryNodeKind>("person");
@@ -128,8 +125,6 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
   const [reverse, setReverse] = useState(false);
   // In-place edit of a drawn string's relation
   const [editing, setEditing] = useState<{ id: string; rel: string } | null>(null);
-  // Quest order edited from the board lands in the quests draft.
-  const [questsDraft, setQuestsDraft] = useState(false);
   // Ideas: story patterns, fragments to seed text, module tokens.
   const [patterns, setPatterns] = useState<StoryPattern[]>([]);
   const [fragments, setFragments] = useState<Fragment[]>([]);
@@ -171,9 +166,7 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
         setFirstTile(records(m.data, "map_tiles")[0]);
         setTiles(records(m.data, "map_tiles"));
         setMonsterIds(new Set(records(m.data, "monsters").map((x) => String(x.id))));
-        setStory(s.story);
-        setIsDraft(s.isDraft);
-        setQuestsDraft(questsHaveDraft(moduleId) || loreHasDraft(moduleId));
+        setStory(s);
       })
       .catch((e) => !cancelled && setError(String(e)));
     return () => {
@@ -246,8 +239,7 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
 
   const update = (next: StoryAnnotations) => {
     setStory(next);
-    setIsDraft(true);
-    void saveStoryDraft(moduleId, next).then(() => scope?.onChanged("story")).catch((e) => window.alert(`Couldn't save the draft: ${String(e)}`));
+    void saveStoryDraft(moduleId, next).then(() => scope?.onChanged("story")).catch((e) => window.alert(`Couldn't keep that change: ${String(e)}`));
   };
 
   /** Marks a card as drawn on this adventure's storyboard. */
@@ -293,7 +285,6 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
   const reloadData = async () => {
     const m = await loadModuleWithDrafts(moduleId);
     setData(storyInputFromModule(m.data));
-    setQuestsDraft(questsHaveDraft(moduleId) || loreHasDraft(moduleId));
     scope?.onChanged("records");
   };
 
@@ -334,7 +325,7 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
                 return { ...m, grid };
               }),
             );
-            notes.push(`The quest now sits on its giver's cell at (${col}, ${row}) of ${mapId} (Maps draft).`);
+            notes.push(`The quest now sits on its giver's cell at (${col}, ${row}) of ${mapId}.`);
           } else {
             notes.push(`The giver isn't on any map yet: place them in the Map Editor and set their cell's Quest field.`);
           }
@@ -342,7 +333,7 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
           await editDraftRecords(moduleId, "dungeons", (ds) =>
             ds.map((d) => (d.id === pl.dungeonId ? { ...d, lore: [...((d.lore as string[]) ?? []).filter((x) => x !== pl.loreId), pl.loreId] } : d)),
           );
-          notes.push(`Added to the dungeon's lore (Dungeons draft).`);
+          notes.push(`Added to the dungeon's lore.`);
         } else if (pl.spot) {
           const { col, row } = pl.spot;
           await editDraftRecords(moduleId, "maps", (ms) =>
@@ -354,7 +345,7 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
               return { ...m, grid };
             }),
           );
-          notes.push(`Placed on the ${pl.spot.tile} at (${col}, ${row}) of ${pl.mapId} — bump it to read (Maps draft). Move it in the Map Editor if you'd like it elsewhere.`);
+          notes.push(`Placed on the ${pl.spot.tile} at (${col}, ${row}) of ${pl.mapId} — bump it to read. Move it in the Map Editor if you'd like it elsewhere.`);
         } else {
           notes.push(`No free object to carry it on ${pl.mapId}: place it by hand in the Map Editor (a cell's Lore field).`);
         }
@@ -468,9 +459,9 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
               return { ...m, grid };
             }),
           );
-          note = `New lore "${loreId}" placed on the ${spot.tile} at (${spot.col}, ${spot.row}) of ${map.id} (Maps draft).`;
+          note = `New lore "${loreId}" placed on the ${spot.tile} at (${spot.col}, ${spot.row}) of ${map.id}.`;
         } else {
-          note = `New lore "${w.newLore.id}" is in the Lore draft. Place it in the Map Editor (a cell's Lore field) or on a book item so the party can read it.`;
+          note = `New lore "${w.newLore.id}" is in Lore. Place it in the Map Editor (a cell's Lore field) or on a book item so the party can read it.`;
         }
       }
       const taken = new Set(story.strings.map((x) => x.id));
@@ -574,7 +565,7 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
       update(plan.story);
       await reloadData();
       setSelected(plan.cardId);
-      window.alert(`${drawnCard.label} is now ${REAL_KINDS[drawnCard.kind]?.what} (${plan.model} draft${adventure ? "" : " — publish it from that page"}).\n\nNext: ${plan.next}`);
+      window.alert(`${drawnCard.label} is now ${REAL_KINDS[drawnCard.kind]?.what} (in ${plan.model}).\n\nNext: ${plan.next}`);
     } catch (e) {
       window.alert(`Couldn't make it real: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -590,27 +581,6 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
       cards: story.cards.filter((c) => c.id !== drawnCard.id),
       strings: story.strings.filter((s) => s.from !== drawnCard.id && s.to !== drawnCard.id),
     });
-    setSelected(null);
-  };
-
-  const onPublish = async () => {
-    setBusy(true);
-    try {
-      await publishStory(moduleId, story);
-      setIsDraft(false);
-    } catch (e) {
-      window.alert(`Publish failed: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const onDiscard = async () => {
-    if (!window.confirm(`Discard the drawn changes in this browser and go back to the published story.json?${adventure ? "\n\nThis covers every storyboard in the module: they share that file." : ""}`)) return;
-    discardStoryDraft(moduleId);
-    scope?.onChanged("story");
-    const s = await loadStory(moduleId);
-    setStory(s.story);
-    setIsDraft(s.isDraft);
     setSelected(null);
   };
 
@@ -693,22 +663,8 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-        {adventure ? (
-          isDraft && <button className={btn} onClick={onDiscard}>Discard drawn changes</button>
-        ) : isDraft ? (
-          <>
-            <span className="text-amber-200">Draft — drawn changes are saved in this browser.</span>
-            {canPublish ? (
-              <button className={btn} disabled={busy} onClick={onPublish}>{busy ? "Publishing…" : "Publish story.json"}</button>
-            ) : (
-              <span className="text-parchment/55">Run npm run dev:all to publish, or</span>
-            )}
-            <button className={btn} onClick={() => downloadStory(story)}>Download story.json</button>
-            <button className={btn} onClick={onDiscard}>Discard draft</button>
-          </>
-        ) : (
+        {!adventure && (
           <span className="text-parchment/55">
-            {story.cards.length + story.strings.length ? "story.json is up to date." : "Nothing drawn yet."}{" "}
             {story.cards.length} drawn card(s), {story.strings.length} drawn string(s).
           </span>
         )}
@@ -716,11 +672,6 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
           title="Download every open writing prompt as a Markdown brief to hand to a writer">
           Export writing prompts ({openPrompts.length})
         </button>
-        {questsDraft && !adventure && (
-          <span className="text-amber-200">
-            Quests (in Adventures), lore, NPCs, encounters, maps or dungeons changed here are in their drafts — publish them from those pages.
-          </span>
-        )}
       </div>
 
       {(unbuilt.length > 0 || broken.length > 0) && (
@@ -798,12 +749,12 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
             {stage.npcSpots.length} townsfolk{seatable > 0 ? ` (+${seatable} to seat)` : ""} · {stage.loreSpots.length} lore spots · {stage.boards.length} notice board(s).
             A roll starts from a story opening (a situation with no starting point), adds a main quest to defeat its villain,
             then applies the best-ranked Ideas, casting townsfolk for people. It writes quests, lore, the townsfolk&apos;s
-            names and story.json into this module&apos;s drafts, then casts it onto the stage: dungeons on the
+            names and story.json into this module, then casts it onto the stage: dungeons on the
             dungeon sites (the antagonist&apos;s lair farthest out, its fight on the bottom floor), objectives for every
             quest, givers at their townsperson, lore on books and signposts. The main quest plays as a chain (hear a
             townsperson&apos;s plea, find the lair, defeat the villain); people the stage has no townsperson for become new
             townsfolk (or the lair&apos;s prisoner), everyone in the story gets lines from it, and the roll is walked from
-            the start to check it can be played through. Publish the drafts to play it. Your own quests are left alone;
+            the start to check it can be played through. Press Save to play it, or Discard to undo the roll. Your own quests are left alone;
             Clear roll puts the stage back. Tick Generate overview to roll onto a new overview map made from the seed.
           </p>
           {rollProblems.length > 0 && (
@@ -981,7 +932,7 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
             {picked.length} picked: {picked.map((id) => label(id)).join(", ")}
           </span>
           <span className="flex-1" />
-          <button className={btn} disabled={picked.length < 2} onClick={makeRule} title="Turn these cards and the strings between them into a draft situation in Story Situations">
+          <button className={btn} disabled={picked.length < 2} onClick={makeRule} title="Turn these cards and the strings between them into a new situation in Story Situations">
             Make situation
           </button>
           <button className={btn} onClick={() => setPicked([])}>Clear</button>
@@ -1131,7 +1082,7 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
                         {!e.drawn && e.rel === UNLOCKS && questIdOf(e.from) && questIdOf(e.to) && (
                           <span className="flex shrink-0 gap-1.5 text-parchment/50">
                             <button className="hover:text-ember" disabled={busy}
-                              title="Remove: the later quest no longer waits for the earlier one (edits the quests draft)"
+                              title="Remove: the later quest no longer waits for the earlier one (changes the beats)"
                               onClick={() => void editUnlock(e.from, e.to, false)}>×</button>
                           </span>
                         )}

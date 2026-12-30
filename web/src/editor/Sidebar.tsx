@@ -10,6 +10,7 @@
 
 import { editorModuleHref } from "./moduleRoutes";
 import Link from "next/link";
+import { SaveToolbar } from "./SaveToolbar";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
   EDITOR_NAV_GROUPS,
@@ -31,7 +32,9 @@ export function Sidebar({ moduleId }: { moduleId: string }) {
   const modelKeyParam = searchParams.get("k");
 
   return (
-    <aside className="w-56 shrink-0 overflow-y-auto border-r border-parchment/10 bg-ink/30 p-3">
+    <aside className="flex w-56 shrink-0 flex-col border-r border-parchment/10 bg-ink/30">
+      <SaveToolbar scope={moduleId} className="m-3 mb-0" />
+      <div className="min-h-0 flex-1 overflow-y-auto p-3">
       <Link
         href="/editor"
         className="mb-1 block text-[13px] uppercase tracking-wide text-parchment/75 hover:text-parchment/85"
@@ -69,6 +72,7 @@ export function Sidebar({ moduleId }: { moduleId: string }) {
           </ul>
         </div>
       ))}
+      </div>
     </aside>
   );
 }

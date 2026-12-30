@@ -5,15 +5,14 @@
  * module.json (themes, chatter lines per NPC, token values), shown at
  * the top of Fragment Preview so the previews below update as values
  * are set. Saves to the module's manifest draft, the same draft Module
- * Properties writes; Publish writes module.json like any other draft.
+ * Properties writes; Save writes module.json like any other draft.
  *
  * Blank fields inherit from the parent module (shown as placeholders).
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { withBasePath } from "@/util/basePath";
-import { discardDraft, hasDraft, loadDraft, MANIFEST_KEY, saveDraft } from "@/data_model/draft";
-import { publishItems } from "@/data_model/publishClient";
+import { loadDraft, MANIFEST_KEY, saveDraft } from "@/data_model/draft";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
 import { MODULE_TOKENS } from "@/fragments/fill";
 import {
@@ -22,8 +21,6 @@ import {
   withFragmentSettings,
   type FragmentSettings,
 } from "@/fragments/settings";
-import { DraftBanner } from "./editorShell";
-import { usePublishServer } from "./usePublishServer";
 
 const TOKEN_HELP: Record<string, { help: string; example: string }> = {
   town: { help: "The settlement at the heart of the adventure", example: "Hallowmere" },
@@ -74,16 +71,15 @@ export function FragmentSettingsPanel({
   moduleId: string;
   /** Themes that appear in the fragment library, offered as toggles. */
   libraryThemes: string[];
-  /** Called with the module's effective (inherited + own) settings after a save. */
+  /** Called with the module's effective (inherited + own) settings after a change. */
   onSettingsChanged: (s: FragmentSettings) => void;
 }) {
-  const { available: canPublish } = usePublishServer();
   const [manifest, setManifest] = useState<Manifest | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [inherited, setInherited] = useState<FragmentSettings>(DEFAULT_FRAGMENT_SETTINGS);
   const [form, setForm] = useState<Form>(formFrom(null));
-  const [isDraft, setIsDraft] = useState(false);
-  const [busy, setBusy] = useState<"saving" | "publishing" | null>(null);
+  const latest = useRef(onSettingsChanged);
+  latest.current = onSettingsChanged;
   const [open, setOpen] = useState(true);
 
   useEffect(() => {
@@ -98,7 +94,6 @@ export function FragmentSettingsPanel({
       setManifest(m);
       setForm(formFrom(m));
       setInherited(inh);
-      setIsDraft(hasDraft(moduleId, MANIFEST_KEY));
       setLoaded(true);
     })();
     return () => {
@@ -125,43 +120,22 @@ export function FragmentSettingsPanel({
       themes: f.themes.includes(t) ? f.themes.filter((x) => x !== t) : [...f.themes, t],
     }));
 
-  const onSave = async () => {
-    if (linesInvalid) return;
-    setBusy("saving");
-    try {
-      const next = withFragmentSettings(manifest ?? { id: moduleId }, {
-        themes: form.themes,
-        chatterLines: linesNumber,
-        tokens: form.tokens,
-      });
-      await saveDraft(moduleId, MANIFEST_KEY, next);
-      setManifest(next);
-      setForm(formFrom(next));
-      setIsDraft(true);
-      onSettingsChanged(await getEditorModuleSource().resolveModuleFragmentSettings(moduleId));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const onPublish = async () => {
-    if (!manifest) return;
-    setBusy("publishing");
-    try {
-      const res = await publishItems([{ kind: "manifest", moduleId, content: manifest }]);
-      const result = res.results[0];
-      if (!result?.ok) {
-        window.alert(`Publish failed: ${result?.error ?? "no response"}`);
-        return;
-      }
-      discardDraft(moduleId, MANIFEST_KEY);
-      setIsDraft(false);
-    } catch (e) {
-      window.alert(`Publish failed: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      setBusy(null);
-    }
-  };
+  // Each change goes straight into the module settings draft; Save in
+  // the left toolbar writes it.
+  useEffect(() => {
+    if (!loaded || !dirty || linesInvalid) return;
+    const next = withFragmentSettings(manifest ?? { id: moduleId }, {
+      themes: form.themes,
+      chatterLines: linesNumber,
+      tokens: form.tokens,
+    });
+    if (JSON.stringify(next) === JSON.stringify(manifest)) return;
+    setManifest(next);
+    void saveDraft(moduleId, MANIFEST_KEY, next)
+      .then(() => getEditorModuleSource().resolveModuleFragmentSettings(moduleId))
+      .then((s) => latest.current(s));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs per edit of the form
+  }, [form]);
 
   if (!loaded) return null;
 
@@ -182,38 +156,7 @@ export function FragmentSettingsPanel({
           How this module uses fragments. Blank fields inherit
           {typeof manifest?.extends === "string" ? ` from ${manifest.extends}` : ""}.
         </span>
-        <div className="ml-auto flex gap-2">
-          {dirty ? (
-            <button
-              type="button"
-              onClick={() => setForm(saved)}
-              className="rounded border border-parchment/30 px-3 py-1 text-sm text-parchment/90 hover:bg-ink/40"
-            >
-              Reset
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={onSave}
-            disabled={!dirty || linesInvalid || busy !== null}
-            className="rounded border border-parchment/40 px-3 py-1 text-sm text-parchment hover:bg-ink/40 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {busy === "saving" ? "Saving…" : "Save"}
-          </button>
-          {isDraft && canPublish ? (
-            <button
-              type="button"
-              onClick={onPublish}
-              disabled={dirty || busy !== null}
-              title={dirty ? "Save first" : "Write module.json to disk"}
-              className="rounded border border-ember/60 bg-ember/30 px-3 py-1 text-sm text-parchment hover:bg-ember/50 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {busy === "publishing" ? "Publishing…" : "Publish"}
-            </button>
-          ) : null}
-        </div>
       </div>
-      {isDraft ? <DraftBanner /> : null}
 
       {open ? (
         <div className="mt-3 space-y-3 text-sm text-parchment/85">

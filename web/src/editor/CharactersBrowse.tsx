@@ -10,25 +10,20 @@
  * will mount in the game-side character-creation flow when it lands.
  * This file is the editor-side wrapper that loads characters + the
  * race / class catalogs, handles add / edit / delete, and persists
- * through the existing draft → publish pipeline.
+ * through the same edit → Save flow as every other page.
  */
 
 import { inheritedRecords, ownRecordsAfterEdit } from "@/data_model/ownRecords";
 import {
-  DraftBanner,
   deleteRecordConfirmMessage,
-  discardDraftConfirmMessage,
 } from "./editorShell";
 import { useEffect, useMemo, useState } from "react";
 import {
-  discardDraft,
   downloadJson,
-  hasDraft,
   loadDraft,
   saveDraft,
 } from "@/data_model/draft";
 import { mergeModel } from "@/data_model/merge";
-import { publishItems } from "@/data_model/publishClient";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
 import {
   CharacterCreator,
@@ -46,7 +41,6 @@ import {
 } from "./CharacterSheetSim";
 import type { PartySpellRef } from "./PartyScreen";
 import { resolveSpritePath } from "./spriteFields";
-import { usePublishServer } from "./usePublishServer";
 
 const MODEL_KEY = "characters";
 const FILE_NAME = "characters.json";
@@ -77,15 +71,12 @@ type LoadState =
        *  only records that differ from these (see ownRecordsAfterEdit). */
       inherited: CharacterRecord[];
       ownFile: Record<string, unknown> | null;
-      isDraft: boolean;
     }
   | { kind: "error"; message: string };
 
 export function CharactersBrowse({ moduleId }: { moduleId: string }) {
-  const { available: publishAvailable } = usePublishServer();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [creating, setCreating] = useState(false);
-  const [publishing, setPublishing] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
 
   // ── Load characters + races + classes + abilities (draft-aware) ──
@@ -163,7 +154,6 @@ export function CharactersBrowse({ moduleId }: { moduleId: string }) {
         items,
         spells,
         ownFile: ownEffective ?? null,
-        isDraft: hasDraft(moduleId, MODEL_KEY),
       });
     } catch (e) {
       setState({
@@ -198,7 +188,6 @@ export function CharactersBrowse({ moduleId }: { moduleId: string }) {
       ...state,
       characters: updated,
       ownFile: baseFile,
-      isDraft: true,
     });
   };
 
@@ -242,50 +231,9 @@ export function CharactersBrowse({ moduleId }: { moduleId: string }) {
     }
   };
 
-  // ── Draft lifecycle ────────────────────────────────────────────
-  const onDiscardDraft = () => {
-    if (typeof window === "undefined") return;
-    if (!hasDraft(moduleId, MODEL_KEY)) return;
-    if (
-      !window.confirm(discardDraftConfirmMessage(FILE_NAME))
-    )
-      return;
-    discardDraft(moduleId, MODEL_KEY);
-    refresh();
-  };
-
   const onExport = () => {
     if (state.kind !== "ok" || !state.ownFile) return;
     downloadJson(FILE_NAME, state.ownFile);
-  };
-
-  const onPublish = async () => {
-    if (state.kind !== "ok" || !state.ownFile) return;
-    setPublishing(true);
-    try {
-      const res = await publishItems([
-        {
-          kind: "model",
-          moduleId,
-          modelKey: MODEL_KEY,
-          fileName: FILE_NAME,
-          content: state.ownFile,
-        },
-      ]);
-      const r = res.results[0];
-      if (!r.ok) {
-        window.alert(`Publish failed: ${r.error}`);
-        return;
-      }
-      discardDraft(moduleId, MODEL_KEY);
-      await refresh();
-    } catch (e) {
-      window.alert(
-        `Publish error: ${e instanceof Error ? e.message : String(e)}`,
-      );
-    } finally {
-      setPublishing(false);
-    }
   };
 
   // ── Helpers ────────────────────────────────────────────────────
@@ -336,11 +284,6 @@ export function CharactersBrowse({ moduleId }: { moduleId: string }) {
             </span>
             <span className="text-parchment/60">·</span>
             <span>{FILE_NAME}</span>
-            {state.isDraft ? (
-              <span className="rounded bg-ember/30 px-2 py-0.5 text-[13px] text-parchment/90">
-                draft active
-              </span>
-            ) : null}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -353,15 +296,6 @@ export function CharactersBrowse({ moduleId }: { moduleId: string }) {
               + New Character
             </button>
           ) : null}
-          {state.isDraft ? (
-            <button
-              type="button"
-              onClick={onDiscardDraft}
-              className="rounded border border-parchment/20 px-3 py-1 text-sm text-parchment/85 hover:bg-ink/40"
-            >
-              Discard
-            </button>
-          ) : null}
           <button
             type="button"
             onClick={onExport}
@@ -370,19 +304,8 @@ export function CharactersBrowse({ moduleId }: { moduleId: string }) {
           >
             ⬇ Export
           </button>
-          {state.isDraft && publishAvailable === true ? (
-            <button
-              type="button"
-              onClick={onPublish}
-              disabled={publishing}
-              className="rounded border border-ember/60 bg-ember/30 px-3 py-1 text-sm text-parchment hover:bg-ember/50 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {publishing ? "Publishing…" : "Publish"}
-            </button>
-          ) : null}
         </div>
       </header>
-      {state.isDraft ? <DraftBanner /> : null}
 
       {creating ? (
         <div className="mt-4">

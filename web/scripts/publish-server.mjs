@@ -7,8 +7,8 @@
  *   node scripts/publish-server.mjs
  *   # or via npm: npm run publish-server
  *
- * The editor probes GET /status at mount; when reachable, Publish
- * buttons appear in the UI. POST /publish takes a typed batch of
+ * The editor probes GET /status at mount; when reachable, Save can
+ * write to disk. POST /publish takes a typed batch of
  * write/delete operations and applies them to disk.
  *
  * Safety:
@@ -22,8 +22,8 @@
  *
  * This server only runs locally during authoring. It is not deployed
  * — the static export build under output:'export' has no /api routes
- * and no Node process, so the deployed editor's Publish buttons
- * silently stay hidden.
+ * and no Node process, so the deployed editor saves through the
+ * hosted API instead.
  */
 
 import http from "node:http";

@@ -16,11 +16,9 @@
  * Per-track volume: each card has a gain slider (0–100%). Lowering it
  * tames a track that's mastered louder than the rest of the
  * soundtrack — the preview player auditions at that level so you can
- * match tracks by ear. Gain is stored back into index.json (via the
- * publish-server's `audio-index` op) and the in-game player folds it
- * into playback as `userVolume * trackGain`. Saving requires the
- * local publish-server (started by `npm run dev:all`); without it the
- * sliders still preview but can't persist.
+ * match tracks by ear. Gain is stored back into index.json (Save in
+ * the left toolbar) and the in-game player folds it into playback as
+ * `userVolume * trackGain`.
  *
  * Tags: each track carries one or more organizational tags (default
  * "Ambient" — see src/audio/trackTags.ts). The tag bar filters the
@@ -34,11 +32,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { withBasePath } from "@/util/basePath";
-import { publishItems } from "@/data_model/publishClient";
-import { usePublishServer } from "./usePublishServer";
+import { discardAudioDraft, hasAudioDraft, loadAudioDraft, saveAudioDraft } from "@/data_model/draft";
+import { useAfterSave } from "./SaveToolbar";
 import { TagsPicker } from "./TagsPicker";
 import { TagFilterBar } from "./TagFilterBar";
-import { invalidateSoundtrackCatalog } from "./SoundtrackPicker";
 import { allTrackTags, trackTagsOf } from "@/audio/trackTags";
 
 interface AudioTrack {
@@ -61,12 +58,6 @@ type LoadState =
   | { kind: "ok"; tracks: AudioTrack[] }
   | { kind: "error"; message: string };
 
-type SaveState =
-  | { kind: "idle" }
-  | { kind: "saving" }
-  | { kind: "saved" }
-  | { kind: "error"; message: string };
-
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 
 /** Normalise a track's gain to [0,1], defaulting to 1 (full). */
@@ -86,14 +77,12 @@ export function SoundtrackView() {
   // The last-persisted gains, so we can tell whether there are unsaved
   // changes (and reset cleanly after a save).
   const [savedGains, setSavedGains] = useState<Record<string, number>>({});
-  const [saveState, setSaveState] = useState<SaveState>({ kind: "idle" });
   // Working + last-saved tags, keyed by track path (always ≥ 1 tag).
   const [tags, setTags] = useState<Record<string, string[]>>({});
   const [savedTags, setSavedTags] = useState<Record<string, string[]>>({});
   // Tag filter (null = all tags) and which card's tag editor is open.
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [editingTags, setEditingTags] = useState<string | null>(null);
-  const { available } = usePublishServer();
 
   // Live handles to the per-card <audio> elements so a slider drag
   // updates the audition volume immediately while a track is playing.
@@ -107,7 +96,7 @@ export function SoundtrackView() {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       })
-      .then((index: AudioIndex) => {
+      .then(async (index: AudioIndex) => {
         const tracks = Array.isArray(index.tracks)
           ? index.tracks.filter(
               (t): t is AudioTrack =>
@@ -120,10 +109,13 @@ export function SoundtrackView() {
           seeded[t.path] = gainOf(t);
           seededTags[t.path] = trackTagsOf(t.tags);
         }
-        setGains(seeded);
         setSavedGains(seeded);
-        setTags(seededTags);
         setSavedTags(seededTags);
+        // Unsaved changes from an earlier visit go on top.
+        const draft = await loadAudioDraft<AudioIndex>();
+        const edited = new Map((draft?.tracks ?? []).map((t) => [t.path, t]));
+        setGains(Object.fromEntries(tracks.map((t) => [t.path, gainOf(edited.get(t.path) ?? t)])));
+        setTags(Object.fromEntries(tracks.map((t) => [t.path, trackTagsOf((edited.get(t.path) ?? t).tags)])));
         setState({ kind: "ok", tracks });
       })
       .catch((e: unknown) =>
@@ -133,6 +125,29 @@ export function SoundtrackView() {
         }),
       );
   }, []);
+
+  // Each change goes into the soundtrack draft; Save in the left
+  // toolbar writes index.json. Back to the saved values: no draft.
+  const touched = useRef(false);
+  useEffect(() => {
+    if (state.kind !== "ok" || !touched.current) return;
+    const changed = state.tracks.some(
+      (t) => (gains[t.path] ?? 1) !== (savedGains[t.path] ?? 1) || !sameTags(tags[t.path], savedTags[t.path]),
+    );
+    if (!changed) return discardAudioDraft();
+    void saveAudioDraft({
+      tracks: state.tracks.map((t) => {
+        const g = clamp01(gains[t.path] ?? 1);
+        return { path: t.path, ...(t.name ? { name: t.name } : {}), ...(g !== 1 ? { gain: g } : {}), tags: trackTagsOf(tags[t.path]) };
+      }),
+    });
+  }, [gains, tags, state, savedGains, savedTags]);
+  useAfterSave(() => {
+    if (hasAudioDraft()) return;
+    touched.current = false;
+    setSavedGains(gains);
+    setSavedTags(tags);
+  });
 
   if (state.kind === "loading") {
     return <p className="p-4 text-parchment/80">Loading soundtrack…</p>;
@@ -171,17 +186,11 @@ export function SoundtrackView() {
   const tagCount = (tag: string) =>
     allTracks.filter((t) => tagsOf(t.path).includes(tag)).length;
 
-  const dirty = allTracks.some(
-    (t) =>
-      (gains[t.path] ?? 1) !== (savedGains[t.path] ?? 1) ||
-      !sameTags(tags[t.path], savedTags[t.path]),
-  );
-
   const setTrackTags = (path: string, next: string[]) => {
     // A track always keeps at least one tag; removing the last one
     // drops it back to the default.
+    touched.current = true;
     setTags((t) => ({ ...t, [path]: trackTagsOf(next) }));
-    if (saveState.kind !== "idle") setSaveState({ kind: "idle" });
   };
 
   const onPlay = (el: HTMLAudioElement, path: string) => {
@@ -194,47 +203,11 @@ export function SoundtrackView() {
 
   const setGain = (path: string, v: number) => {
     const next = clamp01(v);
+    touched.current = true;
     setGains((g) => ({ ...g, [path]: next }));
     // Update the audition volume live if this track is loaded.
     const el = audioRefs.current.get(path);
     if (el) el.volume = next;
-    if (saveState.kind !== "idle") setSaveState({ kind: "idle" });
-  };
-
-  const resetGains = () => {
-    setGains(savedGains);
-    setTags(savedTags);
-    for (const [path, el] of audioRefs.current) {
-      el.volume = clamp01(savedGains[path] ?? 1);
-    }
-    setSaveState({ kind: "idle" });
-  };
-
-  const save = async () => {
-    setSaveState({ kind: "saving" });
-    try {
-      const payload = allTracks.map((t) => {
-        const g = clamp01(gains[t.path] ?? 1);
-        const out: AudioTrack = { path: t.path };
-        if (t.name) out.name = t.name;
-        if (g !== 1) out.gain = g;
-        out.tags = tagsOf(t.path);
-        return out;
-      });
-      const res = await publishItems([{ kind: "audio-index", tracks: payload }]);
-      const failed = res.results.find((r) => !r.ok);
-      if (failed) throw new Error(failed.error ?? "publish failed");
-      // Pickers opened later in this session should see the new tags.
-      invalidateSoundtrackCatalog();
-      setSavedGains({ ...gains });
-      setSavedTags({ ...tags });
-      setSaveState({ kind: "saved" });
-    } catch (e: unknown) {
-      setSaveState({
-        kind: "error",
-        message: e instanceof Error ? e.message : String(e),
-      });
-    }
   };
 
   return (
@@ -272,13 +245,10 @@ export function SoundtrackView() {
         </div>
       )}
 
-      <SaveBar
-        available={available}
-        dirty={dirty}
-        saveState={saveState}
-        onSave={save}
-        onReset={resetGains}
-      />
+      <p className="mt-4 text-sm text-parchment/80">
+        Drag a track&apos;s vol slider to level it against the rest of the soundtrack, or use edit tags to file it for
+        the soundtrack pickers. Every module shares these settings.
+      </p>
 
       {selected && (
         <SelectedPreview
@@ -409,67 +379,6 @@ export function SoundtrackView() {
           })}
         </ul>
       )}
-    </div>
-  );
-}
-
-function SaveBar({
-  available,
-  dirty,
-  saveState,
-  onSave,
-  onReset,
-}: {
-  available: boolean | null;
-  dirty: boolean;
-  saveState: SaveState;
-  onSave: () => void;
-  onReset: () => void;
-}) {
-  // Probing — say nothing until we know whether saving is possible.
-  if (available === null && !dirty) return null;
-
-  return (
-    <div className="mt-4 flex flex-wrap items-center gap-3 rounded border border-parchment/10 bg-ink/30 px-3 py-2 text-sm">
-      <span className="text-parchment/80">
-        Drag a track&apos;s <span className="text-parchment/80">vol</span> slider
-        to level it against the rest of the soundtrack, or use{" "}
-        <span className="text-parchment/80">edit tags</span> to file it for
-        the soundtrack pickers.
-      </span>
-      <div className="ml-auto flex items-center gap-2">
-        {saveState.kind === "saved" && !dirty && (
-          <span className="text-[13px] text-parchment/70">Saved.</span>
-        )}
-        {saveState.kind === "error" && (
-          <span className="text-[13px] text-ember">
-            Save failed: {saveState.message}
-          </span>
-        )}
-        {dirty && (
-          <button
-            type="button"
-            onClick={onReset}
-            className="rounded border border-parchment/20 px-3 py-1 text-[13px] text-parchment/80 hover:bg-ink/40"
-          >
-            Reset
-          </button>
-        )}
-        {available ? (
-          <button
-            type="button"
-            onClick={onSave}
-            disabled={!dirty || saveState.kind === "saving"}
-            className="rounded border border-ember/50 bg-ember/10 px-3 py-1 text-[13px] text-parchment hover:bg-ember/20 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {saveState.kind === "saving" ? "Saving…" : "Save changes"}
-          </button>
-        ) : (
-          <span className="text-[13px] text-parchment/60">
-            Start the publish server (<code>npm run dev:all</code>) to save.
-          </span>
-        )}
-      </div>
     </div>
   );
 }

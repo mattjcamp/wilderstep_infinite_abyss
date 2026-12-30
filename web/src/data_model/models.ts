@@ -608,9 +608,9 @@ const DEFS: Record<ModelKey, ModelDef> = {
     collectionKey: "patterns",
     docKey: "pattern",
     blurb:
-      "The Story Situations as raw records (a sacred theft, a captive who knows). Edit them in Story Situations, which publishes patterns.json.",
+      "The Story Situations as raw records (a sacred theft, a captive who knows). Edit them in Story Situations, which writes patterns.json.",
     readOnlyNote:
-      "Story Situations are edited in DM Mode → Story → Story Situations, which publishes this file. Work on them there.",
+      "Story Situations are edited in DM Mode → Story → Story Situations, which writes this file. Work on them there.",
     columns: [
       { field: "name", label: "Name" },
       { field: "shape", label: "Shape" },

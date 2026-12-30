@@ -31,7 +31,7 @@
  *
  * Save behavior: the dialog is a controlled form. It holds a local
  * draft of the edits and only fires onSave when the author clicks
- * "Save". Cancel/Escape discards the local draft. Persistence to
+ * "Done". Cancel/Escape discards the local draft. Persistence to
  * the module's manifest draft is the caller's job (see ModulePicker).
  */
 
@@ -598,9 +598,9 @@ export function ModulePropertiesDialog({
             type="button"
             onClick={handleSave}
             className="rounded border border-ember/60 bg-ember/30 px-3 py-1 text-[13px] text-parchment hover:bg-ember/50"
-            title="Save (⌘/Ctrl + Enter)"
+            title="Done (⌘/Ctrl + Enter)"
           >
-            Save
+            Done
           </button>
         </footer>
       </div>
