@@ -18,6 +18,17 @@
       "character_can_equip": false,
       "buy": 0,
       "sell": 0
+    },
+    {
+      "id": "crystal_skull",
+      "category": "quest_items",
+      "name": "Crystal Skull",
+      "description": "An unnaturally blue skull, not quite human, that shimmers faintly.",
+      "icon": "crystal_skull",
+      "item_type": "quest_item",
+      "party_can_equip": false,
+      "character_can_equip": false,
+      "quest_item": true
     }
   ]
 }

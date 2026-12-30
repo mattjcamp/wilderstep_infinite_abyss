@@ -1,0 +1,16 @@
+{
+  "lore": [
+    {
+      "id": "the_crystal_skull",
+      "name": "The Origin of the Crystal Skull",
+      "tags": [
+        "Arcana"
+      ],
+      "xp": 50,
+      "paragraphs": [
+        "Over 1000 years ago, the Mage Guild spearheaded the battle against the cold forces of the dead lead by an army of Lich Kings. The battle seemed hopeless until an old wizard crafted a powerful artifact build from the veins of the world. The artifact is known as \"The Crystal Skull\" because it resembles a human skull made of a translucent blue material.",
+        "What the skull is and why the Lich King feared it is lost to history, but the story goes that placing this skull in North Post created a barrier in the North. The war ended and while the north never really recovered, the Lich Kings and their armies stayed out of Varnfell."
+      ]
+    }
+  ]
+}

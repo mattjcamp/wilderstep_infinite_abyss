@@ -114,10 +114,34 @@
           ],
           "rewards": {
             "xp": 200,
-            "gold": 100,
-            "items": [
-              "trade_seal"
-            ]
+            "gold": 100
+          }
+        },
+        {
+          "id": "retrieve_the_trade_seal",
+          "name": "Retrieve the Trade Seal",
+          "description": "Find the Trade Seal",
+          "tags": [],
+          "start_triggers": [
+            {
+              "kind": "quest_done",
+              "quest_id": "defeat_the_bandits_and_retrieve_the_seal"
+            }
+          ],
+          "steps": [
+            {
+              "id": "retrieve_the_trade_seal_goal",
+              "name": "Retrieve the Trade Seal",
+              "kind": "retrieve",
+              "item_id": "trade_seal",
+              "location_kind": "dungeon",
+              "dungeon_id": "bandits_hideout",
+              "dungeon_level": 3
+            }
+          ],
+          "rewards": {
+            "xp": 500,
+            "gold": 500
           }
         }
       ],
@@ -133,6 +157,9 @@
         },
         {
           "ref": "dungeon:bandits_hideout"
+        },
+        {
+          "ref": "item:trade_seal"
         }
       ],
       "premise": "The Trade Seal is missing and now the townspeople cannot sell their wares at The Keep's market",
@@ -146,6 +173,72 @@
       "opening": "The party hears rumors",
       "ending": "The town is happy",
       "levels": "1-3"
+    },
+    {
+      "id": "crystal_skull_of_north_post",
+      "name": "The Crystal Skull of  North Post",
+      "kind": "side",
+      "beats": [
+        {
+          "id": "learn_about_the_crystal_skull",
+          "name": "Learn about The Crystal Skull",
+          "description": "The notice board mentions a crystal skull, the town of North Post and an Orc King? We should try to learn more about that before going off into an unknown adventure.",
+          "tags": [],
+          "steps": [
+            {
+              "id": "learn_about_the_crystal_skull_goal",
+              "name": "Learn about The Crystal Skull",
+              "kind": "meet"
+            }
+          ]
+        },
+        {
+          "id": "is_north_post_in_danger",
+          "name": "Is North Post in Danger?",
+          "description": "Go to the town of North Post and find out what is going on",
+          "tags": [],
+          "steps": [
+            {
+              "id": "is_north_post_in_danger_goal",
+              "name": "Is North Post in Danger?",
+              "kind": "discover",
+              "location_kind": "map",
+              "map_id": "town_2",
+              "col": 16,
+              "row": 22
+            }
+          ],
+          "learned": "The townspeople of North Post seem unsettled, but no one will share the specifics with the party.",
+          "requires": [
+            "learn_about_the_crystal_skull"
+          ]
+        }
+      ],
+      "cast": [
+        {
+          "ref": "map:town_2"
+        },
+        {
+          "ref": "lore:the_orc_kings_rise"
+        },
+        {
+          "ref": "item:crystal_skull"
+        },
+        {
+          "ref": "map:town_hallowmere_overview"
+        }
+      ],
+      "levels": "1-3",
+      "premise": "The Crystal Skull is a powerful artifact that was created by the Guild of Mages to ward off the Lich King of the North. North Post depends on this artifact for it's very survival in the desolate marches, but their is a rumor that The Crystal Skull has gone missing...",
+      "stakes": "The town of North Post will cease to exist",
+      "villain": {
+        "name": "The Orc King",
+        "goal": "To control the town of North Post",
+        "npc": "npc:the_orc_kings_voice",
+        "fight": "enc:kings_guard"
+      },
+      "opening": "The party hears a rumor in Hallowmere about The Crystal Skull",
+      "ending": "The Orc King is defeated and the Crystal Skull is returned"
     }
   ],
   "format": 2
