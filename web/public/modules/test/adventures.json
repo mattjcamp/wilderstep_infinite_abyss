@@ -188,7 +188,8 @@
             {
               "id": "learn_about_the_crystal_skull_goal",
               "name": "Learn about The Crystal Skull",
-              "kind": "meet"
+              "kind": "read_lore",
+              "lore_id": "the_crystal_skull"
             }
           ],
           "boards": [
@@ -217,9 +218,57 @@
             }
           ],
           "learned": "The townspeople of North Post seem unsettled, but no one will share the specifics with the party.",
-          "requires": [
-            "learn_about_the_crystal_skull"
-          ]
+          "start_triggers": [
+            {
+              "kind": "quest_done",
+              "quest_id": "learn_about_the_crystal_skull"
+            }
+          ],
+          "rewards": {
+            "xp": 200
+          }
+        },
+        {
+          "id": "speak_to_the_north_post_guard",
+          "name": "Speak to the North Post Guard",
+          "description": "Seek out the North Post Guard, they are the authority here and might know more about the situation. Percival is the leader of the guard.",
+          "tags": [],
+          "start_triggers": [
+            {
+              "kind": "quest_done",
+              "quest_id": "is_north_post_in_danger"
+            }
+          ],
+          "steps": [
+            {
+              "id": "speak_to_the_north_post_guard_goal",
+              "name": "Speak to the North Post Guard",
+              "kind": "meet",
+              "npc_id": "percival",
+              "location_kind": "map",
+              "map_id": "town_2",
+              "col": 18,
+              "row": 9,
+              "meet_dialog": "Hail. Yes, the rumors are true... The Crystal Skull is missing along with the skull's keeper. We suspect The Orc King has a hand in this. He has been threatening our town for months now. Perhaps exploring the Stone Halls would lead to a clue?",
+              "description": "We spoke to Percival, who let us know that both the skull and it's keeper have disappeared. Percival suspects The Orc King."
+            },
+            {
+              "id": "speak_to_the_north_post_guard_goal_2",
+              "name": "Perhaps exploring the Stone Halls will yield an additional clue",
+              "kind": "reach",
+              "dungeon_id": "stone_halls",
+              "description": "Percival suggests looking around the Stone Halls for clues"
+            },
+            {
+              "id": "speak_to_the_north_post_guard_goal_3",
+              "name": "Goal 3",
+              "kind": "meet",
+              "npc_id": "halfdan"
+            }
+          ],
+          "rewards": {
+            "xp": 500
+          }
         }
       ],
       "cast": [

@@ -132525,7 +132525,8 @@
             "spawn": null,
             "sprite": "objects/book.png",
             "tag": "objects",
-            "background_sprite": "dungeons/manor/floors/floor_carpet.png"
+            "background_sprite": "dungeons/manor/floors/floor_carpet.png",
+            "lore": "the_crystal_skull"
           },
           {
             "boat": false,
