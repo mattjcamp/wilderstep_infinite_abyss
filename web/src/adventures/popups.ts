@@ -10,6 +10,7 @@
 import { parseQuestsFile, expandSpelunkingQuests, withQuestGivers, type DungeonFloorInfo, type QuestDef } from "../battle/world/Quests";
 import type { NoticeBoardEntry } from "../play/NoticeBoardOverlay";
 import { DEFAULT_EXPLORATION_XP } from "../play/explorationXp";
+import { normalizeLore, type LoreRecord } from "../play/lore";
 import { wordsOnBoard, wordsWhenMet, wordsWhenMetAgain } from "../play/meetWords";
 import { beatPlace, questCard, withoutTitle, type QuestCard, type QuestCardData, type QuestCardKind } from "../play/questCard";
 import { paidList } from "../play/questRewardText";
@@ -28,6 +29,7 @@ export type Popup = { when: string } & (
   | { kind: "talk"; name: string; sprite: string; title?: string; text: string }
   | { kind: "freed"; name: string; sprite: string; text: string; xp: number }
   | { kind: "fight"; name: string; description: string; monsters: string[] }
+  | { kind: "lore"; lore: LoreRecord }
   | { kind: "travel"; quest: string; giver: string; to: string; description: string; message: string }
   /** Something that happens with no pop-up of this beat's. */
   | { kind: "note" }
@@ -84,6 +86,10 @@ export function beatPopups(beatId: string, data: StoryInput): Popup[] {
     if (step.kind === "kill" && step.encounterId) {
       const enc = data.encounters.find((e) => e.id === step.encounterId);
       if (enc) out.push({ kind: "fight", when: "When the party runs into the fight", name: str(enc.name) || str(enc.id), description: str(enc.description), monsters: (Array.isArray(enc.monsters) ? enc.monsters : []) as string[] });
+    }
+    if (step.kind === "read_lore") {
+      const lore = normalizeLore({ lore: data.lore.filter((l) => l.id === step.loreId) })[0];
+      if (lore) out.push({ kind: "lore", when: `When the party reads ${lore.name}`, lore });
     }
     const person = step.kind === "meet" ? npc(step.npcId) : undefined;
     if (person) {

@@ -21,6 +21,12 @@ describe("quests done before they're taken", () => {
     expect(doneBeforeTaken(fields, rescue)).toBe(true);
   });
 
+  it("counts lore already read", () => {
+    const q = { id: "study", steps: [{ id: "s", kind: "read_lore", loreId: "tale" }] };
+    expect(doneBeforeTaken({ readLore: ["tale"] }, q)).toBe(true);
+    expect(doneBeforeTaken({ readLore: ["other"] }, q)).toBe(false);
+  });
+
   it("isn't done while the person hasn't been met", () => {
     expect(doneBeforeTaken({ metNpcs: ["npc:someone_else"] }, rescue)).toBe(false);
   });

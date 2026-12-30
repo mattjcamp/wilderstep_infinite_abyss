@@ -5,6 +5,7 @@ import {
   claimQuestRewards,
   creditQuestDiscover,
   creditQuestKill,
+  creditQuestLore,
   creditQuestMeet,
   creditQuestClearDungeon,
   creditQuestRetrieve,
@@ -1132,6 +1133,17 @@ describe("return_to_giver + meet steps", () => {
     expect(step.npcId).toBe("smith");
     expect(step.meetDialog).toBe("So you're the one.");
     expect(parseQuestsFile(raw)[0].steps[1].meetDialog).toBe("");
+  });
+
+  it("creditQuestLore finishes a read_lore step once, and no other kind", () => {
+    const defs = parseQuestsFile({ quests: [{ id: "study", steps: [{ id: "a", kind: "read_lore", lore_id: "tale" }, { id: "b", kind: "meet", npc_id: "x" }] }] });
+    expect(defs[0].steps[0].loreId).toBe("tale");
+    const states = new Map<string, QuestState>();
+    ensureQuestStates(defs, states);
+    states.get("study")!.status = "active";
+    expect(creditQuestLore(defs, states, "study", 1)).toBeNull();
+    expect(creditQuestLore(defs, states, "study", 0)?.questCompleted).toBe(false);
+    expect(creditQuestLore(defs, states, "study", 0)).toBeNull();
   });
 
   it("creditQuestMeet credits once and completes on the last step", () => {

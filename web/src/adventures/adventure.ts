@@ -12,7 +12,7 @@
  */
 
 import { questsFromAdventures, slug } from "./beats";
-import { canUseFloors, goalFloor, goalPlaceProblem, goalSpots, goalSpotUse, meetPlaceProblem, withGoalFloor, withGoalSpots } from "./placing";
+import { canUseFloors, goalFloor, goalPlaceProblem, goalSpots, goalSpotUse, loreReadAt, meetPlaceProblem, withGoalFloor, withGoalSpots } from "./placing";
 import { wordsWhenMet, type MeetBeat } from "../play/meetWords";
 import { deriveStoryGraph, EMPTY_ANNOTATIONS, type StoryGraph, type StoryInput, type StoryNode } from "../story/derive";
 
@@ -121,6 +121,7 @@ export const GOAL_KINDS: Array<{ kind: string; label: string }> = [
   { kind: "retrieve", label: "Find an item" },
   { kind: "discover", label: "Reach a place" },
   { kind: "reach", label: "Explore a dungeon" },
+  { kind: "read_lore", label: "Read lore" },
   { kind: "clear_dungeon", label: "Clear dungeons" },
 ];
 
@@ -141,6 +142,7 @@ export function goalText(step: Rec, input: StoryInput): string {
     case "collect": return `Find ${name("item", "item_id")}${where}`;
     case "discover": return `Reach ${map ? refName(`map:${map}`, input) : "…"}`;
     case "reach": return `Explore ${name("dungeon", "dungeon_id")}`;
+    case "read_lore": return `Read ${name("lore", "lore_id")}`;
     case "clear_dungeon": return field(step, "dungeon_id") ? `Clear ${name("dungeon", "dungeon_id")}` : count > 1 ? `Clear any ${count} dungeons` : "Clear any dungeon";
     default: return str(step.name) || kind || "No goal yet";
   }
@@ -223,14 +225,11 @@ export function withOpensAfter(quest: Rec, before: string, add: boolean): Rec {
   return next;
 }
 
-/** Move a beat to the end of another adventure. */
-export function withBeatMoved(all: readonly Rec[], beatId: string, to: string): Rec[] {
-  const beat = all.flatMap((a) => arr(a.beats)).find((b) => b.id === beatId);
-  if (!beat || !all.some((a) => a.id === to)) return [...all];
-  return all.map((a) => {
-    const beats = arr(a.beats).filter((b) => b.id !== beatId);
-    return a.id === to ? { ...a, beats: [...beats, beat] } : beats.length === arr(a.beats).length ? a : { ...a, beats };
-  });
+/** A beat with a new name. Its one goal follows when it had the same name. */
+export function withBeatName(beat: Rec, name: string): Rec {
+  const steps = stepsOf(beat);
+  const same = steps.length === 1 && str(steps[0].name) === str(beat.name);
+  return { ...beat, name, ...(same ? { steps: [{ ...steps[0], name }] } : {}) };
 }
 
 /** Delete beats, and take "after" / "only once" links to them off the
@@ -292,14 +291,16 @@ export interface AdventureCheck {
   message: string;
   /** The view that fixes it. */
   tab: "overview" | "beats" | "cast";
+  /** The beat it is about. */
+  beat?: string;
   /** The goal to place on a map, when that fixes it. */
   place?: { beat: string; step: number };
 }
 
 export function adventureChecks(a: Adventure, all: readonly Adventure[], g: StoryGraph, input: StoryInput): AdventureCheck[] {
   const out: AdventureCheck[] = [];
-  const add = (tab: AdventureCheck["tab"], message: string, place?: AdventureCheck["place"]) => {
-    if (!out.some((c) => c.message === message)) out.push({ tab, message, ...(place ? { place } : {}) });
+  const add = (tab: AdventureCheck["tab"], message: string, beat?: string, step?: number) => {
+    if (!out.some((c) => c.message === message)) out.push({ tab, message, ...(beat ? { beat } : {}), ...(beat && step !== undefined ? { place: { beat, step } } : {}) });
   };
   const nodes = new Map<string, StoryNode>(g.nodes.map((n) => [n.id, n]));
 
@@ -317,23 +318,26 @@ export function adventureChecks(a: Adventure, all: readonly Adventure[], g: Stor
 
   // Beats
   if (!a.beats.length) add("beats", "No beats yet: the party has nothing to do.");
-  if (a.kind === "main" && a.beats.length && !a.beats.some((b) => b.main_quest === true)) add("beats", "No beat ends this adventure: open the last one's settings and tick “Ends the main adventure”.");
+  if (a.kind === "main" && a.beats.length && !a.beats.some((b) => b.main_quest === true)) add("beats", "No beat ends this adventure: edit the last one and tick “Ends the main adventure”.");
   for (const q of a.beats) {
     const name = str(q.name) || q.id;
     const others = all.filter((o) => o.id !== a.id && o.beats.some((x) => x.id === q.id));
-    if (others.length) add("beats", `${name} has the same id (${q.id}) as a beat of ${others.map((o) => o.name).join(" and ")}.`);
-    if (!stepsOf(q).length) add("beats", `${name} has no goal.`);
-    if (stepsOf(q).length > 1 && q.complete_on !== "any") add("beats", `${name} has ${stepsOf(q).length} goals: split it, so each beat has one.`);
+    if (others.length) add("beats", `${name} has the same id (${q.id}) as a beat of ${others.map((o) => o.name).join(" and ")}.`, q.id);
+    if (!stepsOf(q).length) add("beats", `${name} has no goal.`, q.id);
+    if (stepsOf(q).length > 1 && q.complete_on !== "any") add("beats", `${name} has ${stepsOf(q).length} goals: split it, so each beat has one.`, q.id);
     stepsOf(q).forEach((s, step) => {
-      const at = { beat: q.id, step };
       const person = meetPlaceProblem(s, input);
-      if (person) add("beats", person, at);
+      if (person) add("beats", person, q.id, step);
       const place = goalPlaceProblem(s, input.maps, input.dungeons);
-      if (place) add("beats", `${name}: ${place}.`, at);
+      if (place) add("beats", `${name}: ${place}.`, q.id, step);
+      const lore = s.kind === "read_lore" ? field(s, "lore_id") : "";
+      if (lore && recordOf(`lore:${lore}`, input) && !Object.values(loreReadAt(lore, input)).some((at) => at.length)) {
+        add("beats", `${refName(`lore:${lore}`, input)} isn't placed anywhere the party can read it.`, q.id);
+      }
     });
     const quiet = silentMeeting(q, g, input);
-    if (quiet) add("beats", `${name}: write what ${quiet} says when met.`);
-    if (!str(q.description) && !str(q.start_dialog)) add("beats", `${name} has no text telling the party what to do.`);
+    if (quiet) add("beats", `${name}: write what ${quiet} says when met.`, q.id);
+    if (!str(q.description) && !str(q.start_dialog)) add("beats", `${name} has no text telling the party what to do.`, q.id);
   }
 
   // Cast
@@ -363,7 +367,7 @@ export function adventureChecks(a: Adventure, all: readonly Adventure[], g: Stor
     if (c.nodes.length !== 1 || / steps — the board shows|placed but tied to no quest|take part in no quest/.test(c.message)) continue;
     // Said above, with the button that fixes it.
     if (/has no target the board can show/.test(c.message) && out.some((o) => o.place && `quest:${o.place.beat}` === c.nodes[0])) continue;
-    if (beatIds.has(c.nodes[0])) add("beats", /has no target the board can show/.test(c.message) ? `${nodes.get(c.nodes[0])?.label}: choose who or what the goal is about.` : c.message);
+    if (beatIds.has(c.nodes[0])) add("beats", /has no target the board can show/.test(c.message) ? `${nodes.get(c.nodes[0])?.label}: choose who or what the goal is about.` : c.message, c.nodes[0].slice("quest:".length));
     else if (refs.has(c.nodes[0]) && nodes.get(c.nodes[0]) && !nodes.get(c.nodes[0])?.flags.includes("missing")) add("cast", c.message);
   }
   return out;

@@ -18,6 +18,7 @@
  *   - `kill`     a fight with the step's `encounter_id`, where the step
  *                is pinned to a dungeon or map (a placed fight, not
  *                "any three wolf packs");
+ *   - `read_lore` reading that lore, anywhere;
  *   - `reach`    arriving on the step's dungeon floor;
  *   - `discover` standing on the step's cell.
  *
@@ -41,6 +42,8 @@ export interface EarlyStep {
   kind: string;
   /** Meet steps: who to meet. */
   npcId?: string;
+  /** Read-lore steps: what to read. */
+  loreId?: string;
 }
 
 export interface EarlyQuest {
@@ -58,6 +61,8 @@ export interface EarlyFields extends QuestProgressFields {
   turnedInQuests?: ReadonlyArray<string>;
   /** One-time meeting keys (`npcMeetKey`), from `save.party.metNpcs`. */
   metNpcs?: ReadonlyArray<string>;
+  /** Lore already read, from `save.party.readLore`. */
+  readLore?: ReadonlyArray<string>;
 }
 
 /** True when the quest is still waiting to be taken: not accepted, not
@@ -76,13 +81,15 @@ export function meetCountsEarly(def: Pick<EarlyQuest, "giverNpcId">, step: Early
 }
 
 /** The quest's done steps, counting meet steps on anyone the party has
- *  already met. Saves from before early credit was recorded hold the
+ *  already met and lore they have already read. Saves from before early credit was recorded hold the
  *  meeting (`metNpcs`) but not the step, so the giver check reads it
  *  from there too. */
 export function stepsDoneSoFar(fields: EarlyFields, def: EarlyQuest): Set<string> {
   const done = completedStepIds(fields, def);
   const met = new Set(fields.metNpcs ?? []);
+  const read = new Set(fields.readLore ?? []);
   for (const s of def.steps) {
+    if (s.kind === "read_lore" && s.loreId && read.has(s.loreId)) done.add(s.id);
     if (meetCountsEarly(def, s) && met.has(npcMeetKey(s.npcId!))) done.add(s.id);
   }
   return done;

@@ -535,6 +535,8 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
           who.at.push(spot);
           edge(who.id, placeNode(spot.map).id, "in", "space");
         }
+      } else if (kind === "read_lore" && p("lore_id")) {
+        edge(qn.id, loreNode(p("lore_id")).id, "read", "story");
       } else if (kind === "clear_dungeon") {
         if (p("dungeon_id")) edge(qn.id, dungeonNode(p("dungeon_id")).id, "clear", "story");
         else {

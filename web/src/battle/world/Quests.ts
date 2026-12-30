@@ -36,6 +36,8 @@
  *               map. An optional `meet_dialog` line is what that NPC
  *               says when the meeting happens, shown ahead of their
  *               usual chatter.
+ *   - `"read_lore"` — credited by reading the lore record named by the
+ *               step's `lore_id`, on a map or in a book.
  *   - `"clear_dungeon"` — credited when the party clears (defeats every
  *               monster on every floor of) ANY procedurally generated
  *               dungeon after the quest is accepted. Hand-painted
@@ -86,6 +88,7 @@ export type QuestStepKind =
   | "reach"
   | "discover"
   | "meet"
+  | "read_lore"
   | "clear_dungeon";
 
 /** Where a step plays out in the v2 structured form. Empty means
@@ -142,6 +145,9 @@ export interface QuestStep {
   /** For `kind === "meet"` — optional line the NPC says when the
    *  meeting credits. JSON key: `meet_dialog`. Empty = none. */
   meetDialog: string;
+  /** For `kind === "read_lore"` — the lore.json id to read. JSON key:
+   *  `lore_id`. */
+  loreId: string;
 
   /** For `kind === "kill"` — authored anchor cells the spawn pass
    *  uses for placement, in order. The kernel consumes
@@ -502,6 +508,8 @@ interface RawQuestStep {
   /** First-class step attributes for meet steps. */
   npc_id?: string;
   meet_dialog?: string;
+  /** First-class attribute of read_lore steps. */
+  lore_id?: string;
   /** Free-form params blob — preserved verbatim onto QuestStep.params
    *  for call sites that read kind-specific fields beyond what the
    *  parser projects. */
@@ -744,6 +752,7 @@ function stepFromRaw(raw: RawQuestStep): QuestStep | null {
     itemId,
     npcId: typeof raw.npc_id === "string" ? raw.npc_id : "",
     meetDialog: typeof raw.meet_dialog === "string" ? raw.meet_dialog : "",
+    loreId: typeof raw.lore_id === "string" ? raw.lore_id : "",
     positions: parsePositions(raw.positions),
     rewards: parseStepRewards(raw.rewards),
   };
@@ -1368,6 +1377,26 @@ export function creditQuestMeet(
   questId: string,
   stepIdx: number,
 ): QuestMeetCredit | null {
+  return creditAtOnce("meet", defs, states, questId, stepIdx);
+}
+
+/** Credit the party for reading a quest's lore; like {@link creditQuestMeet}. */
+export function creditQuestLore(
+  defs: ReadonlyArray<QuestDef>,
+  states: ReadonlyMap<string, QuestState>,
+  questId: string,
+  stepIdx: number,
+): QuestMeetCredit | null {
+  return creditAtOnce("read_lore", defs, states, questId, stepIdx);
+}
+
+function creditAtOnce(
+  kind: QuestStepKind,
+  defs: ReadonlyArray<QuestDef>,
+  states: ReadonlyMap<string, QuestState>,
+  questId: string,
+  stepIdx: number,
+): QuestMeetCredit | null {
   const def = defs.find((d) => d.id === questId);
   if (!def) return null;
   const state = states.get(questId);
@@ -1375,7 +1404,7 @@ export function creditQuestMeet(
   if (state.status !== "active") return null;
   const step = def.steps[stepIdx];
   if (!step) return null;
-  if (step.kind !== "meet") return null;
+  if (step.kind !== kind) return null;
   if (state.stepProgress[stepIdx]) return null;
   state.stepProgress[stepIdx] = true;
   let questCompleted = false;

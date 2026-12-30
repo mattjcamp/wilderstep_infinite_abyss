@@ -4,7 +4,7 @@
  * The one way to choose an exact spot in DM Mode's beats: pick a map,
  * click the cell. Used for people (PersonPlace), the goals that happen
  * somewhere (GoalPlace, below), and the trips and tile changes a beat
- * rewards (BeatSettings). What a cell can be used for is decided in
+ * rewards (BeatRewards). What a cell can be used for is decided in
  * adventures/placing.ts.
  */
 
