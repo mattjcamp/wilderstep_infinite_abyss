@@ -152,6 +152,7 @@ import {
 import {
   claimQuestRewards,
   creditQuestDiscover,
+  creditQuestLore,
   creditQuestMeet,
   creditQuestClearDungeon,
   creditQuestRetrieve,
@@ -2331,7 +2332,7 @@ export function PlayHost() {
       const save = saveRef.current;
       if (!save) return false;
       const settled = settleEarlySteps(
-        { ...save, metNpcs: save.party.metNpcs },
+        { ...save, metNpcs: save.party.metNpcs, readLore: save.party.readLore },
         def,
       );
       if (settled.doneStepIds.length === 0) return false;
@@ -2491,6 +2492,50 @@ export function PlayHost() {
     },
     [fireQuestCelebration, refreshQuestGlow],
   );
+  /** "Read lore" steps: the party just closed the page of `loreId`.
+   *  Finishes every open step that asks for it, like {@link creditMeetSteps}.
+   *  Beats not taken yet read it from `party.readLore` when they are. */
+  const creditLoreSteps = useCallback(
+    (loreId: string) => {
+      const loreName = catalogRef.current?.lore.find((l) => l.id === loreId)?.name ?? loreId;
+      const logLines: string[] = [];
+      for (const def of questDefsRef.current) {
+        def.steps.forEach((step, i) => {
+          if (step.kind !== "read_lore" || step.loreId !== loreId) return;
+          const save = saveRef.current;
+          if (!save || !(save.acceptedQuests ?? []).includes(def.id) || (save.turnedInQuests ?? []).includes(def.id) || isStepDone(save, def, i)) return;
+          const credit = creditQuestLore(questDefsRef.current, questStatesRef.current, def.id, i);
+          if (!credit) return;
+          const res = markStepDone(save, def, step.id);
+          const applied = applyStepRewardsToSave(
+            { ...save, questStepProgress: res.questStepProgress, questStepsDone: res.questStepsDone },
+            credit.stepRewards,
+            { catalog: catalogRef.current, renderer: rendererRef.current, sim: simRef.current },
+          );
+          saveWorld(applied.nextSave);
+          saveRef.current = applied.nextSave;
+          if (applied.hadTileAdds) refreshQuestGlow();
+          queueRewardTravelRef.current(applied.travel, def.id);
+          const stepName = step.name || `Read ${loreName}`;
+          if (stepWorthLogging(stepName, def)) logLines.push(`Step complete: ${stepName}.`);
+          if (applied.summary) logLines.push(`Step reward: ${applied.summary}.`);
+          if (!credit.questCompleted) {
+            fireQuestCelebration({ kind: "step", questId: def.id, subtitle: applied.summary ? `${stepName} — ${applied.summary}` : stepName });
+          } else if (!finishCompletedQuestRef.current(def.id)) {
+            fireQuestCelebration({ kind: "step-final", questId: def.id, subtitle: stepFinalSubtitle(def.giverName, applied.summary) });
+          }
+        });
+      }
+      if (logLines.length > 0) {
+        setLogMessages((prev) => {
+          const next = [...prev, ...logLines];
+          return next.length > MAX_LOG ? next.slice(next.length - MAX_LOG) : next;
+        });
+      }
+    },
+    [fireQuestCelebration, refreshQuestGlow],
+  );
+
   const creditMeetStepsRef = useRef(creditMeetSteps);
   creditMeetStepsRef.current = creditMeetSteps;
 
@@ -6722,7 +6767,7 @@ export function PlayHost() {
                 const cur = saveRef.current;
                 if (
                   def && qstate?.status === "available" && cur &&
-                  doneBeforeTaken({ ...cur, metNpcs: cur.party.metNpcs }, def)
+                  doneBeforeTaken({ ...cur, metNpcs: cur.party.metNpcs, readLore: cur.party.readLore }, def)
                 ) {
                   settleStepsDoneBeforeTakenRef.current(def);
                   const s2 = saveRef.current ?? cur;
@@ -9256,6 +9301,7 @@ export function PlayHost() {
             // placard isn't hidden behind the reading screen.
             const loreId = loreReading.lore.id;
             setLoreReading(null);
+            creditLoreSteps(loreId);
             runQuestTriggers({ kind: "read_lore", loreId });
           }}
         />

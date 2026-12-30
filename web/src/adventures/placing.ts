@@ -44,7 +44,7 @@ export function cellAt(click: { x: number; y: number }, box: { left: number; top
 }
 
 /** What a spot is for; each use rules out different cells. */
-export type SpotUse = "person" | "fight" | "item" | "reach" | "arrive" | "tile";
+export type SpotUse = "person" | "fight" | "item" | "reach" | "arrive" | "tile" | "lore";
 
 const WHAT: Record<string, string> = {
   npc: "someone stands there",
@@ -55,6 +55,8 @@ const WHAT: Record<string, string> = {
   item: "an item lies there",
   counter: "a counter is there",
   quest: "a beat starts there",
+  lore: "there is something else to read there",
+  board: "a notice board is there",
 };
 const TAKEN_FOR: Record<SpotUse, string[]> = {
   person: ["npc", "link", "dungeon", "encounter", "spawn", "item"],
@@ -64,12 +66,14 @@ const TAKEN_FOR: Record<SpotUse, string[]> = {
   reach: ["npc", "link", "dungeon", "counter"],
   arrive: ["npc", "link", "dungeon", "encounter", "spawn", "counter"],
   tile: [],
+  // The party bumps into it to read (MapSimulation), so anything else to bump wins.
+  lore: ["npc", "link", "dungeon", "encounter", "spawn", "item", "counter", "quest", "lore", "board"],
 };
 
 /** Why a cell can't be used, or null when it can. */
 export function blockedBecause(cell: Rec | undefined, use: SpotUse = "person"): string | null {
   if (!cell) return "there is no such cell";
-  if (use !== "tile" && cell.walkable === false) return "nobody can walk there";
+  if (use !== "tile" && use !== "lore" && cell.walkable === false) return "nobody can walk there";
   const taken = TAKEN_FOR[use].find((key) => cell[key]);
   return taken ? WHAT[taken] : null;
 }
@@ -82,6 +86,10 @@ export function cellOf(maps: readonly Rec[], at: Place): Rec | undefined {
 /** Why a spot can't be used, reading the whole world. */
 export function spotBlocked(maps: readonly Rec[], at: Place, use: SpotUse): string | null {
   const blocked = blockedBecause(cellOf(maps, at), use);
+  if (!blocked && use === "lore" && ![[0, 1], [1, 0], [0, -1], [-1, 0]].some(([dc, dr]) => {
+    const near = cellOf(maps, { ...at, col: at.col + dc, row: at.row + dr });
+    return near && near.walkable !== false && !near.npc;
+  })) return "the party can't get next to it";
   if (blocked || use !== "reach") return blocked;
   // Only walking onto the cell counts, not arriving on it.
   const arrivesHere = maps.some((m) => gridOf(m).some((cells) => cells.some((c) => {
@@ -226,6 +234,19 @@ export function meetPlaceProblem(step: Rec, input: StoryInput): string | null {
   return null;
 }
 
+/** Everywhere a lore record can be read. */
+export function loreReadAt(loreId: string, input: Pick<StoryInput, "maps" | "dungeons" | "items">): { cells: Place[]; dungeons: Rec[]; items: Rec[] } {
+  const holds = (d: Rec) => (Array.isArray(d.lore) && d.lore.includes(loreId)) || (Array.isArray(d.writings) && (d.writings as Rec[]).some((w) => w?.lore === loreId));
+  return {
+    cells: input.maps.flatMap((m) => gridOf(m).flatMap((cells, row) => cells.flatMap((cell, col) => (cell?.lore === loreId ? [{ map: String(m.id), col, row }] : [])))),
+    dungeons: input.dungeons.filter(holds),
+    items: input.items.filter((i) => i.lore === loreId),
+  };
+}
+
+/** The maps with a lore record to read on one more cell. */
+export const withLoreAt = (maps: readonly Rec[], at: Place, loreId: string): Rec[] => maps.map((m) => editCell(m, at, (c) => ({ ...c, lore: loreId })));
+
 /** A notice board standing on a map. */
 export interface Board {
   /** "" = drawn on the map but no beat can be posted on it yet. */
@@ -251,7 +272,7 @@ export function newBoardId(maps: readonly Rec[], at: Place): string {
 
 /** The maps with a board's id written on its cell. */
 export function withBoardId(maps: readonly Rec[], at: Place, id: string): Rec[] {
-  return maps.map((m) => (m.id !== at.map ? m : { ...m, grid: gridOf(m).map((cells, row) => (row !== at.row ? cells : cells.map((c, col) => (col === at.col ? { ...c, board: id } : c)))) }));
+  return maps.map((m) => editCell(m, at, (c) => ({ ...c, board: id })));
 }
 
 /** A beat posted on a board, or taken off it. A beat that opened by

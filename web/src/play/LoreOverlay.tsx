@@ -34,6 +34,7 @@ export function PlayLoreOverlay({
   firstRead,
   xp,
   onClose,
+  preview = false,
 }: {
   lore: LoreRecord;
   /** True when this read added the lore to the journal. */
@@ -41,6 +42,8 @@ export function PlayLoreOverlay({
   /** XP each living member earned on this read (0 when none). */
   xp: number;
   onClose: () => void;
+  /** Shown in the beat editor: in place, and deaf to the keyboard. */
+  preview?: boolean;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -58,14 +61,15 @@ export function PlayLoreOverlay({
         e.stopPropagation();
       }
     };
+    if (preview) return;
     window.addEventListener("keydown", onKey, { capture: true });
     return () => window.removeEventListener("keydown", onKey, { capture: true });
-  }, [onClose]);
+  }, [onClose, preview]);
 
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4"
+      className={preview ? "flex justify-center" : "fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4"}
     >
       <article
         onClick={(e) => e.stopPropagation()}
@@ -123,7 +127,7 @@ export function PlayLoreOverlay({
           <button
             type="button"
             onClick={onClose}
-            autoFocus
+            autoFocus={!preview}
             className="rounded border border-parchment/25 px-3 py-1 text-sm text-parchment/85 hover:bg-ink/40"
             title="Close (Esc or Enter)"
           >

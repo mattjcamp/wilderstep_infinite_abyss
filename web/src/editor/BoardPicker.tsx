@@ -2,7 +2,7 @@
 
 /**
  * The notice boards a beat is posted on, picked from the boards that
- * stand on the module's maps. Used by both beat forms. A board drawn on
+ * stand on the module's maps. A board drawn on
  * a map without an id gets one when it is picked (adventures/placing.ts).
  */
 
@@ -15,15 +15,17 @@ import { spotButton, SpotText } from "./SpotPicker";
 
 type Rec = Record<string, unknown>;
 
-export function BoardPicker({ moduleId, boards, data, onPost, editMaps }: {
+export function BoardPicker({ moduleId, boards, data, onPost, editMaps, startOpen = false }: {
   moduleId: string;
   /** Board ids the beat is posted on. */
   boards: readonly string[];
   data: Pick<StoryInput, "maps">;
   onPost: (id: string, add: boolean) => void;
   editMaps: (fn: (maps: Rec[]) => Rec[]) => void;
+  /** Show the list at once. */
+  startOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const [q, setQ] = useState("");
   const all = useMemo(() => boardsOn(data.maps), [data.maps]);
   const mapName = (id: string) => String(data.maps.find((m) => m.id === id)?.name || id);

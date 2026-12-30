@@ -116,8 +116,9 @@ export function checkPlayable(m: PlayableInput): PlayableReport {
       const row = grid(map)[Number(s.row)];
       if (!row?.[Number(s.col)]) return `goes to a cell off the map "${str(s.map_id)}"`;
     }
+    if (kind === "read_lore" && !readable.has(str(s.lore_id))) return `reads lore "${str(s.lore_id)}", which is nowhere the party can read it`;
     if (kind === "clear_dungeon" && !m.dungeons.some((d) => entrances.has(str(d.id)))) return "clears a dungeon, but none can be reached";
-    if (!["meet", "reach", "kill", "discover", "retrieve", "clear_dungeon"].includes(kind)) return `has a step kind "${kind}" the game doesn't play`;
+    if (!["meet", "reach", "kill", "discover", "retrieve", "read_lore", "clear_dungeon"].includes(kind)) return `has a step kind "${kind}" the game doesn't play`;
     return "";
   };
 

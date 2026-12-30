@@ -42,6 +42,11 @@ describe("a beat's pop-ups", () => {
     expect(ps[1]).toMatchObject({ entry: { description: "End it.", postedBy: "Ann" } });
   });
 
+  it("shows the page of the lore to read", () => {
+    const ps = beatPopups("study", world([{ id: "study", name: "Study", steps: [{ id: "s", kind: "read_lore", lore_id: "tale" }], start_triggers: [{ kind: "game_start" }] }], [], { lore: [{ id: "tale", name: "A Tale" }] }));
+    expect(kinds(ps)).toEqual(["quest-new", "lore", "quest"]);
+  });
+
   it("is empty for a beat that isn't there", () => expect(beatPopups("nope", world([MEET]))).toEqual([]));
 });
 

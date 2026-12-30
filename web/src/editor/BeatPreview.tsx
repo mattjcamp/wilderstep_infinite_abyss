@@ -10,6 +10,7 @@
 import { useMemo, type ReactNode } from "react";
 import { beatPopups, type Popup } from "@/adventures/popups";
 import { summarizeRoster } from "@/play/encounterChoices";
+import { PlayLoreOverlay } from "@/play/LoreOverlay";
 import { PlayNoticeBoardOverlay } from "@/play/NoticeBoardOverlay";
 import { PlayPrisonerFreedOverlay } from "@/play/PrisonerFreedOverlay";
 import { TravelPlacard } from "@/play/TravelPlacard";
@@ -40,6 +41,8 @@ function show(p: Popup, data: StoryInput, monsters: readonly Rec[]): ReactNode {
       return <PlayPrisonerFreedOverlay preview info={{ name: p.name, sprite: p.sprite || undefined, thanks: p.text, xp: p.xp }} onClose={nothing} />;
     case "fight":
       return <PlayEncounterOverlay preview options={{ kind: "placed", name: p.name, description: p.description }} roster={summarizeRoster(p.monsters, monsters as unknown as SimMonsterRef[])} members={[]} onFight={nothing} onEscape={nothing} />;
+    case "lore":
+      return <PlayLoreOverlay preview lore={p.lore} firstRead xp={p.lore.xp} onClose={nothing} />;
     case "travel":
       return <TravelPlacard preview questName={p.quest} giverName={p.giver} destinationName={p.to} destinationDescription={p.description} message={p.message} onTravel={nothing} onLater={nothing} />;
     case "note":

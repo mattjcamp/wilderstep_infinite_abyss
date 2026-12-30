@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StoryInput } from "../story/derive";
-import { blockedBecause, cellAt, goalFloor, goalPlaceProblem, goalSpots, lifted, spotBlocked, withGoalFloor, withGoalSpots, meetPlaceProblem, placesOf, whereabouts, withSpot } from "./placing";
+import { blockedBecause, cellAt, goalFloor, goalPlaceProblem, goalSpots, lifted, loreReadAt, spotBlocked, withLoreAt, withGoalFloor, withGoalSpots, meetPlaceProblem, placesOf, whereabouts, withSpot } from "./placing";
 
 const maps = [
   { id: "manor", name: "Manor", grid: [[{ id: "floor", npc: "mayor", quest: "job" }, { id: "floor" }]] },
@@ -23,6 +23,16 @@ describe("placing people", () => {
     expect(placed).toEqual({ ...step, location_kind: "map", map_id: "town", col: 0, row: 0 });
     expect(withSpot(placed, null)).toEqual(step);
     expect(blockedBecause({ id: "door", link: { map_id: "manor" } })).toMatch(/leads/);
+  });
+
+  it("puts lore on an object the party can get next to", () => {
+    const wall = { id: "wall", walkable: false };
+    const room = [{ id: "r", grid: [[{ id: "book", walkable: false }, { id: "floor", walkable: true }, wall, wall]] }];
+    expect(spotBlocked(room, at("r", 0, 0), "lore")).toBeNull();
+    expect(spotBlocked(room, at("r", 3, 0), "lore")).toMatch(/next to it/);
+    const placed = withLoreAt(room, at("r", 0, 0), "tale");
+    expect(loreReadAt("tale", { maps: placed, dungeons: [{ id: "d", lore: ["tale"] }], items: [] }).cells).toEqual([at("r", 0, 0)]);
+    expect(spotBlocked(placed, at("r", 0, 0), "lore")).toMatch(/something else to read/);
   });
 
   it("puts a goal on exact cells: several for a fight, one for the rest", () => {

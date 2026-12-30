@@ -5,7 +5,7 @@ import { mergeModel } from "../data_model/merge";
 import { storyInputFromModule, type StoryInput } from "../story/derive";
 import {
   adventureChecks, adventureGraph, alsoIn, goalText, linksFromBeats, linkedRefs, newBeat,
-  normalizeAdventure, openings, recordOf, stepsOf, withBeatMoved, withFinale, withGoalKind, withOpensAfter, withoutBeats, type Adventure,
+  normalizeAdventure, openings, recordOf, stepsOf, withBeatName, withFinale, withGoalKind, withOpensAfter, withoutBeats, type Adventure,
 } from "./adventure";
 import { questsFromAdventures } from "./beats";
 
@@ -101,10 +101,22 @@ describe("adventures", () => {
     expect(withGoalKind({ id: "s", name: "S", kind: "reach", dungeon_id: "cave" }, "kill")).toEqual({ id: "s", name: "S", kind: "kill", location_kind: "dungeon", dungeon_id: "cave" });
   });
 
-  it("moves and deletes beats, leaving no link to a deleted one", () => {
+  it("renames a beat with its one goal, unless the goal has its own name", () => {
+    const beat = (step: string) => ({ id: "x", name: "Old", steps: [{ id: "s", name: step }] });
+    expect(withBeatName(beat("Old"), "New")).toEqual({ ...beat("New"), name: "New" });
+    expect(withBeatName(beat("Mine"), "New")).toEqual({ ...beat("Mine"), name: "New" });
+  });
+
+  it("asks where the lore of a goal is read", () => {
+    const beats = [FIND, { ...SLAY, steps: [{ id: "s", kind: "read_lore", lore_id: "tale" }] }];
+    const missing = "A Tale isn't placed anywhere the party can read it.";
+    expect(messages(adventure({ beats }), small())).toContain(missing);
+    expect(messages(adventure({ beats }), small({ items: [{ id: "book", name: "Book", lore: "tale" }] }))).not.toContain(missing);
+  });
+
+  it("deletes beats, leaving no link to a deleted one", () => {
     const all = [adventure(), adventure({ id: "b", beats: [] })] as unknown as Rec[];
     const ids = (as: Rec[]) => as.map((a) => (a.beats as Rec[]).map((b) => b.id));
-    expect(ids(withBeatMoved(all, "slay", "b"))).toEqual([["find_bob"], ["slay"]]);
     const left = withoutBeats(all, new Set(["find_bob"]));
     expect(ids(left)).toEqual([["slay"], []]);
     expect((left[0].beats as Rec[])[0].start_triggers).toBeUndefined();

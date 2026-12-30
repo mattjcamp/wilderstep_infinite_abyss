@@ -2,8 +2,8 @@
 
 /**
  * Where the person of a "meet" goal stands while the adventure runs,
- * chosen with SpotPicker. Used by both beat forms (AdventuresBrowse,
- * BeatSettings). The rules are in adventures/placing.ts.
+ * chosen with SpotPicker. Used by the beat form (BeatEditor) and
+ * the "still missing" list. The rules are in adventures/placing.ts.
  */
 
 import { dungeonOf, placesOf, type Place } from "@/adventures/placing";
