@@ -11,6 +11,7 @@ import { rollModule, rollNpcs, unrollNpcs, unrollStage } from "./rollModule";
 import { ROLLED_TAG, type RollResult } from "./rollWorld";
 import { readStage } from "./stage";
 import { checkPlayable } from "./verify";
+import { stageFile } from "./fixtures/stageFile";
 
 type Rec = Record<string, unknown>;
 const pats = normalizePatterns(JSON.parse(readFileSync(path.resolve(__dirname, "../story/__fixtures__/patterns.json"), "utf8")));
@@ -342,9 +343,8 @@ describe("checkPlayable", () => {
 // The real stage (Adventure Stage, rolled into A New Adventure): the
 // Phase 2 "done when" — every roll plays through.
 describe("rolling the real stage", () => {
-  const PUB = path.resolve(__dirname, "../../public");
   const fetchStub = (async (url: string) => {
-    const p = path.join(PUB, String(url).replace(/^.*?\/modules\//, "modules/"));
+    const p = stageFile(String(url));
     if (!existsSync(p)) return { ok: false, status: 404, json: async () => null };
     return { ok: true, status: 200, json: async () => JSON.parse(readFileSync(p, "utf8")) };
   }) as unknown as typeof fetch;

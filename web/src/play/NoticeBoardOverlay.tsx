@@ -35,11 +35,14 @@ export function PlayNoticeBoardOverlay({
   entries,
   onTake,
   onClose,
+  preview = false,
 }: {
   title: string;
   entries: ReadonlyArray<NoticeBoardEntry>;
   onTake: (questId: string) => void;
   onClose: () => void;
+  /** Shown in the beat editor: in place, and deaf to the keyboard. */
+  preview?: boolean;
 }) {
   const [sel, setSel] = useState(0);
   const clamped = Math.min(sel, Math.max(0, entries.length - 1));
@@ -68,14 +71,15 @@ export function PlayNoticeBoardOverlay({
         e.stopPropagation();
       }
     };
+    if (preview) return;
     window.addEventListener("keydown", onKey, { capture: true });
     return () => window.removeEventListener("keydown", onKey, { capture: true });
-  }, [entries, sel, onTake, onClose]);
+  }, [entries, sel, onTake, onClose, preview]);
 
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4"
+      className={preview ? "flex justify-center" : "fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4"}
     >
       <article
         onClick={(e) => e.stopPropagation()}

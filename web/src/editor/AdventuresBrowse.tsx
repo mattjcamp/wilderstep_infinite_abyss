@@ -46,7 +46,7 @@ import {
   type LinkModel,
 } from "@/adventures/adventure";
 import { oldBeats, questsFromAdventures, slug } from "@/adventures/beats";
-import { whereabouts, withSpot } from "@/adventures/placing";
+import { whereabouts, withBoard, withSpot } from "@/adventures/placing";
 import { wordsWhenMet, type MeetBeat } from "@/play/meetWords";
 import { discardDraft, hasDraft, loadDraft } from "@/data_model/draft";
 import { MODELS } from "@/data_model/models";
@@ -58,6 +58,8 @@ import { records, storyInputFromModule, type StoryGraph, type StoryInput, type S
 import { planMakeReal } from "@/story/makeReal";
 import { editDraftRecords, loadModuleWithDrafts, withRequirement } from "@/story/questEdits";
 import { STORY_DRAFT_KEY, STORY_FILE, storyHasDraft } from "@/story/storyFile";
+import { BeatPreview } from "./BeatPreview";
+import { BoardPicker } from "./BoardPicker";
 import { BeatSettings } from "./BeatSettings";
 import { PersonPlace } from "./PersonPlace";
 import { GoalPlace } from "./SpotPicker";
@@ -115,15 +117,24 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-/** Text that saves when the writer leaves the field, not per key. */
-function Text({ value, onSave, rows, placeholder, list, label }: {
-  value: string; onSave: (v: string) => void; rows?: number; placeholder?: string; list?: string; label?: string;
+/** Text that saves when the writer leaves the field, not per key; with
+ *  `live` also when they pause, for text shown in a preview. */
+function Text({ value, onSave, rows, placeholder, list, label, live }: {
+  value: string; onSave: (v: string) => void; rows?: number; placeholder?: string; list?: string; label?: string; live?: boolean;
 }) {
   const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
+  // What a pause saved comes back trimmed: leave the space being typed.
+  useEffect(() => setText((t) => (t.trim() === value ? t : value)), [value]);
   const save = () => {
-    if (text !== value) onSave(text.trim());
+    if (text.trim() !== value) onSave(text.trim());
   };
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    if (!live) return;
+    const t = window.setTimeout(() => saveRef.current(), 500);
+    return () => window.clearTimeout(t);
+  }, [live, text]);
   return rows ? (
     <textarea aria-label={label} className={input} rows={rows} value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} onBlur={save} />
   ) : (
@@ -204,6 +215,8 @@ function LinkPicker({ label, title, models, data, exclude, onPick, onCreate }: {
 interface Ctx {
   moduleId: string;
   data: StoryInput;
+  /** For the fight's pop-up in the preview. */
+  monsters: Rec[];
   all: Adventure[];
   graph: StoryGraph;
   mapTagOrder: string[];
@@ -220,6 +233,7 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
   const [base, setData] = useState<StoryInput | null>(null);
   const [mapTagOrder, setMapTagOrder] = useState<string[]>([]);
   const [raw, setRaw] = useState<Rec[]>([]);
+  const [monsters, setMonsters] = useState<Rec[]>([]);
   const [inheritedIds, setInheritedIds] = useState<ReadonlySet<string>>(new Set());
   const [firstTile, setFirstTile] = useState<Rec | undefined>(undefined);
   const [drafts, setDrafts] = useState<EditedModel[]>([]);
@@ -240,6 +254,7 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
     const [m, layers] = await Promise.all([loadModuleWithDrafts(moduleId), getEditorModuleSource().loadModelLayers(moduleId, "adventures")]);
     setData(storyInputFromModule(m.data));
     setRaw(records(m.data, "adventures"));
+    setMonsters(records(m.data, "monsters"));
     setInheritedIds(new Set(inheritedRecords(layers.inherited, "adventures").map((r) => str(r.id))));
     setFirstTile(records(m.data, "map_tiles")[0]);
     setMapTagOrder(effectiveTagOrder(m.data.maps));
@@ -273,7 +288,7 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
       .then(readDrafts)
       .catch((e) => window.alert(`Couldn't save the draft: ${e instanceof Error ? e.message : String(e)}`));
   };
-  const ctx: Ctx = { moduleId, data, all, graph, mapTagOrder, edit };
+  const ctx: Ctx = { moduleId, data, monsters, all, graph, mapTagOrder, edit };
   const go = (id: string, t?: Tab, beat?: string) => router.push(editorModelHref(moduleId, "adventures", { id, tab: t, beat }));
 
   const create = (name: string, kind: Adventure["kind"]) => {
@@ -351,7 +366,8 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
             <button type="button" className={btn} onClick={() => go(a.id, "beats")}>← All beats</button>
             <h2 className="font-display text-xl text-parchment">Beat {a.beats.indexOf(beat) + 1}: {str(beat.name) || beat.id}</h2>
           </div>
-          <BeatSettings key={beat.id} moduleId={moduleId} beat={beat} data={data} mapTagOrder={mapTagOrder}
+          <BeatSettings key={beat.id} moduleId={moduleId} beat={beat} data={data} monsters={monsters} mapTagOrder={mapTagOrder}
+            editMaps={(fn) => edit("maps", fn)}
             edit={(fn) => edit("adventures", (rs) => editBeatIn(rs, beat.id, fn))}
             endsMain={(on) => edit("adventures", (rs) => withFinale(rs, beat.id, on))} />
         </section>
@@ -609,14 +625,14 @@ function Beats({ a, change, createRecord, ctx, settings }: ViewProps & { setting
             <details className="mt-2" open={editing.has(b.id)} onToggle={(e) => setOpen(b.id, e.currentTarget.open)}>
               <summary className="cursor-pointer text-[13px] text-parchment/65 hover:text-parchment">Edit this beat</summary>
               <div className="mt-3 space-y-3">
-                <Field label="Name"><Text value={str(b.name)} onSave={(n) => n && editBeat(b.id, (x) => ({ ...x, name: n }))} /></Field>
+                <Field label="Name"><Text live value={str(b.name)} onSave={(n) => n && editBeat(b.id, (x) => ({ ...x, name: n }))} /></Field>
                 {steps.length > 1 ? (
                   <p className="text-[13px] text-parchment/65">This beat has {steps.length} goals. One goal per beat is easier to rearrange; edit them under All settings.</p>
                 ) : (
                   <Goal step={steps[0]} beat={str(b.name)} data={data} createRecord={createRecord} moduleId={ctx.moduleId} beatId={b.id}
                     save={(fn) => editBeat(b.id, (x) => ({ ...x, steps: [fn(stepsOf(x)[0] ?? { id: `${b.id}_goal`, name: str(x.name), kind: "meet" })] }))} />
                 )}
-                <Field label="In the quest log" hint="What the party has to do, and why"><Text rows={2} value={str(b.description)} onSave={(t) => editBeat(b.id, (x) => ({ ...x, description: t }))} /></Field>
+                <Field label="In the quest log" hint="What the party has to do, and why"><Text live rows={2} value={str(b.description)} onSave={(t) => editBeat(b.id, (x) => ({ ...x, description: t }))} /></Field>
                 <Lines beat={b} said={meetBeat(b, graph)} data={data} save={(fn) => editBeat(b.id, fn)} />
                 <Field label="What the party learns" hint="In the quest log once the beat is done"><Text value={b.learned ?? ""} onSave={(t) => editBeat(b.id, (x) => ({ ...x, learned: t || undefined }))} /></Field>
                 <div className="flex flex-wrap items-end gap-3">
@@ -631,7 +647,14 @@ function Beats({ a, change, createRecord, ctx, settings }: ViewProps & { setting
                   <div className="w-24"><Field label="XP"><Num label="XP" value={rewards.xp as number | undefined} onSave={setReward("xp")} /></Field></div>
                   <div className="w-24"><Field label="Gold"><Num label="Gold" value={rewards.gold as number | undefined} onSave={setReward("gold")} /></Field></div>
                 </div>
-                <p className="text-[13px] text-parchment/55">To have a person give it, set the Quest on their cell in the Map Editor. Notice boards, item rewards and other triggers are under All settings.</p>
+                <div className="text-[13px] text-parchment/70">
+                  <p className="font-semibold text-parchment/85">Posted on a notice board</p>
+                  <div className="mt-1">
+                    <BoardPicker moduleId={ctx.moduleId} boards={Array.isArray(b.boards) ? (b.boards as string[]) : []} data={data} editMaps={(fn) => edit("maps", fn)} onPost={(id, add) => editBeat(b.id, (x) => withBoard(x, id, add, meetBeat(b, graph).given))} />
+                  </div>
+                </div>
+                <p className="text-[13px] text-parchment/55">To have a person give it, set the Quest on their cell in the Map Editor. Item rewards and other triggers are under All settings.</p>
+                {editing.has(b.id) ? <BeatPreview beatId={b.id} data={data} monsters={ctx.monsters} /> : null}
               </div>
             </details>
           </section>
@@ -660,11 +683,11 @@ function Lines({ beat, said, data, save }: { beat: Rec; said: MeetBeat; data: St
   });
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      {step ? <Field label={`What ${who} says when met`} hint="The party hears this when they talk"><Text rows={3} value={words} onSave={saveMet} /></Field> : null}
+      {step ? <Field label={`What ${who} says when met`} hint="The party hears this when they talk"><Text live rows={3} value={words} onSave={saveMet} /></Field> : null}
       {!step || said.given || said.posted ? (
-        <Field label="Before" hint={said.given ? "Said by whoever gives it" : said.posted ? "Written on the notice board" : nobody}><Text rows={3} value={str(beat.start_dialog)} onSave={(t) => save((b) => ({ ...b, start_dialog: t }))} /></Field>
+        <Field label="Before" hint={said.given ? "Said by whoever gives it" : said.posted ? "Written on the notice board" : nobody}><Text live rows={3} value={str(beat.start_dialog)} onSave={(t) => save((b) => ({ ...b, start_dialog: t }))} /></Field>
       ) : null}
-      <Field label={step && !said.given ? `What ${who} says after that` : "After"} hint={said.given ? "Said when it is handed in" : step ? "Each time the party talks to them again" : nobody}><Text rows={3} value={str(beat.end_dialog)} onSave={(t) => save((b) => ({ ...b, end_dialog: t }))} /></Field>
+      <Field label={step && !said.given ? `What ${who} says after that` : "After"} hint={said.given ? "Said when it is handed in" : step ? "Each time the party talks to them again, until the adventure is over" : nobody}><Text live rows={3} value={str(beat.end_dialog)} onSave={(t) => save((b) => ({ ...b, end_dialog: t }))} /></Field>
     </div>
   );
 }

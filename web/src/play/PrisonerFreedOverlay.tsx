@@ -66,9 +66,12 @@ function BrokenShackles() {
 export function PlayPrisonerFreedOverlay({
   info,
   onClose,
+  preview = false,
 }: {
   info: PrisonerFreedInfo;
   onClose: () => void;
+  /** Shown in the beat editor: in place, and deaf to the keyboard. */
+  preview?: boolean;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -81,16 +84,17 @@ export function PlayPrisonerFreedOverlay({
         e.stopPropagation();
       }
     };
+    if (preview) return;
     window.addEventListener("keydown", onKey, { capture: true });
     return () => window.removeEventListener("keydown", onKey, { capture: true });
-  }, [onClose]);
+  }, [onClose, preview]);
 
   const hasRewards = info.xp > 0 || !!info.item;
   const dismiss = useTapToContinue(onClose);
   return (
     <div
       onClick={dismiss}
-      className="fixed inset-0 z-40 flex cursor-pointer select-none items-center justify-center bg-black/70 p-4"
+      className={preview ? "flex justify-center" : "fixed inset-0 z-40 flex cursor-pointer select-none items-center justify-center bg-black/70 p-4"}
     >
       <article
         role="dialog"

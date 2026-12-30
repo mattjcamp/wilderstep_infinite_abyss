@@ -1,5 +1,4 @@
 import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { StaticModuleSource } from "../data_model/StaticModuleSource";
 import { normalizeFragments } from "../fragments/types";
@@ -9,9 +8,9 @@ import { removeRole, renameRole, rowToRule, ruleToRow, type Rule } from "../stor
 import { bearing } from "./castRoll";
 import { rollModule, unrollStage, type RollModuleResult } from "./rollModule";
 import { checkPlayable } from "./verify";
+import { stageFile } from "./fixtures/stageFile";
 
 type Rec = Record<string, unknown>;
-const PUB = path.resolve(__dirname, "../../public");
 const stepOf = (q: Rec) => (q.steps as Rec[])[0];
 
 describe("the lead: a side quest that shows the way to the lair", () => {
@@ -19,7 +18,7 @@ describe("the lead: a side quest that shows the way to the lair", () => {
   beforeAll(async () => {
     const real = globalThis.fetch;
     globalThis.fetch = (async (url: string) => {
-      const p = path.join(PUB, String(url).replace(/^.*?\/modules\//, "modules/"));
+      const p = stageFile(String(url));
       if (!existsSync(p)) return { ok: false, status: 404, json: async () => null };
       return { ok: true, status: 200, json: async () => JSON.parse(readFileSync(p, "utf8")) };
     }) as unknown as typeof fetch;

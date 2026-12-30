@@ -92,6 +92,8 @@ export interface PlayQuestCelebrationProps {
    *  screen for {@link STICKY_MIN_MS}, the next change starts its
    *  fade-out. */
   moveTick?: number;
+  /** Shown in the beat editor: in place, and it never leaves. */
+  preview?: boolean;
 }
 
 /** A sticky placard ignores movement for this long after it's fully
@@ -165,9 +167,10 @@ export function PlayQuestCelebration({
   subtitle,
   onDismiss,
   moveTick = 0,
+  preview = false,
 }: PlayQuestCelebrationProps) {
   const touchUi = useTouchUi();
-  const [phase, setPhase] = useState<"enter" | "hold" | "exit">("enter");
+  const [phase, setPhase] = useState<"enter" | "hold" | "exit">(preview ? "hold" : "enter");
   // Touch: the card itself is the dismiss button (moving to dismiss is
   // clunky with a d-pad, and the card can sit over the party). Only
   // once it has faded in, so a tap as it appears doesn't skip it.
@@ -182,10 +185,10 @@ export function PlayQuestCelebration({
   // Move count at mount + when the placard became dismissable, so
   // only moves made AFTER it's been readable for a beat count.
   const mountTickRef = useRef(moveTick);
-  const [armed, setArmed] = useState(false);
+  const [armed, setArmed] = useState(preview);
 
   useEffect(() => {
-    if (!sticky) return;
+    if (!sticky || preview) return;
     const t1 = window.setTimeout(() => setPhase("hold"), t.fadeIn);
     const t2 = window.setTimeout(() => {
       mountTickRef.current = moveTickRef.current;
@@ -233,7 +236,7 @@ export function PlayQuestCelebration({
   }, [phase]);
 
   useEffect(() => {
-    if (sticky) return;
+    if (sticky || preview) return;
     // Schedule the three transitions back-to-back. Each timer is
     // captured so the cleanup below can clear them when the parent
     // tears the component down (map swap, page nav, etc.) before the
@@ -283,8 +286,8 @@ export function PlayQuestCelebration({
     // star.
     return (
       <div
-        aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 top-16 z-40 flex justify-center px-4"
+        aria-live={preview ? "off" : "polite"}
+        className={preview ? "flex justify-center" : "pointer-events-none fixed inset-x-0 top-16 z-40 flex justify-center px-4"}
       >
         <div
           onClick={tapDismiss}
@@ -326,8 +329,8 @@ export function PlayQuestCelebration({
     // continue" hint since it waits for the party to move.
     return (
       <div
-        aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 top-16 z-40 flex justify-center px-4"
+        aria-live={preview ? "off" : "polite"}
+        className={preview ? "flex justify-center" : "pointer-events-none fixed inset-x-0 top-16 z-40 flex justify-center px-4"}
       >
         <div
           onClick={tapDismiss}
@@ -366,8 +369,8 @@ export function PlayQuestCelebration({
 
   return (
     <div
-      aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 top-10 z-40 flex justify-center px-4"
+      aria-live={preview ? "off" : "polite"}
+      className={preview ? "flex justify-center" : "pointer-events-none fixed inset-x-0 top-10 z-40 flex justify-center px-4"}
     >
       <div
         onClick={tapDismiss}

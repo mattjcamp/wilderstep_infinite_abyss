@@ -315,9 +315,6 @@ export interface SimQuestRef {
    *  play screen opens with a short "already done?" line and then the
    *  end_dialog. */
   done_dialog?: string;
-  /** Optional chatter for AFTER the quest is turned in. When absent
-   *  the giver NPC's own dialog shows instead. */
-  post_dialog?: string;
   /** Optional line for BEFORE the quest is offered — while a quest
    *  it `requires` isn't turned in yet. When absent the giver NPC's
    *  own dialog shows instead. */

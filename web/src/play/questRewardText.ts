@@ -25,6 +25,12 @@ export function rewardList(gold: number, items: readonly string[], nameOf: (id: 
   return andList([...(gold > 0 ? [`${gold} gold`] : []), ...itemList(items, nameOf)]);
 }
 
+/** "+100 gold, +200 XP, +Rope": what finishing a beat pays, for its
+ *  pop-up and the log. "" when it pays nothing. */
+export function paidList(gold: number, xp: number, items: readonly string[], nameOf: (id: string) => string): string {
+  return [...(gold > 0 ? [`+${gold} gold`] : []), ...(xp > 0 ? [`+${xp} XP`] : []), ...itemList(items, nameOf).map((n) => `+${n}`)].join(", ");
+}
+
 /** The line under the turn-in button: names the quest and what the
  *  party receives for it. */
 export function turnInLine(questName: string, gold: number, items: readonly string[], nameOf: (id: string) => string): string {

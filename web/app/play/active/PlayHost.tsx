@@ -44,9 +44,9 @@ import { ChestDialogOverlay } from "@/editor/ChestDialogOverlay";
 import { partyHasItemLight } from "@/play/itemLight";
 import { LockDialogOverlay } from "@/editor/LockDialogOverlay";
 import { QuestDialogOverlay } from "@/editor/QuestDialogOverlay";
-import { itemList } from "@/play/questRewardText";
+import { paidList } from "@/play/questRewardText";
 import { PlayPartyScreenOverlay } from "./PlayPartyScreenOverlay";
-import { adventurePlaces, homesOf, questsGiven, spotOf, standInPlaces, type Spot } from "@/play/adventurePlaces";
+import { adventureOver, adventurePlaces, homesOf, questsGiven, spotOf, standInPlaces, type Spot, type QuestsTaken } from "@/play/adventurePlaces";
 import {
   PlayQuestCelebration,
   isStickyCelebration,
@@ -707,7 +707,7 @@ import {
   settleEarlySteps,
 } from "@/play/questDoneEarly";
 import { meetsGiverFirst } from "@/play/meetFirst";
-import { wordsWhenMet, wordsWhenMetAgain, type MeetBeat } from "@/play/meetWords";
+import { wordsOnBoard, wordsWhenMet, wordsWhenMetAgain, type MeetBeat } from "@/play/meetWords";
 import {
   creditKillSteps,
   isKernelQuestKill,
@@ -1384,7 +1384,7 @@ export function PlayHost() {
    *  giver whose quest is already turned in. From that point the
    *  giver behaves like a normal NPC: the standard NPC dialog opens
    *  with their name + sprite and a single line (the quest's
-   *  authored `post_dialog` / `locked_dialog`). Cleared on
+   *  authored `locked_dialog`). Cleared on
    *  close; gates movement through overlaysOpenRef like every other
    *  dialog. */
   const [giverChatter, setGiverChatter] = useState<{
@@ -2204,18 +2204,12 @@ export function PlayHost() {
         saveRef.current = nextSave;
         refreshQuestGlow();
       }
-      const parts: string[] = [];
-      if (claim.gold > 0) parts.push(`+${claim.gold} gold`);
-      if (claim.xp > 0) parts.push(`+${claim.xp} XP`);
-      if (claim.items.length > 0) {
-        // Catalog names, not ids ("Fire Arrows ×2", not "fire_arrows").
-        const items = catalogRef.current?.items ?? [];
-        parts.push(...itemList(claim.items, (id) => items.find((it) => it.id === id)?.name || id).map((n) => `+${n}`));
-      }
+      // Catalog names, not ids ("Fire Arrows ×2", not "fire_arrows").
+      const paid = paidList(claim.gold, claim.xp, claim.items, (id) => catalogRef.current?.items?.find((it) => it.id === id)?.name || id);
       const card = questCard("quest", claim.questId, undefined, questCardData(catalogRef.current, saveRef.current));
       const summary =
         `${card.label === "Adventure Complete" ? "Adventure complete" : "Goal complete"} — ${card.title}.` +
-        (parts.length > 0 ? ` Rewards: ${parts.join(", ")}.` : "");
+        (paid ? ` Rewards: ${paid}.` : "");
       setLogMessages((prev) => {
         const next = [
           ...prev,
@@ -2230,7 +2224,7 @@ export function PlayHost() {
         kind: "quest",
         questId: claim.questId,
         subtitle:
-          parts.length > 0 ? `Rewards: ${parts.join(", ")}` : undefined,
+          paid ? `Rewards: ${paid}` : undefined,
       });
       // Travel reward — announced (and taken) after the other rewards
       // land, so the party arrives already paid.
@@ -2481,9 +2475,11 @@ export function PlayHost() {
       }
       if (!lines.length) {
         // Nothing new: what they say since the last beat that sent the
-        // party to them.
-        const done = saveRef.current?.turnedInQuests ?? [];
-        for (const id of [...done].reverse()) {
+        // party to them. Once its adventure is over they are
+        // themselves again.
+        const taken: QuestsTaken = saveRef.current ?? {};
+        for (const id of [...(taken.turnedInQuests ?? [])].reverse()) {
+          if (adventureOver(catalogRef.current?.quests ?? [], id, taken)) continue;
           const def = questDefsRef.current.find((d) => d.id === id);
           const again = def?.steps.some((s) => s.kind === "meet" && s.npcId === npcId) ? wordsWhenMetAgain(meetBeatOf(def)) : "";
           if (!def || !again) continue;
@@ -6691,7 +6687,7 @@ export function PlayHost() {
               // handed off. The giver is just a person again.
               if (qstate?.status === "turned_in") {
                 fallBack(
-                  ev.quest.post_dialog,
+                  undefined,
                   "Good to see you again, friend. I won't forget what you did for me.",
                 );
                 return;
@@ -9307,7 +9303,7 @@ export function PlayHost() {
           ).map((d) => ({
             questId: d.id,
             name: d.name,
-            description: d.description,
+            description: wordsOnBoard(d.description, { given: !!d.giverName, start: d.startDialog }),
             postedBy: d.giverName,
             firstStep: d.steps[0]?.name || d.steps[0]?.description || "",
             xp: d.rewards.xp,

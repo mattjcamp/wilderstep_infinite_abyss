@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SimGrid } from "../sim/types";
-import { adventurePlaces, freeCellNear, homesOf, questsGiven, standInPlaces } from "./adventurePlaces";
+import { adventureOver, adventurePlaces, freeCellNear, homesOf, questsGiven, standInPlaces } from "./adventurePlaces";
 
 const meet = (npc_id: string, map_id: string, col: number, row = 0) => ({ kind: "meet", npc_id, map_id, col, row });
 const quests = [
@@ -21,6 +21,13 @@ describe("an adventure's people", () => {
     expect(spots(["a1", "a2", "a3"], ["a1", "a2", "a3"])).toEqual({});
     // The finale is done but a beat is still open.
     expect(spots(["a1", "a3"], ["a3"])).toEqual({ knut: "town:1", olga: "town:3" });
+  });
+
+  it("are themselves again once it is over", () => {
+    const over = (id: string, acceptedQuests: string[], turnedInQuests: string[]) => adventureOver(quests, id, { acceptedQuests, turnedInQuests });
+    expect(over("a1", ["a1"], ["a1"])).toBe(false);
+    expect(over("a1", ["a1", "a3"], ["a1", "a3"])).toBe(true);
+    expect(over("b1", ["b1"], ["b1"])).toBe(true);
   });
 
   it("belong to the adventure that started first", () => {

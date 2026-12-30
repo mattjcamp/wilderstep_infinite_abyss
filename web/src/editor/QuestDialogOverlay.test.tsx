@@ -28,7 +28,7 @@ const complete = (rewards: Record<string, unknown>, doneEarly = false) =>
 describe("QuestDialogOverlay turn-in", () => {
   it("names the quest and the gold and items received, not the XP", () => {
     const html = complete({ xp: 60, gold: 30, items: ["fire_arrows", "fire_arrows"] });
-    expect(html).toContain("Turn in the quest");
+    expect(html).toContain("Hand it in");
     expect(html).toContain("Receive 30 gold and Fire Arrows ×2 for &quot;Rescue Maren&quot;.");
     expect(html).not.toMatch(/modest tokens|XP/);
   });
