@@ -253,17 +253,15 @@
               "description": "We spoke to Percival, who let us know that both the skull and it's keeper have disappeared. Percival suspects The Orc King."
             },
             {
-              "id": "speak_to_the_north_post_guard_goal_2",
-              "name": "Perhaps exploring the Stone Halls will yield an additional clue",
-              "kind": "reach",
-              "dungeon_id": "stone_halls",
-              "description": "Percival suggests looking around the Stone Halls for clues"
-            },
-            {
               "id": "speak_to_the_north_post_guard_goal_3",
-              "name": "Goal 3",
-              "kind": "meet",
-              "npc_id": "halfdan"
+              "name": "Goal 3 Free Halfdan",
+              "kind": "free",
+              "npc_id": "halfdan",
+              "location_kind": "dungeon",
+              "dungeon_id": "stone_halls",
+              "dungeon_level": 3,
+              "meet_dialog": "Oh thank the deep ones! The Orcs came and took me and the skull and destroyed everything before locking me up here and spiriting the skull away to the Orc King's Tower. We must retrieve the skull or all of Varnfell is at risk.",
+              "description": "We have freed Halfdan, the keeper of the skull, and he begged us to retrieve the skull from the Orc King in this tower."
             }
           ],
           "rewards": {
