@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SimGrid } from "../sim/types";
-import { adventureOver, adventurePlaces, freeCellNear, homesOf, questsGiven, standInPlaces } from "./adventurePlaces";
+import { adventureOver, adventurePlaces, freeCellNear, homesOf, isFreed, questsGiven, spotOf, standInPlaces } from "./adventurePlaces";
 
 const meet = (npc_id: string, map_id: string, col: number, row = 0) => ({ kind: "meet", npc_id, map_id, col, row });
 const quests = [
@@ -21,6 +21,35 @@ describe("an adventure's people", () => {
     expect(spots(["a1", "a2", "a3"], ["a1", "a2", "a3"])).toEqual({});
     // The finale is done but a beat is still open.
     expect(spots(["a1", "a3"], ["a3"])).toEqual({ knut: "town:1", olga: "town:3" });
+  });
+
+  it("wait on a dungeon floor, and a prisoner goes home once freed", () => {
+    const free = { kind: "free", npc_id: "knut", dungeon_id: "lair", dungeon_level: 2 };
+    expect(spotOf(free)).toEqual({ map: "__dungeon_lair_f1__", col: -1, row: -1, floor: { dungeon: "lair", level: 2 }, captive: true });
+    expect(spotOf({ ...free, dungeon_level: undefined })).toBeNull();
+    const held = [{ id: "q1", adventure_id: "q", steps: [meet("liv", "town", 1)] }, { id: "q2", adventure_id: "q", steps: [free] }];
+    const who = (rescuedPrisoners: string[]) => [...adventurePlaces(held, { acceptedQuests: ["q1"], rescuedPrisoners }).keys()];
+    expect(who([])).toEqual(["liv", "knut"]);
+    expect(who(["elsewhere:knut"])).toEqual(["liv", "knut"]);
+    expect(who(["lair:knut"])).toEqual(["liv"]);
+    expect([isFreed(["elsewhere:knut"], "knut"), isFreed(undefined, "knut")]).toEqual([true, false]);
+  });
+
+  it("stand far from a floor's stairs, shutting the party out of nothing", () => {
+    const cell = (over: object = {}) => ({ id: "f", sprite: "", walkable: true, ...over });
+    const wall = cell({ walkable: false });
+    const floor = () => [
+      [cell({ stairs: "up" }), cell(), cell(), cell(), cell({ item: "gem" })],
+      [wall, cell(), cell(), wall, cell({ locked: true })],
+      [wall, wall, wall, wall, cell()],
+    ] as unknown as SimGrid;
+    const spot = { map: "m", col: -1, row: -1, floor: { dungeon: "d", level: 1 }, captive: true };
+    const grid = floor();
+    standInPlaces(grid, "m", new Map([["knut", spot]]), new Map(), new Map([["knut", "job"]]));
+    // Not in the way of the gem, nor behind the lock; a prisoner offers no beat.
+    expect([grid[1][2]?.npc, (grid[1][2] as { quest?: string }).quest]).toEqual(["knut", undefined]);
+    standInPlaces(grid, "m", new Map([["knut", spot]]), new Map(), new Map());
+    expect(grid.flat().filter((c) => c?.npc)).toHaveLength(1);
   });
 
   it("are themselves again once it is over", () => {

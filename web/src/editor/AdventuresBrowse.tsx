@@ -42,6 +42,7 @@ import {
 } from "@/adventures/adventure";
 import { oldBeats, questsFromAdventures, slug } from "@/adventures/beats";
 import { withSpot } from "@/adventures/placing";
+import { aboutPerson } from "@/play/adventurePlaces";
 import { discardDraft, hasDraft, loadDraft } from "@/data_model/draft";
 import { MODELS } from "@/data_model/models";
 import { inheritedRecords } from "@/data_model/ownRecords";
@@ -329,7 +330,7 @@ function Detail({ a, tab, checks, go, createRecord, ctx, board }: {
     const step = stepsOf(a.beats.find((b) => b.id === beat) ?? {})[i];
     if (!step) return null;
     const save = (fn: (s: Rec) => Rec) => edit("adventures", (rs) => editBeatIn(rs, beat, (b) => ({ ...b, steps: stepsOf(b).map((s, n) => (n === i ? fn(s) : s)) })));
-    return step.kind === "meet"
+    return aboutPerson(step.kind)
       ? <PersonPlace buttonOnly moduleId={ctx.moduleId} step={step} beatId={beat} data={data} onPlace={(at) => save((s) => withSpot(s, at))} />
       : <GoalPlace buttonOnly moduleId={ctx.moduleId} step={step} data={data} onChange={save} />;
   };

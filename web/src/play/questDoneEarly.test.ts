@@ -27,6 +27,18 @@ describe("quests done before they're taken", () => {
     expect(doneBeforeTaken({ readLore: ["other"] }, q)).toBe(false);
   });
 
+  it("counts a prisoner set free where the step holds them, not one only met", () => {
+    const q = { id: "free", steps: [{ id: "s", kind: "free", npcId: "mara", dungeonId: "lair" }] };
+    expect(doneBeforeTaken({ rescuedPrisoners: ["lair:mara"] }, q)).toBe(true);
+    expect(doneBeforeTaken({ rescuedPrisoners: ["cave:mara"], metNpcs: ["npc:mara"] }, q)).toBe(false);
+  });
+
+  it("doesn't count an earlier talk when the person now waits in a dungeon", () => {
+    const step = { id: "s", kind: "meet", npcId: "mara" };
+    expect(doneBeforeTaken({ metNpcs: ["npc:mara"] }, { id: "m", steps: [step] })).toBe(true);
+    expect(doneBeforeTaken({ metNpcs: ["npc:mara"] }, { id: "m", steps: [{ ...step, dungeonId: "lair" }] })).toBe(false);
+  });
+
   it("isn't done while the person hasn't been met", () => {
     expect(doneBeforeTaken({ metNpcs: ["npc:someone_else"] }, rescue)).toBe(false);
   });

@@ -21,8 +21,9 @@ type Spot = { col: number; row: number };
 
 const chosen = new WeakMap<object, Map<string, Spot>>();
 
-/** Open cells reachable from the stairs up, nearest first. */
-function reachable(grid: Grid): Spot[] {
+/** Every cell the party can walk to from the stairs up, nearest first,
+ *  the stairs' own cell included. `blocked` counts as a wall. */
+function walkable(grid: Grid, blocked = ""): Spot[] {
   const cells = grid.flatMap((cs, row) => cs.map((cell, col) => ({ cell, col, row })));
   const start = cells.find((c) => c.cell?.stairs === "up") ?? cells.find((c) => c.cell?.walkable);
   if (!start) return [];
@@ -33,12 +34,23 @@ function reachable(grid: Grid): Spot[] {
       const col = queue[i].col + dc;
       const row = queue[i].row + dr;
       const cell = grid[row]?.[col];
-      if (!cell?.walkable || cell.locked || seen.has(`${col},${row}`)) continue;
+      if (!cell?.walkable || cell.locked || cell.npc || `${col},${row}` === blocked || seen.has(`${col},${row}`)) continue;
       seen.add(`${col},${row}`);
       queue.push({ col, row });
     }
   }
-  return queue.slice(1).filter((p) => isWanderDestination(grid[p.row][p.col]));
+  return queue;
+}
+
+/** Open cells reachable from the stairs up, nearest first. */
+const reachable = (grid: Grid): Spot[] => walkable(grid).slice(1).filter((p) => isWanderDestination(grid[p.row][p.col]));
+
+/** Where someone stands on a dungeon floor: the open cell farthest from
+ *  the stairs up that no locked door cuts off, and that shuts the party
+ *  out of nothing (nobody can walk through a person). */
+export function standingCell(grid: Grid): Spot | null {
+  const all = walkable(grid).length;
+  return reachable(grid).reverse().find((p) => walkable(grid, `${p.col},${p.row}`).length === all - 1) ?? null;
 }
 
 /** The quests, with every item step on this floor given its cell. */

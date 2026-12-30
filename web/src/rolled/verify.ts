@@ -85,9 +85,14 @@ export function checkPlayable(m: PlayableInput): PlayableReport {
       const want = Number(s.dungeon_level ?? 1);
       return want >= 1 && want <= levels ? "" : `floor ${want} of "${dungeonId}", which has ${levels}`;
     };
-    if (kind === "meet") {
+    if (kind === "meet" || kind === "free") {
       const id = str(s.npc_id);
       if (!npcIds.has(id)) return `meets a missing NPC "${id}"`;
+      if (dungeonId && s.dungeon_level !== undefined) return !reachableDungeon(dungeonId) ? `meets "${id}" in "${dungeonId}", which the party can't reach` : floorOk() && `meets "${id}" on ${floorOk()}`;
+      if (kind === "free") {
+        const held = str(s.map_id) ? reach.has(str(s.map_id)) : m.dungeons.some((d) => str(d.prisoner_npc) === id && reachableDungeon(str(d.id)));
+        return held ? "" : `frees "${id}", who is held nowhere the party can reach`;
+      }
       return placedNpcs.has(id) ? "" : `meets "${id}", who stands nowhere the party can reach`;
     }
     if (kind === "reach" || (kind === "kill" && dungeonId)) {
@@ -118,7 +123,7 @@ export function checkPlayable(m: PlayableInput): PlayableReport {
     }
     if (kind === "read_lore" && !readable.has(str(s.lore_id))) return `reads lore "${str(s.lore_id)}", which is nowhere the party can read it`;
     if (kind === "clear_dungeon" && !m.dungeons.some((d) => entrances.has(str(d.id)))) return "clears a dungeon, but none can be reached";
-    if (!["meet", "reach", "kill", "discover", "retrieve", "read_lore", "clear_dungeon"].includes(kind)) return `has a step kind "${kind}" the game doesn't play`;
+    if (!["meet", "free", "reach", "kill", "discover", "retrieve", "read_lore", "clear_dungeon"].includes(kind)) return `has a step kind "${kind}" the game doesn't play`;
     return "";
   };
 
@@ -168,7 +173,7 @@ export function checkPlayable(m: PlayableInput): PlayableReport {
     ...((q.start_triggers as Rec[] | undefined) ?? []).filter((t) => t.kind === "quest_done").map((t) => str(t.quest_id)),
   ];
   const goesInto = (q: Rec) =>
-    ((q.steps as Rec[] | undefined) ?? []).flatMap((s) => [str(s.dungeon_id), ...(s.kind === "meet" ? m.dungeons.filter((d) => str(d.prisoner_npc) === str(s.npc_id)).map((d) => str(d.id)) : [])]).filter(Boolean);
+    ((q.steps as Rec[] | undefined) ?? []).flatMap((s) => [str(s.dungeon_id), ...(s.kind === "meet" || s.kind === "free" ? m.dungeons.filter((d) => str(d.prisoner_npc) === str(s.npc_id)).map((d) => str(d.id)) : [])]).filter(Boolean);
   for (const q of m.quests) {
     const entry = ((q.steps as Rec[] | undefined) ?? []).find((s) => s.kind === "reach" && Number(s.dungeon_level ?? 1) === 1);
     if (!entry) continue;

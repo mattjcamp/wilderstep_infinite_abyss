@@ -3,15 +3,15 @@
  * goal is about, where its fights start, where a reward sends the party.
  * editor/SpotPicker.tsx is the one dialog that chooses them.
  *
- * Where people stand, for a "meet" goal. Home is a cell of a map
- * (`npc`) or a dungeon that holds them. A beat may give them a spot of
- * its own, where they stand while the adventure runs (the step's
- * `map_id`, `col`, `row`; the game's side is play/adventurePlaces.ts).
+ * Where people stand, for a "meet" or "free" goal. Home is a cell of a
+ * map (`npc`) or a dungeon that holds them. A beat may give them a spot
+ * of its own, where they stand while the adventure runs (the step's
+ * `map_id`, `col`, `row`, or `dungeon_id`, `dungeon_level`; the game's side is play/adventurePlaces.ts).
  *
  * Pure: no storage, no React.
  */
 
-import { spotOf } from "../play/adventurePlaces";
+import { aboutPerson, spotOf } from "../play/adventurePlaces";
 import { slug } from "./beats";
 import type { StoryInput } from "../story/derive";
 
@@ -34,6 +34,12 @@ const HELD_AS = ["prisoner_npc", "sanctuary_npc", "trader_npc"];
 /** The dungeon that holds or shelters them, when one does. */
 export function dungeonOf(npcId: string, dungeons: readonly Rec[]): Rec | undefined {
   return dungeons.find((d) => HELD_AS.some((key) => d[key] === npcId));
+}
+
+/** The dungeon a goal's person is in already: its prisoner for a "free"
+ *  goal, anyone who lives there for a "meet" one. */
+export function dungeonFor(step: Rec, dungeons: readonly Rec[]): Rec | undefined {
+  return step.kind === "free" ? dungeons.find((d) => d.prisoner_npc && d.prisoner_npc === step.npc_id) : dungeonOf(String(step.npc_id ?? ""), dungeons);
 }
 
 /** The cell under a click on a picture of a map, whatever size the
@@ -120,8 +126,8 @@ export function floorName(dungeon: Rec | undefined, level: number): string {
   return level === floors.length ? `${name}, the bottom floor` : level === 1 ? `${name}, the entrance floor` : name;
 }
 
-/** Only fights and items can wait on a dungeon floor. */
-export const canUseFloors = (use: SpotUse | null) => use === "fight" || use === "item";
+/** What can wait on a dungeon floor. */
+export const canUseFloors = (use: SpotUse | null) => use === "fight" || use === "item" || use === "person";
 
 /** The dungeon floor a fight or an item is on, or null. Level 0 = none chosen yet. */
 export function goalFloor(step: Rec): Floor | null {
@@ -160,10 +166,7 @@ export function goalPlaceProblem(step: Rec, maps: readonly Rec[], dungeons: read
   if (!use) return null;
   const floor = goalFloor(step);
   if (floor) {
-    const dungeon = dungeons.find((d) => d.id === floor.dungeon);
-    if (!dungeon) return `the dungeon ${floor.dungeon} doesn't exist any more`;
-    const floors = floorsOf(dungeon).length;
-    return floor.level >= 1 && floor.level <= floors ? null : `choose the floor of ${String(dungeon.name || dungeon.id)}`;
+    return floorProblem(floor, dungeons);
   }
   const map = maps.find((m) => m.id === step.map_id);
   const spots = goalSpots(step);
@@ -209,25 +212,40 @@ export function whereabouts(maps: readonly Rec[], dungeons: readonly Rec[] = [])
   return out;
 }
 
-/** A "meet" step whose person stands at a spot while the adventure runs, or at home again (null). */
-export function withSpot(step: Rec, at: Place | null): Rec {
-  const { col: _c, row: _r, map_id: _m, location_kind: _l, ...rest } = step;
+/** What's wrong with a dungeon floor, or null. */
+function floorProblem({ dungeon: id, level }: Floor, dungeons: readonly Rec[]): string | null {
+  const dungeon = dungeons.find((d) => d.id === id);
+  if (!dungeon) return `the dungeon ${id} doesn't exist any more`;
+  return level >= 1 && level <= floorsOf(dungeon).length ? null : `choose the floor of ${String(dungeon.name || dungeon.id)}`;
+}
+
+/** A "meet" or "free" step whose person is at a spot or on a dungeon
+ *  floor while the adventure runs, or at home again (null). */
+export function withSpot(step: Rec, at: Place | Floor | null): Rec {
+  const { col: _c, row: _r, map_id: _m, location_kind: _l, dungeon_id: _d, dungeon_level: _v, ...rest } = step;
+  if (at && "dungeon" in at) return { ...rest, location_kind: "dungeon", dungeon_id: at.dungeon, dungeon_level: at.level };
   return at ? { ...rest, location_kind: "map", map_id: at.map, col: at.col, row: at.row } : rest;
 }
 
-/** What's wrong with where a "meet" goal's person is, or null. */
+/** What's wrong with where a "meet" or "free" goal's person is, or null. */
 export function meetPlaceProblem(step: Rec, input: StoryInput): string | null {
   const id = typeof step.npc_id === "string" ? step.npc_id : "";
   const person = input.npcs.find((n) => n.id === id);
-  if (step.kind !== "meet" || !person || dungeonOf(id, input.dungeons)) return null;
+  if (!aboutPerson(step.kind) || !person) return null;
   const name = String(person.name || id);
   const mapName = (mapId: unknown) => String(input.maps.find((m) => m.id === mapId)?.name || mapId);
   const spot = spotOf(step);
+  if (spot?.floor) {
+    const wrong = floorProblem(spot.floor, input.dungeons);
+    return wrong ? `${name}: ${wrong}.` : null;
+  }
   if (spot) {
     const cell = gridOf(input.maps.find((m) => m.id === spot.map) ?? {})[spot.row]?.[spot.col];
     const blocked = cell?.npc === id ? null : blockedBecause(cell);
     return blocked ? `${name} can't stand at (${spot.col}, ${spot.row}) in ${mapName(spot.map)}: ${blocked}.` : null;
   }
+  if (dungeonFor(step, input.dungeons)) return null;
+  if (step.kind === "free") return `${name} isn't held anywhere: choose where the party finds them.`;
   const at = placesOf(id, input.maps);
   if (!at.length) return `${name} isn't on any map: choose where they stand in this adventure.`;
   if (step.map_id && !at.some((p) => p.map === step.map_id)) return `The party should meet ${name} in ${mapName(step.map_id)}, but they live in ${mapName(at[0].map)}: choose where they stand in this adventure.`;

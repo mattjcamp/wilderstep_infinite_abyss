@@ -96,6 +96,8 @@ describe("adventures", () => {
     expect(withGoalKind({ id: "s", name: "S", kind: "kill", encounter_id: "ogre", count: 2 }, "meet")).toEqual({ id: "s", name: "S", kind: "meet" });
     // A place to reach that becomes a fight stays where it was.
     const here = { id: "s", name: "S", location_kind: "map", map_id: "town" };
+    const held = { id: "s", name: "S", npc_id: "bob", dungeon_id: "cave", dungeon_level: 2, location_kind: "dungeon", meet_dialog: "Hi." };
+    expect(withGoalKind({ ...held, kind: "meet" }, "free")).toEqual({ ...held, kind: "free" });
     expect(withGoalKind({ ...here, kind: "discover", col: 1, row: 2 }, "kill")).toEqual({ ...here, kind: "kill", positions: [{ col: 1, row: 2 }] });
     // A dungeon to explore that becomes a fight is still that dungeon.
     expect(withGoalKind({ id: "s", name: "S", kind: "reach", dungeon_id: "cave" }, "kill")).toEqual({ id: "s", name: "S", kind: "kill", location_kind: "dungeon", dungeon_id: "cave" });

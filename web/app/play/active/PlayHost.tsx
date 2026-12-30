@@ -46,7 +46,7 @@ import { LockDialogOverlay } from "@/editor/LockDialogOverlay";
 import { QuestDialogOverlay } from "@/editor/QuestDialogOverlay";
 import { paidList } from "@/play/questRewardText";
 import { PlayPartyScreenOverlay } from "./PlayPartyScreenOverlay";
-import { adventureOver, adventurePlaces, homesOf, questsGiven, spotOf, standInPlaces, type Spot, type QuestsTaken } from "@/play/adventurePlaces";
+import { aboutPerson, adventureOver, adventurePlaces, cellFor, freedKey, homesOf, isFreed, questsGiven, spotOf, standInPlaces, type Spot, type QuestsTaken } from "@/play/adventurePlaces";
 import {
   PlayQuestCelebration,
   isStickyCelebration,
@@ -152,6 +152,7 @@ import {
 import {
   claimQuestRewards,
   creditQuestDiscover,
+  creditQuestFree,
   creditQuestLore,
   creditQuestMeet,
   creditQuestClearDungeon,
@@ -1366,6 +1367,9 @@ export function PlayHost() {
     const leaving = prisonerLeavingRef.current;
     if (!leaving) return;
     prisonerLeavingRef.current = null;
+    // The adventure may already want them somewhere else on this map.
+    const cat = catalogRef.current;
+    if (cat && saveRef.current && adventurePlaces(cat.quests, saveRef.current).get(leaving.npcId)?.map === cat.map.id) return;
     if (simRef.current?.removeNpc(leaving.npcId)) {
       setLogMessages((prev) => {
         const next = [...prev, `${leaving.name} slips away toward the surface.`];
@@ -2388,36 +2392,44 @@ export function PlayHost() {
    *  step rewards, persists, then fires the step placard — or, when
    *  it was the quest's last step, finishes the quest (auto turn-in
    *  unless `return_to_giver`). Returns any authored `meet_dialog`
-   *  lines for the NPC dialog to open with. */
+   *  lines for the NPC dialog to open with. `freedFrom` is the dungeon
+   *  or map they were just set free from, which finishes `free` steps too. */
   const creditMeetSteps = useCallback(
-    (npcId: string, npcName: string) => {
+    (npcId: string, npcName: string, freedFrom?: string) => {
       const lines: Array<{ id: string; title?: string; text: string }> = [];
       const first = saveRef.current;
       if (!first) return lines;
       const accepted = new Set(first.acceptedQuests ?? []);
       const turnedIn = new Set(first.turnedInQuests ?? []);
       const logLines: string[] = [];
+      const frees = (step: QuestDef["steps"][number]) =>
+        freedFrom !== undefined && step.kind === "free" && step.npcId === npcId &&
+        isFreed([freedKey(freedFrom, npcId)], npcId, step.dungeonId || step.mapId);
       for (const def of questDefsRef.current) {
         if (turnedIn.has(def.id)) continue;
         if (!accepted.has(def.id)) {
           // Not taken yet: the meeting still counts, quietly, so the
           // giver knows when it's done (questDoneEarly.ts).
           def.steps.forEach((step, i) => {
-            if (step.npcId === npcId && meetCountsEarly(def, step)) {
+            const here = !step.dungeonId || step.dungeonId === dungeonStateRef.current?.dungeonId;
+            if (step.npcId === npcId && here && meetCountsEarly(def, step)) {
               recordStepBeforeTakenRef.current(def, i);
             }
+            // Freed before the beat opened: this is the one time they
+            // can say its words. The beat counts them as freed.
+            if (frees(step) && step.meetDialog.trim()) lines.push({ id: `meet_${def.id}_${step.id}`, title: def.name, text: step.meetDialog.trim() });
           });
           continue;
         }
         for (let i = 0; i < def.steps.length; i++) {
           const step = def.steps[i];
-          if (step.kind !== "meet" || !step.npcId || step.npcId !== npcId) {
+          if (!frees(step) && (step.kind !== "meet" || !step.npcId || step.npcId !== npcId)) {
             continue;
           }
           let save = saveRef.current;
           if (!save) return lines;
           if (isStepDone(save, def, i)) continue;
-          const credit = creditQuestMeet(
+          const credit = (step.kind === "free" ? creditQuestFree : creditQuestMeet)(
             questDefsRef.current,
             questStatesRef.current,
             def.id,
@@ -2448,7 +2460,7 @@ export function PlayHost() {
               text: said,
             });
           }
-          const stepName = step.name || `Meet ${npcName}`;
+          const stepName = step.name || `${step.kind === "free" ? "Free" : "Meet"} ${npcName}`;
           if (stepWorthLogging(stepName, def)) logLines.push(`Step complete: ${stepName}.`);
           if (applied.summary) logLines.push(`Step reward: ${applied.summary}.`);
           if (credit.questCompleted) {
@@ -2482,7 +2494,7 @@ export function PlayHost() {
         for (const id of [...(taken.turnedInQuests ?? [])].reverse()) {
           if (adventureOver(catalogRef.current?.quests ?? [], id, taken)) continue;
           const def = questDefsRef.current.find((d) => d.id === id);
-          const again = def?.steps.some((s) => s.kind === "meet" && s.npcId === npcId) ? wordsWhenMetAgain(meetBeatOf(def)) : "";
+          const again = def?.steps.some((s) => aboutPerson(s.kind) && s.npcId === npcId) ? wordsWhenMetAgain(meetBeatOf(def)) : "";
           if (!def || !again) continue;
           lines.push({ id: `again_${id}`, title: def.name, text: again });
           break;
@@ -5508,9 +5520,11 @@ export function PlayHost() {
               // A generated dungeon's people (a trader at their camp, a
               // prisoner in their cell) stay where they were placed.
               const dHere = dungeonStateRef.current;
-              const placed = new Set(
-                Object.values(dHere?.levels[dHere.floorIdx]?.npcs ?? {}),
-              );
+              // So do an adventure's prisoners, and its people in a dungeon.
+              const placed = new Set([
+                ...Object.values(dHere?.levels[dHere.floorIdx]?.npcs ?? {}),
+                ...[...catalog.places].filter(([, s]) => s.map === catalog.map.id && (s.captive || s.floor)).map(([id]) => id),
+              ]);
               return (npcId: string) =>
                 !placed.has(npcId) && npcBehaviorWanders(behaviorById.get(npcId));
             })(),
@@ -7123,23 +7137,24 @@ export function PlayHost() {
                 );
                 return;
               }
-              // A generated dungeon's prisoner: the first talk frees
-              // them. Instead of their usual dialog, the Prisoner Freed
+              // Someone held prisoner, by a dungeon or by an adventure
+              // under way: the first talk frees them. Instead of their usual dialog, the Prisoner Freed
               // card says who they are and reports the rewards (meeting
               // XP + their reward item); they leave once it closes,
               // never to return.
               {
                 const dHere = dungeonStateRef.current;
-                const held = dHere?.levels[dHere.floorIdx]?.prisoner;
+                const prisoner = dHere?.levels[dHere.floorIdx]?.prisoner;
                 const cur = saveRef.current;
-                const rescueKey = dHere ? `${dHere.dungeonId}:${npc.id}` : "";
-                if (
-                  dHere && cur && held?.npc === npc.id &&
-                  !(cur.rescuedPrisoners ?? []).includes(rescueKey)
-                ) {
+                const heldAt = dHere?.dungeonId ?? catalog.map.id;
+                const spot = catalog.places.get(npc.id);
+                const held = prisoner?.npc === npc.id ? prisoner
+                  : spot?.captive && spot.map === catalog.map.id ? { npc: npc.id, reward: undefined } : null;
+                const rescueKey = freedKey(heldAt, npc.id);
+                if (cur && held && !isFreed(cur.rescuedPrisoners, npc.id, heldAt)) {
                   const who = npc.name ?? npc.id;
                   setLogMessages((prev) => {
-                    const next = [...prev, `Freed ${who} from the cell!`];
+                    const next = [...prev, `Freed ${who}!`];
                     return next.length > MAX_LOG ? next.slice(next.length - MAX_LOG) : next;
                   });
                   const meet = grantMeetXp(npcMeetKey(npc.id), who, npc.exploration_xp);
@@ -7169,7 +7184,7 @@ export function PlayHost() {
                   };
                   saveRef.current = nextSave;
                   saveWorld(nextSave);
-                  const told = creditMeetStepsRef.current(npc.id, who);
+                  const told = creditMeetStepsRef.current(npc.id, who, heldAt);
                   prisonerLeavingRef.current = { npcId: npc.id, name: who };
                   // What their rescue quest has them say comes first.
                   const thanks = told.map((l) => l.text).join(" ") || ((npc.dialogs ?? []) as Array<{ text?: string }>).find((d) => d?.text)?.text;
@@ -8371,7 +8386,9 @@ export function PlayHost() {
             const was = cat.places.get(npcId);
             if (spot.map !== cat.map.id || (was && was.map === spot.map && was.col === spot.col && was.row === spot.row)) continue;
             const homes = homesOf(cat.allMaps).get(npcId) ?? 0;
-            if (simRef.current?.placeNpc(npcId, spot, { move: homes <= 1 || was?.map === spot.map, questId: questsGiven(cat.allMaps).get(npcId) })) cat.places.set(npcId, spot);
+            const cell = spot.floor ? cellFor(cat.map.grid as unknown as SimGrid, spot) : spot;
+            const questId = spot.captive ? undefined : questsGiven(cat.allMaps).get(npcId);
+            if (cell && simRef.current?.placeNpc(npcId, cell, { move: homes <= 1 || was?.map === spot.map, questId })) cat.places.set(npcId, spot);
           }
         }
         // Newly-accepted quest may have kill-step / fetch-step targets
@@ -10425,6 +10442,8 @@ function buildDungeonCatalog(
   // satisfy the typed shell without dragging the DungeonMapCell type
   // into the overworld surface.
   const asPlayMap = dungeonMap as unknown as PlayMapRecord;
+  // An adventure's people on this floor (adventurePlaces.ts).
+  standInPlaces(dungeonMap.grid as unknown as SimGrid, dungeonMap.id, baseCatalog.places, new Map(), questsGiven(baseCatalog.allMaps));
   return {
     ...baseCatalog,
     map: asPlayMap,

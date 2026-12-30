@@ -527,12 +527,15 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
         edge(qn.id, placeNode(p("map_id")).id, "reach", "story");
       } else if (kind === "reach" && p("dungeon_id")) {
         edge(qn.id, dungeonNode(p("dungeon_id")).id, "delve into", "story");
-      } else if (kind === "meet" && p("npc_id")) {
+      } else if ((kind === "meet" || kind === "free") && p("npc_id")) {
         const who = npcNode(p("npc_id"));
-        edge(qn.id, who.id, "meet", "story");
+        edge(qn.id, who.id, kind, "story");
         const spot = spotOf(s);
-        if (spot) {
-          who.at.push(spot);
+        if (spot?.floor) {
+          if (kind === "free") edge(who.id, dungeonNode(spot.floor.dungeon).id, "held prisoner in", "story");
+          else edge(who.id, dungeonNode(spot.floor.dungeon).id, "in", "space");
+        } else if (spot) {
+          who.at.push({ map: spot.map, col: spot.col, row: spot.row });
           edge(who.id, placeNode(spot.map).id, "in", "space");
         }
       } else if (kind === "read_lore" && p("lore_id")) {
@@ -671,7 +674,7 @@ export function deriveStoryGraph(input: StoryInput, drawn: StoryAnnotations = EM
   // ── Real but not built out yet (often just made from a drawn card) ──
   for (const n of nodes.values()) {
     if (n.flags.includes("missing") || !n.ref) continue;
-    if (n.ref.model === "npcs" && !n.at.length && !edges.some((e) => e.from === n.id && /prisoner|sanctuary|trades/.test(e.rel))) {
+    if (n.ref.model === "npcs" && !n.at.length && !edges.some((e) => e.from === n.id && /prisoner|sanctuary|trades|^in$/.test(e.rel))) {
       checks.push({ level: "warning", message: `${n.label} isn't placed on any map yet.`, nodes: [n.id] });
     }
     if (n.ref.model === "encounters" && Array.isArray(encounters.get(n.ref.id)?.monsters) && !(encounters.get(n.ref.id)?.monsters as unknown[]).length) {

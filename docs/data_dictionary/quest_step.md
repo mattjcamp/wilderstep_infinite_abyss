@@ -72,15 +72,17 @@ A generated dungeon has no cells to name in advance, so these steps name a floor
 
 - **Fights** are part of the floor from the start, before the beat opens, `count` of them, with the gold halo of a quest target. On the bottom floor they wait in the last rooms, else in the first free room past the entrance. A random fight that is the same encounter counts as one of them. Winning it early counts (`web/src/play/questFloorEncounters.ts`). In a run whose floors were laid out before the beat was written, they are added when the party is on the floor and the beat is open.
 - **Items** appear when the beat opens, on the open cell farthest from the stairs up that no locked door cuts off (`web/src/play/dungeonItems.ts`).
+- **People** to meet or set free stand on the open cell farthest from the stairs up that no locked door cuts off and where they block nothing, while the adventure runs (next section).
 
-### Where people stand (`meet`)
+### Where people stand (`meet`, `free`)
 
-Someone's home is the map cell that has them as its `npc`. A `meet` step with `map_id`, `col` and `row` gives them a spot of its own (`web/src/play/adventurePlaces.ts`):
+Someone's home is the map cell that has them as its `npc`. A `meet` or `free` step with `map_id`, `col` and `row`, or with a dungeon floor (above), gives them a spot of its own (`web/src/play/adventurePlaces.ts`):
 
 - They stand there from the moment the adventure's first beat is taken until the adventure ends (its `main_quest` beat, or all of its beats, turned in with none open). Their home cell is empty meanwhile, and a quest they give goes with them. The module's maps never change.
 - They appear at once when the party is already on that map. They leave a map when the party does.
 - Several spots in one adventure: the goal under way wins, then the last one done, then the first to come.
 - Two adventures that want the same person: the one that started first has them.
+- On a `free` step they are a prisoner there: they offer no quest and don't wander. The first talk sets them free (`WorldSave.rescuedPrisoners`), and from then on they are at home, or gone for good when they have no home.
 - Someone who stands in several places (a generic villager) keeps those as well. If the cell is taken in play, they stand on the nearest free one.
 
 ### "Report back and get sent somewhere" (meet + travel)
@@ -136,7 +138,8 @@ Open-ended enum. Anticipated values:
 | `"retrieve"` | Pick up an item stamped on a specific `(map_id, col, row)` cell | top-level `item_id` / `col` / `row` |
 | `"reach"` | Credited simply by arriving on a dungeon floor — the basis of "spelunking" quests. See *Spelunking (`reach`) steps* below. | `dungeon_id` (+ runtime-filled `dungeon_level`) |
 | `"discover"` | Step on a specific `(map_id, col, row)` cell — no marker, no item | top-level `map_id` / `col` / `row` |
-| `"meet"` | "Meet person" — talk to (bump) a specific NPC, on any map. The optional `meet_dialog` line is what the NPC says when the meeting credits, shown ahead of their usual dialog. Without it, a beat that no NPC gives and no notice board posts has them say the beat's `start_dialog` instead, and from then on its `end_dialog` (`web/src/play/meetWords.ts`). An optional `map_id` only flags that map's entrances on the place placard. With `map_id`, `col` and `row` together the person stands on that cell while the adventure runs; see *Where people stand (`meet`)* below. | top-level `npc_id` (npcs.json id), optional `meet_dialog`, optional `map_id` / `col` / `row` |
+| `"meet"` | "Meet person" — talk to (bump) a specific NPC, on any map. The optional `meet_dialog` line is what the NPC says when the meeting credits, shown ahead of their usual dialog. Without it, a beat that no NPC gives and no notice board posts has them say the beat's `start_dialog` instead, and from then on its `end_dialog` (`web/src/play/meetWords.ts`). An optional `map_id` only flags that map's entrances on the place placard. With `map_id`, `col` and `row` together, or `dungeon_id` and `dungeon_level`, the person stands there while the adventure runs; see *Where people stand* above. Someone who waits in a dungeon has to be met there: an earlier talk elsewhere doesn't count. | top-level `npc_id` (npcs.json id), optional `meet_dialog`, optional `map_id` / `col` / `row` or `dungeon_id` / `dungeon_level` |
+| `"free"` | "Free a prisoner" — set someone free. They are held where the step says, on a cell (`map_id`, `col`, `row`) or a dungeon floor (`dungeon_id`, `dungeon_level`); without either they must be a dungeon's own [`prisoner_npc`](dungeon.md). The first talk frees them: the **Prisoner Freed** card shows the step's `meet_dialog`, then they leave. Freed before the beat opens, they say it all the same and the step counts at once; having only met them doesn't. | top-level `npc_id`, optional `meet_dialog`, a place |
 | `"read_lore"` | Read a [Lore](lore.md) record, on a map object, in a dungeon or in a book. Credits when the page is closed. Lore the party has read before the beat opens counts at once. | top-level `lore_id` (lore.json id) |
 | `"clear_dungeon"` | Clear **any** procedurally generated dungeon (every monster on every floor) after the quest is accepted. Hand-painted maps never count. Each clear counts once (at the same moment as the one-time "Dungeon Cleared!" bonus); the step completes when the tally reaches `count`. Progress persists in the save's `questStepKills`. | top-level `count` (default 1) |
 | `"fetch"` | *(legacy, unsupported)* Obtain an item and bring it back | `{ "item_id": "...", "count": 1 }` |

@@ -2,7 +2,7 @@
 
 /**
  * Prisoner freed — shown instead of the NPC's usual dialog the first
- * time the party talks to a generated dungeon's prisoner. Says plainly
+ * time the party talks to someone held prisoner. Says plainly
  * who they are and that the party is setting them free, gives their
  * words of thanks (their first authored dialog line), then reports the
  * rewards: the meeting XP and the item they hand over. When it closes
@@ -122,10 +122,10 @@ export function PlayPrisonerFreedOverlay({
           </h2>
           <p className="mt-1 text-center text-base text-parchment/75">
             <span className="text-parchment/95">{info.name}</span> was being held prisoner
-            in this cell. You break the shackles and set them free.
+            here. You break the shackles and set them free.
           </p>
           {info.thanks ? (
-            <p className="mt-2 text-center text-sm italic text-parchment/70">
+            <p className="mt-3 text-center text-base italic text-parchment/90">
               “{info.thanks}”
             </p>
           ) : null}

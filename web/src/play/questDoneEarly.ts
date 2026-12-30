@@ -14,7 +14,9 @@
  * taken or not:
  *
  *   - `meet`     talking to (or freeing) that person, unless they are
- *                the quest's own giver (a "report back" step);
+ *                the quest's own giver (a "report back" step). When the
+ *                step has them wait in a dungeon, only a talk there;
+ *   - `free`     setting that prisoner free;
  *   - `kill`     a fight with the step's `encounter_id`, where the step
  *                is pinned to a dungeon or map (a placed fight, not
  *                "any three wolf packs");
@@ -34,6 +36,7 @@
  * Pure and save-shaped.
  */
 
+import { isFreed } from "./adventurePlaces";
 import { completedStepIds, markStepDone, stepsFinishQuest, type QuestProgressFields } from "./questSteps";
 import { npcMeetKey } from "./explorationXp";
 
@@ -44,6 +47,9 @@ export interface EarlyStep {
   npcId?: string;
   /** Read-lore steps: what to read. */
   loreId?: string;
+  /** Where a meet or free step has its person. */
+  dungeonId?: string;
+  mapId?: string;
 }
 
 export interface EarlyQuest {
@@ -63,6 +69,8 @@ export interface EarlyFields extends QuestProgressFields {
   metNpcs?: ReadonlyArray<string>;
   /** Lore already read, from `save.party.readLore`. */
   readLore?: ReadonlyArray<string>;
+  /** Prisoners already set free. */
+  rescuedPrisoners?: ReadonlyArray<string>;
 }
 
 /** True when the quest is still waiting to be taken: not accepted, not
@@ -90,7 +98,9 @@ export function stepsDoneSoFar(fields: EarlyFields, def: EarlyQuest): Set<string
   const read = new Set(fields.readLore ?? []);
   for (const s of def.steps) {
     if (s.kind === "read_lore" && s.loreId && read.has(s.loreId)) done.add(s.id);
-    if (meetCountsEarly(def, s) && met.has(npcMeetKey(s.npcId!))) done.add(s.id);
+    if (s.kind === "free" && s.npcId && isFreed(fields.rescuedPrisoners, s.npcId, s.dungeonId || s.mapId)) done.add(s.id);
+    // Having met them somewhere else is not finding them in the dungeon.
+    if (!s.dungeonId && meetCountsEarly(def, s) && met.has(npcMeetKey(s.npcId!))) done.add(s.id);
   }
   return done;
 }
