@@ -47,6 +47,13 @@ describe("a beat's pop-ups", () => {
     expect(kinds(ps)).toEqual(["quest-new", "lore", "quest"]);
   });
 
+  it("shows a prisoner set free, with the words written for it", () => {
+    const beat = { id: "free", name: "Free Ann", steps: [{ id: "s", kind: "free", npc_id: "ann", meet_dialog: "They went north.", dungeon_id: "lair", dungeon_level: 1 }], start_triggers: [{ kind: "game_start" }] };
+    const ps = beatPopups("free", world([beat], [], { dungeons: [{ id: "lair", levels: [{}] }] }));
+    expect(kinds(ps).slice(0, 3)).toEqual(["quest-new", "freed", "quest"]);
+    expect(ps[1]).toMatchObject({ name: "Ann", text: "They went north." });
+  });
+
   it("is empty for a beat that isn't there", () => expect(beatPopups("nope", world([MEET]))).toEqual([]));
 });
 

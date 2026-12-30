@@ -36,6 +36,8 @@
  *               map. An optional `meet_dialog` line is what that NPC
  *               says when the meeting happens, shown ahead of their
  *               usual chatter.
+ *   - `"free"` — "free a prisoner": like `meet`, credited when the party
+ *               sets the prisoner named by `npc_id` free.
  *   - `"read_lore"` — credited by reading the lore record named by the
  *               step's `lore_id`, on a map or in a book.
  *   - `"clear_dungeon"` — credited when the party clears (defeats every
@@ -88,6 +90,7 @@ export type QuestStepKind =
   | "reach"
   | "discover"
   | "meet"
+  | "free"
   | "read_lore"
   | "clear_dungeon";
 
@@ -139,8 +142,8 @@ export interface QuestStep {
   /** For `kind === "retrieve"` — item id to drop on the step's
    *  `(col, row)`. */
   itemId: string;
-  /** For `kind === "meet"` — the npcs.json id of the person the party
-   *  has to talk to. JSON key: `npc_id`. */
+  /** For `kind === "meet"` or `"free"` — the npcs.json id of the person
+   *  the party has to talk to or set free. JSON key: `npc_id`. */
   npcId: string;
   /** For `kind === "meet"` — optional line the NPC says when the
    *  meeting credits. JSON key: `meet_dialog`. Empty = none. */
@@ -1378,6 +1381,16 @@ export function creditQuestMeet(
   stepIdx: number,
 ): QuestMeetCredit | null {
   return creditAtOnce("meet", defs, states, questId, stepIdx);
+}
+
+/** Credit the party for setting a quest's prisoner free; like {@link creditQuestMeet}. */
+export function creditQuestFree(
+  defs: ReadonlyArray<QuestDef>,
+  states: ReadonlyMap<string, QuestState>,
+  questId: string,
+  stepIdx: number,
+): QuestMeetCredit | null {
+  return creditAtOnce("free", defs, states, questId, stepIdx);
 }
 
 /** Credit the party for reading a quest's lore; like {@link creditQuestMeet}. */

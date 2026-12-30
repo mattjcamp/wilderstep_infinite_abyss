@@ -1,14 +1,18 @@
 /**
- * Where an adventure's people stand while it runs. A "meet" step may
- * carry a cell (`map_id`, `col`, `row`): from the adventure's first beat
- * taken until its end, the person stands there instead of at home. The
+ * Where an adventure's people stand while it runs. A "meet" or "free"
+ * step may carry a cell (`map_id`, `col`, `row`) or a dungeon floor
+ * (`dungeon_id`, `dungeon_level`): from the adventure's first beat taken
+ * until its end, the person stands there instead of at home. The
  * module's maps never change, so they are back home once it is over.
+ * On a "free" step they are a prisoner there, until the party frees them.
  *
  * Pure, and works on the catalog's raw quest records.
  */
 
+import { floorMapId } from "../sim/dungeon/dungeonLevelToMap";
 import { isWanderDestination } from "../sim/npcWander";
 import type { SimGrid } from "../sim/types";
+import { standingCell } from "./dungeonItems";
 
 type Rec = Record<string, unknown>;
 const list = (v: unknown): Rec[] => (Array.isArray(v) ? (v.filter((x) => x && typeof x === "object") as Rec[]) : []);
@@ -18,19 +22,43 @@ export interface Spot {
   map: string;
   col: number;
   row: number;
+  /** On a generated floor (`map` is its mounted id): the cell is only
+   *  known once the floor is, so `col` and `row` are -1. */
+  floor?: { dungeon: string; level: number };
+  /** Held prisoner here. */
+  captive?: boolean;
 }
 
-/** The cell a "meet" step puts its person on, or null for "wherever they live". */
+/** Steps about a person: the party talks to them, or sets them free. */
+export const aboutPerson = (kind: unknown): boolean => kind === "meet" || kind === "free";
+
+/** The spot a "meet" or "free" step puts its person on, or null for "wherever they live". */
 export function spotOf(step: Rec): Spot | null {
   const cell = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0;
-  return step.kind === "meet" && str(step.npc_id) && str(step.map_id) && cell(step.col) && cell(step.row)
-    ? { map: str(step.map_id), col: step.col as number, row: step.row as number }
-    : null;
+  if (!aboutPerson(step.kind) || !str(step.npc_id)) return null;
+  const captive = step.kind === "free" ? { captive: true } : {};
+  const dungeon = str(step.dungeon_id);
+  if (dungeon) {
+    const level = step.dungeon_level;
+    return cell(level) && level !== 0 ? { map: floorMapId(dungeon, (level as number) - 1), col: -1, row: -1, floor: { dungeon, level: level as number }, ...captive } : null;
+  }
+  return str(step.map_id) && cell(step.col) && cell(step.row) ? { map: str(step.map_id), col: step.col as number, row: step.row as number, ...captive } : null;
+}
+
+/** The save's mark for someone set free: where they were held, and who. */
+export const freedKey = (place: string, npcId: string): string => `${place}:${npcId}`;
+
+/** Has the party set this person free? With no `place` (a dungeon or map
+ *  id) wherever they were held counts. */
+export function isFreed(freed: readonly string[] | undefined, npcId: string, place = ""): boolean {
+  return (freed ?? []).some((k) => (place ? k === freedKey(place, npcId) : k.endsWith(`:${npcId}`)));
 }
 
 export interface QuestsTaken {
   acceptedQuests?: readonly string[];
   turnedInQuests?: readonly string[];
+  /** Prisoners set free ({@link freedKey}). */
+  rescuedPrisoners?: readonly string[];
 }
 
 /** Over: nothing open, and its last beat or every beat is done. */
@@ -54,7 +82,8 @@ export function adventureOver(quests: readonly unknown[], beatId: string, taken:
  * Who stands where because of a running adventure: npc id → spot. When
  * an adventure has several spots for someone, the goal under way wins,
  * then the last one done, then the first to come. When two adventures
- * want the same person, the one that started first has them.
+ * want the same person, the one that started first has them. A prisoner
+ * who has been set free is no longer held: they go home.
  */
 export function adventurePlaces(quests: readonly unknown[], taken: QuestsTaken): Map<string, Spot> {
   const order = new Map((taken.acceptedQuests ?? []).map((id, i) => [id, i]));
@@ -72,17 +101,19 @@ export function adventurePlaces(quests: readonly unknown[], taken: QuestsTaken):
 
   const out = new Map<string, Spot>();
   for (const { beats } of running) {
-    const best = new Map<string, { spot: Spot; rank: number }>();
+    const best = new Map<string, { spot: Spot | null; rank: number }>();
     beats.forEach((b, i) => {
       const n = at(b);
       const rank = n === undefined ? -1 - i : turnedIn.has(str(b.id)) ? n : 1e6 + n;
       for (const s of list(b.steps)) {
         const spot = spotOf(s);
         const npc = str(s.npc_id);
-        if (spot && !out.has(npc) && rank > (best.get(npc)?.rank ?? -Infinity)) best.set(npc, { spot, rank });
+        if (!spot || out.has(npc) || rank <= (best.get(npc)?.rank ?? -Infinity)) continue;
+        const free = spot.captive && isFreed(taken.rescuedPrisoners, npc, spot.floor?.dungeon ?? spot.map);
+        best.set(npc, { spot: free ? null : spot, rank });
       }
     });
-    for (const [npc, { spot }] of best) out.set(npc, spot);
+    for (const [npc, { spot }] of best) if (spot) out.set(npc, spot);
   }
   return out;
 }
@@ -110,10 +141,14 @@ export function freeCellNear(grid: SimGrid, at: { col: number; row: number }, ta
   return null;
 }
 
+/** The cell of an open map or floor someone's spot comes down to. */
+export const cellFor = (grid: SimGrid, spot: Spot): { col: number; row: number } | null => (spot.floor ? standingCell(grid) : freeCellNear(grid, spot));
+
 /**
  * Stand an adventure's people on a map that is about to open: those it
  * put elsewhere leave their home cell, those it put here take their
- * spot, with the quest they give (`givenBy`). Someone who stands in
+ * spot, with the quest they give (`givenBy`), unless they are held
+ * prisoner. Someone who stands in
  * several places, like a generic villager, also keeps those. Changes
  * `grid`, which must be the game's own copy.
  */
@@ -127,11 +162,13 @@ export function standInPlaces(grid: SimGrid, mapId: string, places: ReadonlyMap<
   }
   for (const [npc, spot] of places) {
     if (spot.map !== mapId) continue;
-    const at = freeCellNear(grid, spot);
+    // The dungeon's own prisoner or trader is already there.
+    if (spot.floor && grid.some((row) => row?.some((c) => (c as { npc?: string } | null)?.npc === npc))) continue;
+    const at = cellFor(grid, spot);
     if (!at) continue;
     const cell = grid[at.row][at.col] as unknown as Rec;
     cell.npc = npc;
-    if (givenBy.has(npc)) cell.quest = givenBy.get(npc);
+    if (givenBy.has(npc) && !spot.captive) cell.quest = givenBy.get(npc);
   }
 }
 

@@ -22,7 +22,18 @@ describe("placing people", () => {
     const placed = withSpot(step, at("town", 0, 0));
     expect(placed).toEqual({ ...step, location_kind: "map", map_id: "town", col: 0, row: 0 });
     expect(withSpot(placed, null)).toEqual(step);
+    const below = withSpot(placed, { dungeon: "d", level: 1 });
+    expect(below).toEqual({ ...step, location_kind: "dungeon", dungeon_id: "d", dungeon_level: 1 });
+    expect(withSpot(below, null)).toEqual(step);
     expect(blockedBecause({ id: "door", link: { map_id: "manor" } })).toMatch(/leads/);
+  });
+
+  it("says where a prisoner to free still has to be held", () => {
+    const wrong = (step: object) => meetPlaceProblem({ kind: "free", ...step }, { ...input, dungeons: [{ id: "d", name: "Lair", prisoner_npc: "held", levels: [{}] }] } as unknown as StoryInput);
+    expect(wrong({ npc_id: "held" })).toBeNull();
+    expect(wrong({ npc_id: "mayor" })).toMatch(/isn't held anywhere/);
+    expect(wrong({ npc_id: "mayor", dungeon_id: "d", dungeon_level: 1 })).toBeNull();
+    expect(wrong({ npc_id: "mayor", dungeon_id: "d", dungeon_level: 2 })).toBe("Mayor: choose the floor of Lair.");
   });
 
   it("puts lore on an object the party can get next to", () => {

@@ -10,7 +10,8 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { GOAL_KINDS, meetBeat, parseRef, refName, stepsOf, withBeatName, withGoalKind, withOpensAfter, type Adventure, type Beat, type LinkModel } from "@/adventures/adventure";
 import { beatFields } from "@/adventures/beatForm";
-import { loreReadAt, withBoard, withLoreAt, withSpot } from "@/adventures/placing";
+import { loreReadAt, placesOf, withBoard, withLoreAt, withSpot } from "@/adventures/placing";
+import { aboutPerson } from "@/play/adventurePlaces";
 import { wordsWhenMet } from "@/play/meetWords";
 import type { StoryGraph, StoryInput } from "@/story/derive";
 import { withRequirement } from "@/story/questEdits";
@@ -47,11 +48,11 @@ export function BeatEditor({ moduleId, adventure, beat, data, graph, monsters, m
   endsMain: (on: boolean) => void;
 }) {
   const said = meetBeat(beat, graph);
-  const show = beatFields(beat, said, adventure);
+  const show = beatFields(beat, said, adventure, (id) => placesOf(id, data.maps).length > 0);
   const steps = stepsOf(beat);
   const givers = useMemo(() => giversOf(beat.id, data), [beat.id, data]);
   const giver = [...new Set(givers.map((g) => g.name))].join(" or ") || "the person who asks";
-  const met = [...new Set(steps.filter((s) => s.kind === "meet" && s.npc_id).map((s) => refName(`npc:${str(s.npc_id)}`, data)))].join(" or ");
+  const met = [...new Set(steps.filter((s) => aboutPerson(s.kind) && s.npc_id).map((s) => refName(`npc:${str(s.npc_id)}`, data)))].join(" or ");
   const set = (key: string) => (v: string) => edit((b) => {
     const next: Rec = { ...b, [key]: v };
     if (!v) delete next[key];
@@ -112,8 +113,8 @@ export function BeatEditor({ moduleId, adventure, beat, data, graph, monsters, m
                   </div>
                 ) : null}
                 <Goal step={s} beat={beat} data={data} moduleId={moduleId} createRecord={createRecord} editMaps={editMaps} save={(fn) => setStep(i, fn)} />
-                {s.kind === "meet" && s.npc_id ? (
-                  <Field label={`What ${refName(`npc:${str(s.npc_id)}`, data)} says when met`}>
+                {aboutPerson(s.kind) && s.npc_id ? (
+                  <Field label={`What ${refName(`npc:${str(s.npc_id)}`, data)} says when ${s.kind === "free" ? "freed" : "met"}`}>
                     <Text live rows={3} value={wordsWhenMet(str(s.meet_dialog), said)} onSave={(t) => edit((b) => {
                       const next: Rec = { ...b, steps: stepsOf(b).map((x, n) => (n === i ? { ...x, meet_dialog: t || undefined } : x)) };
                       // The start dialog was speaking for them; the line has its own place now.
@@ -314,6 +315,7 @@ function Starts({ moduleId, adventure, beat, data, givers, createRecord, edit, e
 /** What each goal kind points at. */
 const GOAL_TARGET: Record<string, { key: string; model: LinkModel; label: string } | undefined> = {
   meet: { key: "npc_id", model: "npcs", label: "Who" },
+  free: { key: "npc_id", model: "npcs", label: "Who" },
   kill: { key: "encounter_id", model: "encounters", label: "Which fight" },
   retrieve: { key: "item_id", model: "items", label: "Which item" },
   reach: { key: "dungeon_id", model: "dungeons", label: "Which dungeon" },
@@ -336,7 +338,7 @@ function Goal({ step: s, beat, data, moduleId, save, createRecord, editMaps }: {
         <LinkPicker label={s[target.key] ? refName(`${PREFIX[target.model]}:${str(s[target.key])}`, data) : `${target.label}…`} title={target.label} models={[target.model]} data={data} onPick={setTarget} onCreate={createRecord(setTarget)} />
       ) : null}
       {kind === "kill" || kind === "clear_dungeon" ? <div className="w-20"><Field label="How many"><Num label="How many" value={Number(s.count ?? 1)} onSave={(n) => save((x) => ({ ...x, count: Math.max(1, n) }))} /></Field></div> : null}
-      {kind === "meet" && s.npc_id ? <PersonPlace moduleId={moduleId} step={s} beatId={beat.id} data={data} onPlace={(at) => save((x) => withSpot(x, at))} />
+      {aboutPerson(kind) && s.npc_id ? <PersonPlace moduleId={moduleId} step={s} beatId={beat.id} data={data} onPlace={(at) => save((x) => withSpot(x, at))} />
         : kind === "read_lore" && s.lore_id ? <LorePlace moduleId={moduleId} loreId={str(s.lore_id)} data={data} editMaps={editMaps} />
         : <GoalPlace moduleId={moduleId} step={s} data={data} onChange={save} />}
     </div>

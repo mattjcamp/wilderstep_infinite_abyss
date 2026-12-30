@@ -14,7 +14,11 @@
  * taken or not:
  *
  *   - `meet`     talking to (or freeing) that person, unless they are
- *                the quest's own giver (a "report back" step);
+ *                the quest's own giver (a "report back" step). When the
+ *                step has them wait in a dungeon, only a talk there.
+ *                Not in a beat that follows another one, unless they are
+ *                a dungeon's own prisoner, who is gone once freed;
+ *   - `free`     setting that prisoner free;
  *   - `kill`     a fight with the step's `encounter_id`, where the step
  *                is pinned to a dungeon or map (a placed fight, not
  *                "any three wolf packs");
@@ -34,6 +38,7 @@
  * Pure and save-shaped.
  */
 
+import { isFreed } from "./adventurePlaces";
 import { completedStepIds, markStepDone, stepsFinishQuest, type QuestProgressFields } from "./questSteps";
 import { npcMeetKey } from "./explorationXp";
 
@@ -44,6 +49,9 @@ export interface EarlyStep {
   npcId?: string;
   /** Read-lore steps: what to read. */
   loreId?: string;
+  /** Where a meet or free step has its person. */
+  dungeonId?: string;
+  mapId?: string;
 }
 
 export interface EarlyQuest {
@@ -54,6 +62,9 @@ export interface EarlyQuest {
   /** The npcs.json id of the person who gives the quest, when one
    *  does. A meet step on them is a "report back", never early. */
   giverNpcId?: string;
+  /** What opens it: a beat that follows another one has both or either. */
+  startTriggers?: ReadonlyArray<{ kind: string }>;
+  requires?: ReadonlyArray<string>;
 }
 
 export interface EarlyFields extends QuestProgressFields {
@@ -63,6 +74,8 @@ export interface EarlyFields extends QuestProgressFields {
   metNpcs?: ReadonlyArray<string>;
   /** Lore already read, from `save.party.readLore`. */
   readLore?: ReadonlyArray<string>;
+  /** Prisoners already set free. */
+  rescuedPrisoners?: ReadonlyArray<string>;
 }
 
 /** True when the quest is still waiting to be taken: not accepted, not
@@ -75,9 +88,12 @@ export function notYetTaken(fields: EarlyFields, questId: string): boolean {
 }
 
 /** True for a meet step that talking to its person before the quest is
- *  taken should count for. */
-export function meetCountsEarly(def: Pick<EarlyQuest, "giverNpcId">, step: EarlyStep): boolean {
-  return step.kind === "meet" && !!step.npcId && step.npcId !== def.giverNpcId;
+ *  taken should count for. In a beat that follows another one the party
+ *  is sent to talk to them then: the same person may have been met, or
+ *  set free, in the beat before. */
+export function meetCountsEarly(def: Pick<EarlyQuest, "giverNpcId" | "startTriggers" | "requires">, step: EarlyStep): boolean {
+  const follows = !!def.requires?.length || !!def.startTriggers?.some((t) => t.kind === "quest_done");
+  return step.kind === "meet" && !!step.npcId && step.npcId !== def.giverNpcId && !follows;
 }
 
 /** The quest's done steps, counting meet steps on anyone the party has
@@ -90,7 +106,9 @@ export function stepsDoneSoFar(fields: EarlyFields, def: EarlyQuest): Set<string
   const read = new Set(fields.readLore ?? []);
   for (const s of def.steps) {
     if (s.kind === "read_lore" && s.loreId && read.has(s.loreId)) done.add(s.id);
-    if (meetCountsEarly(def, s) && met.has(npcMeetKey(s.npcId!))) done.add(s.id);
+    if (s.kind === "free" && s.npcId && isFreed(fields.rescuedPrisoners, s.npcId, s.dungeonId || s.mapId)) done.add(s.id);
+    // Having met them somewhere else is not finding them in the dungeon.
+    if (!s.dungeonId && meetCountsEarly(def, s) && met.has(npcMeetKey(s.npcId!))) done.add(s.id);
   }
   return done;
 }

@@ -8,6 +8,7 @@
  */
 
 import { parseQuestsFile, expandSpelunkingQuests, withQuestGivers, type DungeonFloorInfo, type QuestDef } from "../battle/world/Quests";
+import { aboutPerson } from "../play/adventurePlaces";
 import type { NoticeBoardEntry } from "../play/NoticeBoardOverlay";
 import { DEFAULT_EXPLORATION_XP } from "../play/explorationXp";
 import { normalizeLore, type LoreRecord } from "../play/lore";
@@ -16,7 +17,7 @@ import { beatPlace, questCard, withoutTitle, type QuestCard, type QuestCardData,
 import { paidList } from "../play/questRewardText";
 import type { StoryInput } from "../story/derive";
 import { refName } from "./adventure";
-import { boardsOn } from "./placing";
+import { boardsOn, placesOf } from "./placing";
 
 type Rec = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -91,11 +92,11 @@ export function beatPopups(beatId: string, data: StoryInput): Popup[] {
       const lore = normalizeLore({ lore: data.lore.filter((l) => l.id === step.loreId) })[0];
       if (lore) out.push({ kind: "lore", when: `When the party reads ${lore.name}`, lore });
     }
-    const person = step.kind === "meet" ? npc(step.npcId) : undefined;
+    const person = aboutPerson(step.kind) ? npc(step.npcId) : undefined;
     if (person) {
       const name = str(person.name) || str(person.id);
       const text = wordsWhenMet(step.meetDialog, said);
-      const held = data.dungeons.some((d) => d.prisoner_npc === person.id);
+      const held = step.kind === "free" || data.dungeons.some((d) => d.prisoner_npc === person.id);
       if (held) out.push({ kind: "freed", when: `When ${name} is freed`, name, sprite: str(person.sprite), text: text || str((person.dialogs as Rec[] | undefined)?.[0]?.text), xp: typeof person.exploration_xp === "number" ? person.exploration_xp : DEFAULT_EXPLORATION_XP.npc });
       else if (text) out.push({ kind: "talk", when: `When the party meets ${name}`, name, sprite: str(person.sprite), title: def.name, text });
       else out.push({ kind: "note", when: `${name} says only their usual lines when met.` });
@@ -119,7 +120,7 @@ export function beatPopups(beatId: string, data: StoryInput): Popup[] {
   for (const q of data.quests) {
     if ((Array.isArray(q.start_triggers) ? (q.start_triggers as Rec[]) : []).some((t) => t.kind === "quest_done" && t.quest_id === beatId)) out.push({ kind: "note", when: `Then “${str(q.name) || str(q.id)}” opens, with its own pop-up.` });
   }
-  const met = def.steps.find((s) => s.kind === "meet");
+  const met = def.steps.find((s) => s.kind === "meet" || (s.kind === "free" && placesOf(s.npcId, data.maps).length > 0));
   const again = met ? wordsWhenMetAgain(said) : "";
   const person = again ? npc(met?.npcId) : undefined;
   // Once the adventure is over its people are themselves again.

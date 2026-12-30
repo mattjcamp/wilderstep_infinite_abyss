@@ -162,7 +162,7 @@ export function SpotButton({ label, title, note, use, data, map, spots, count = 
           {floor ? (
             <div className="space-y-2">
               <p className="text-[13px] text-parchment/65">
-                A dungeon&apos;s rooms are laid out by the game, so choose the floor. {use === "fight" ? "On the bottom floor the fight waits in the last room; on the others, in a room past the entrance." : "The item lies far from the stairs, never behind a locked door."}
+                A dungeon&apos;s rooms are laid out by the game, so choose the floor. {use === "fight" ? "On the bottom floor the fight waits in the last room; on the others, in a room past the entrance." : use === "person" ? "They wait far from the stairs, never behind a locked door." : "The item lies far from the stairs, never behind a locked door."}
               </p>
               {floorsOf(dungeon).map((_, i) => (
                 <button key={i} type="button" aria-pressed={floor.level === i + 1} onClick={() => setFloor({ ...floor, level: i + 1 })}

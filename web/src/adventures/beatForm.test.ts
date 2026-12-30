@@ -21,6 +21,11 @@ describe("the beat form's fields", () => {
     expect(at({ steps: meet }, {}, "side", false).end).toBeNull();
     expect(at({ steps: meet, end_dialog: "Bye." }, {}, "side", false).end).toBe("met");
   });
+  it("asks what someone set free says later only when they have a home", () => {
+    const steps = [{ kind: "free", npc_id: "bob" }];
+    expect(at({ steps }).end).toBeNull();
+    expect(beatFields({ id: "x", steps }, { given: false, posted: false }, { kind: "side", beats: [{ id: "x" }, { id: "y" }] as never }, () => true).end).toBe("met");
+  });
   it("offers a choice for several goals, and the finale in a main adventure", () => {
     expect(at({ steps: [...meet, ...meet] }, {}, "main")).toMatchObject({ choice: true, finale: true });
   });

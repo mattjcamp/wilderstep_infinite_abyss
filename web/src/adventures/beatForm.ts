@@ -4,6 +4,7 @@
  * goals are. Mirrors play/meetWords.ts and the host's hand-in. Pure.
  */
 
+import { aboutPerson } from "../play/adventurePlaces";
 import type { MeetBeat } from "../play/meetWords";
 import { stepsOf, type Adventure } from "./adventure";
 
@@ -22,7 +23,9 @@ export interface BeatFields {
   finale: boolean;
 }
 
-export function beatFields(beat: Rec, said: Pick<MeetBeat, "given" | "posted">, adventure: Pick<Adventure, "kind" | "beats">): BeatFields {
+export function beatFields(beat: Rec, said: Pick<MeetBeat, "given" | "posted">, adventure: Pick<Adventure, "kind" | "beats">,
+  /** Has a home on a map: someone set free goes there, or is gone for good. */
+  hasHome: (npcId: string) => boolean = () => false): BeatFields {
   const steps = stepsOf(beat);
   const returns = beat.return_to_giver === true;
   const wrote = (k: string) => typeof beat[k] === "string" && !!(beat[k] as string).trim();
@@ -30,7 +33,7 @@ export function beatFields(beat: Rec, said: Pick<MeetBeat, "given" | "posted">, 
   const last = beat.main_quest === true || adventure.beats.at(-1)?.id === beat.id;
   return {
     start: said.given ? "giver" : said.posted ? "notice" : null,
-    end: said.given ? (returns || wrote("end_dialog") ? "giver" : null) : steps.some((s) => s.kind === "meet" && s.npc_id) && (!last || wrote("end_dialog")) ? "met" : null,
+    end: said.given ? (returns || wrote("end_dialog") ? "giver" : null) : steps.some((s) => aboutPerson(s.kind) && s.npc_id && (s.kind === "meet" || hasHome(String(s.npc_id)))) && (!last || wrote("end_dialog")) ? "met" : null,
     returnToGiver: said.given || returns,
     choice: steps.length > 1,
     finale: adventure.kind === "main" || beat.main_quest === true,

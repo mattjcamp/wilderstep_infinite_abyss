@@ -12,6 +12,7 @@
  */
 
 import { questsFromAdventures, slug } from "./beats";
+import { aboutPerson } from "../play/adventurePlaces";
 import { canUseFloors, goalFloor, goalPlaceProblem, goalSpots, goalSpotUse, loreReadAt, meetPlaceProblem, withGoalFloor, withGoalSpots } from "./placing";
 import { wordsWhenMet, type MeetBeat } from "../play/meetWords";
 import { deriveStoryGraph, EMPTY_ANNOTATIONS, type StoryGraph, type StoryInput, type StoryNode } from "../story/derive";
@@ -117,6 +118,7 @@ export function alsoIn(ref: string, a: Adventure, all: readonly Adventure[]): Ad
 
 export const GOAL_KINDS: Array<{ kind: string; label: string }> = [
   { kind: "meet", label: "Meet someone" },
+  { kind: "free", label: "Free a prisoner" },
   { kind: "kill", label: "Defeat" },
   { kind: "retrieve", label: "Find an item" },
   { kind: "discover", label: "Reach a place" },
@@ -137,6 +139,7 @@ export function goalText(step: Rec, input: StoryInput): string {
   const name = (prefix: string, key: string) => (field(step, key) ? refName(`${prefix}:${field(step, key)}`, input) : "…");
   switch (kind) {
     case "meet": return `Meet ${name("npc", "npc_id")}`;
+    case "free": return `Free ${name("npc", "npc_id")}${where}`;
     case "kill": return `Defeat ${name("enc", "encounter_id")}${count > 1 ? ` ×${count}` : ""}${where}`;
     case "retrieve":
     case "collect": return `Find ${name("item", "item_id")}${where}`;
@@ -163,7 +166,7 @@ export function meetBeat(beat: Rec, g: StoryGraph): MeetBeat {
 /** The name of someone the party must meet who has nothing to say about it. */
 function silentMeeting(beat: Rec, g: StoryGraph, input: StoryInput): string | null {
   for (const s of stepsOf(beat)) {
-    const npc = s.kind === "meet" ? input.npcs.find((n) => n.id === field(s, "npc_id")) : undefined;
+    const npc = aboutPerson(s.kind) ? input.npcs.find((n) => n.id === field(s, "npc_id")) : undefined;
     if (npc && !wordsWhenMet(str(s.meet_dialog), meetBeat(beat, g))) return str(npc.name) || str(npc.id);
   }
   return null;
@@ -209,6 +212,11 @@ export function newBeat(name: string, a: Adventure, all: readonly Adventure[]): 
 export function withGoalKind(step: Rec, kind: string): Rec {
   const { id, name, description, tags, rewards } = step;
   const next = Object.fromEntries(Object.entries({ id, name, kind, description, tags, rewards }).filter(([, v]) => v !== undefined));
+  // Meeting someone or freeing them: the same person, place and words.
+  if (aboutPerson(step.kind) && aboutPerson(kind)) {
+    const { npc_id, meet_dialog, location_kind, map_id, col, row, dungeon_id, dungeon_level } = step;
+    return Object.fromEntries(Object.entries({ ...next, npc_id, meet_dialog, location_kind, map_id, col, row, dungeon_id, dungeon_level }).filter(([, v]) => v !== undefined));
+  }
   // A fight, an item and a place to reach all sit somewhere: keep it.
   const explored = step.kind === "reach" && str(step.dungeon_id);
   const floor = explored ? { dungeon: explored, level: 0 } : goalFloor(step);
@@ -278,7 +286,7 @@ export function linksFromBeats(a: Adventure, g: StoryGraph, input: StoryInput): 
       if (field(s, "map_id")) add(`map:${field(s, "map_id")}`);
     }
   }
-  // Where a prisoner the party must meet is held.
+  // Where a prisoner the party must meet or free is held.
   for (const e of g.edges) {
     if (e.rel === "held prisoner in" && (out.has(e.from) || have.has(e.from))) add(e.to);
   }
@@ -336,7 +344,7 @@ export function adventureChecks(a: Adventure, all: readonly Adventure[], g: Stor
       }
     });
     const quiet = silentMeeting(q, g, input);
-    if (quiet) add("beats", `${name}: write what ${quiet} says when met.`, q.id);
+    if (quiet) add("beats", `${name}: write what ${quiet} says when ${stepsOf(q).some((s) => s.kind === "free") ? "freed" : "met"}.`, q.id);
     if (!str(q.description) && !str(q.start_dialog)) add("beats", `${name} has no text telling the party what to do.`, q.id);
   }
 
@@ -355,7 +363,7 @@ export function adventureChecks(a: Adventure, all: readonly Adventure[], g: Stor
       add(where, `${name} isn't placed anywhere the party can read it.`);
     }
     const cell = g.edges.find((e) => e.from === ref && e.rel === "held prisoner in");
-    if (cell && !g.edges.some((e) => e.to === ref && e.rel === "meet")) {
+    if (cell && !g.edges.some((e) => e.to === ref && (e.rel === "meet" || e.rel === "free"))) {
       add("beats", `${name} is held prisoner in ${nodes.get(cell.to)?.label ?? cell.to}, and no beat sends the party to find them.`);
     }
   }
