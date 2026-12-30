@@ -181,7 +181,7 @@
       "beats": [
         {
           "id": "learn_about_the_crystal_skull",
-          "name": "Learn about The Crystal Skull",
+          "name": "North Post  is rumored to have lost The Crystal Skull",
           "description": "The notice board mentions a crystal skull, the town of North Post and an Orc King? We should try to learn more about that before going off into an unknown adventure.",
           "tags": [],
           "steps": [
@@ -190,7 +190,15 @@
               "name": "Learn about The Crystal Skull",
               "kind": "meet"
             }
-          ]
+          ],
+          "boards": [
+            "hollowmere_notice"
+          ],
+          "learned": "We have read the lore about The Crystal Skull and The Orc King",
+          "rewards": {
+            "xp": 200
+          },
+          "start_dialog": "If this is true, the situation up North is becoming dire and before long Hallowmere will be threatened as well."
         },
         {
           "id": "is_north_post_in_danger",
