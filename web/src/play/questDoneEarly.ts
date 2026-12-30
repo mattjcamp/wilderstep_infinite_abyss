@@ -15,7 +15,9 @@
  *
  *   - `meet`     talking to (or freeing) that person, unless they are
  *                the quest's own giver (a "report back" step). When the
- *                step has them wait in a dungeon, only a talk there;
+ *                step has them wait in a dungeon, only a talk there.
+ *                Not in a beat that follows another one, unless they are
+ *                a dungeon's own prisoner, who is gone once freed;
  *   - `free`     setting that prisoner free;
  *   - `kill`     a fight with the step's `encounter_id`, where the step
  *                is pinned to a dungeon or map (a placed fight, not
@@ -60,6 +62,9 @@ export interface EarlyQuest {
   /** The npcs.json id of the person who gives the quest, when one
    *  does. A meet step on them is a "report back", never early. */
   giverNpcId?: string;
+  /** What opens it: a beat that follows another one has both or either. */
+  startTriggers?: ReadonlyArray<{ kind: string }>;
+  requires?: ReadonlyArray<string>;
 }
 
 export interface EarlyFields extends QuestProgressFields {
@@ -83,9 +88,12 @@ export function notYetTaken(fields: EarlyFields, questId: string): boolean {
 }
 
 /** True for a meet step that talking to its person before the quest is
- *  taken should count for. */
-export function meetCountsEarly(def: Pick<EarlyQuest, "giverNpcId">, step: EarlyStep): boolean {
-  return step.kind === "meet" && !!step.npcId && step.npcId !== def.giverNpcId;
+ *  taken should count for. In a beat that follows another one the party
+ *  is sent to talk to them then: the same person may have been met, or
+ *  set free, in the beat before. */
+export function meetCountsEarly(def: Pick<EarlyQuest, "giverNpcId" | "startTriggers" | "requires">, step: EarlyStep): boolean {
+  const follows = !!def.requires?.length || !!def.startTriggers?.some((t) => t.kind === "quest_done");
+  return step.kind === "meet" && !!step.npcId && step.npcId !== def.giverNpcId && !follows;
 }
 
 /** The quest's done steps, counting meet steps on anyone the party has

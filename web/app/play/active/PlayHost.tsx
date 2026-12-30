@@ -2412,7 +2412,10 @@ export function PlayHost() {
           // giver knows when it's done (questDoneEarly.ts).
           def.steps.forEach((step, i) => {
             const here = !step.dungeonId || step.dungeonId === dungeonStateRef.current?.dungeonId;
-            if (step.npcId === npcId && here && meetCountsEarly(def, step)) {
+            // A dungeon's own prisoner is gone once freed: no second talk.
+            const lastChance = freedFrom !== undefined && step.kind === "meet" && !step.dungeonId && !step.mapId &&
+              dungeonStateRef.current?.levels[dungeonStateRef.current.floorIdx]?.prisoner?.npc === npcId;
+            if (step.npcId === npcId && here && (lastChance || meetCountsEarly(def, step))) {
               recordStepBeforeTakenRef.current(def, i);
             }
             // Freed before the beat opened: this is the one time they
