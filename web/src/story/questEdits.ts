@@ -5,12 +5,11 @@
  * second quest's `requires` (beat settings: "Only available after");
  * removing it there takes the requirement — and any "after a quest"
  * start trigger behind the same string — back out. A quest is a beat of
- * an adventure, so writes go to the module's adventures draft and are
- * published from the Adventures page.
+ * an adventure, so writes go to the module's adventures draft.
  */
 
 import { ADVENTURES_FORMAT, oldBeats, questsFile, questsFromAdventures, upgradeDraft, withQuests } from "@/adventures/beats";
-import { discardDraft, hasDraft, loadDraft, saveDraft } from "@/data_model/draft";
+import { discardDraft, loadDraft, saveDraft, trackDraftWork } from "@/data_model/draft";
 import { mergeModel } from "@/data_model/merge";
 import { inheritedRecords, ownRecordsAfterEdit, sameRecord } from "@/data_model/ownRecords";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
@@ -76,10 +75,16 @@ const draftOf = (moduleId: string, key: string) => (key === "adventures" ? loadA
  * changed here) out. `modelKey` doubles as the collection key. "quests"
  * edits the beats of the module's adventures as one list (withQuests).
  */
-export async function editDraftRecords(moduleId: string, modelKey: "quests" | "lore" | "maps" | "dungeons" | "npcs" | "encounters" | "items" | "adventures", edit: (records: Rec[]) => Rec[]): Promise<void> {
+export function editDraftRecords(moduleId: string, modelKey: EditedKey, edit: (records: Rec[]) => Rec[]): Promise<void> {
+  return trackDraftWork(applyEdit(moduleId, modelKey, edit));
+}
+
+type EditedKey = "quests" | "lore" | "maps" | "dungeons" | "npcs" | "encounters" | "items" | "adventures";
+
+async function applyEdit(moduleId: string, modelKey: EditedKey, edit: (records: Rec[]) => Rec[]): Promise<void> {
   if (modelKey === "quests") {
     const isRolled = (q: Rec) => Array.isArray(q.tags) && q.tags.includes(ROLLED_TAG);
-    return editDraftRecords(moduleId, "adventures", (as) => withQuests(as, edit(questsFromAdventures(as)), isRolled));
+    return applyEdit(moduleId, "adventures", (as) => withQuests(as, edit(questsFromAdventures(as)), isRolled));
   }
   const layers = await getEditorModuleSource().loadModelLayers(moduleId, modelKey);
   const draft = await draftOf(moduleId, modelKey);
@@ -105,8 +110,8 @@ export async function setQuestRequirement(moduleId: string, questId: string, bef
 const STORY_MODELS = ["lore", "maps", "dungeons", "npcs", "encounters", "items", "patterns", "adventures"] as const;
 
 /** The module as the board should see it: published files with this
- *  module's unpublished drafts on top, so text and records saved from
- *  the board show up before they're published. */
+ *  module's unsaved drafts on top, so text and records saved from
+ *  the board show up before they're saved. */
 export async function loadModuleWithDrafts(moduleId: string) {
   const src = getEditorModuleSource();
   const m = await src.load(moduleId);
@@ -137,8 +142,3 @@ export async function saveStartPosition(moduleId: string, start: Rec | null): Pr
   else delete next.start_position;
   await saveDraft(moduleId, "party", next);
 }
-
-export const loreHasDraft = (moduleId: string): boolean =>
-  hasDraft(moduleId, "lore") || hasDraft(moduleId, "maps") || hasDraft(moduleId, "dungeons") || hasDraft(moduleId, "npcs") || hasDraft(moduleId, "encounters") || hasDraft(moduleId, "items");
-
-export const questsHaveDraft = (moduleId: string): boolean => hasDraft(moduleId, "adventures");

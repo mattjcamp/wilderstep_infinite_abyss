@@ -245,7 +245,7 @@ export function StoryIdeas({
           ];
         })}
       <p className="text-[11px] text-parchment/55">
-        New quests and lore become real records in this module&apos;s drafts (publish them from Quests and Lore);
+        New quests and lore become real records in this module;
         everything else new becomes a gold card.
       </p>
       <div className="flex gap-2">

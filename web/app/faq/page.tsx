@@ -39,7 +39,7 @@ const FAQS: ReadonlyArray<Faq> = [
     a: (
       <>
         Accounts are secured via your email address and only provide a method for you to edit 
-        and publish your own adventures. The core features of the game are managed locally 
+        and share your own adventures. The core features of the game are managed locally 
         in your web browsers built-in data storage system.
         <br/><br/>
         However, if you want access to Dungeon Master Mode which gives you the ability to build
@@ -72,7 +72,7 @@ to paint more tiles.
 The items in the game that you can edit are all in the left panel. This is where you would 
 add new monsters, encounters, and quests.
 <br/><br/>
-You must "Publish" your changes when you are ready to see them in your module. This is what
+Press "Save" in the left panel when you are ready to see your changes in your module. This is what
 writes your changes to the server and allows you to share your adventure.
       </>
     ),
@@ -109,7 +109,7 @@ writes your changes to the server and allows you to share your adventure.
     a: (
       <>
         No account is needed to play. Signing in only unlocks Dungeon Master
-        mode, where you can build and publish your own adventures.
+        mode, where you can build and share your own adventures.
       </>
     ),
   },
@@ -120,7 +120,7 @@ writes your changes to the server and allows you to share your adventure.
         Dungeon Master mode is Wilderstep&apos;s full game-development kit. Once
         signed in, you can create new maps, monsters, quests, soundtracks, and
         complete modules, then share them. The combat and dungeon simulators let
-        you test encounters before publishing.
+        you test encounters before sharing them.
       </>
     ),
   },

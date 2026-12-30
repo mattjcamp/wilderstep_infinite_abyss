@@ -9,7 +9,7 @@
  *
  * This screen is the situations' source of truth: edits are a working
  * copy kept in this browser (and mirrored into the module's patterns
- * draft, so the Story Board sees them); Publish writes patterns.json.
+ * draft, so the Story Board sees them); Save writes patterns.json.
  * See src/story/rules.ts and src/story/patternFile.ts.
  */
 
@@ -19,8 +19,8 @@ import { MAIN_QUEST, payoffAdds, type PatternPayoff, type StoryPattern } from "@
 import { loadModuleWithDrafts } from "@/story/questEdits";
 import { loadStory } from "@/story/storyFile";
 import { loadRuleWork as loadWork, saveRuleWork } from "@/story/ruleWork";
-import { downloadPatterns, loadPublishedPatterns, publishPatterns, syncPatternsDraft } from "@/story/patternFile";
-import { usePublishServer } from "./usePublishServer";
+import { downloadPatterns, loadSavedPatterns, syncPatternsDraft } from "@/story/patternFile";
+import { useAfterSave } from "./SaveToolbar";
 import type { SheetRow as WorkRow } from "@/story/rules";
 
 /** Keep the working copies in this browser and mirror them into the
@@ -292,10 +292,6 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
   const [graphData, setGraphData] = useState<{ graph: ReturnType<typeof deriveStoryGraph>; input: ReturnType<typeof storyInputFromModule> } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const { available: canPublish } = usePublishServer();
-  /** Rules whose browser edits matched the sheet on this load. */
-  const [synced, setSynced] = useState<string[]>([]);
   // Add forms
   const [newRole, setNewRole] = useState({ name: "", kind: "person" });
   const [newCheck, setNewCheck] = useState({ check: "in no quest", arg: "" });
@@ -303,28 +299,38 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([loadModuleWithDrafts(moduleId), loadStory(moduleId), loadPublishedPatterns(moduleId)])
+    Promise.all([loadModuleWithDrafts(moduleId), loadStory(moduleId), loadSavedPatterns(moduleId)])
       .then(([m, s, published]) => {
         if (cancelled) return;
         const ps = allRules(published.records);
         setImported(ps);
-        // A working copy that now matches the published rule has been
-        // published (e.g. by Publish all drafts): drop it.
+        // A working copy that now matches the saved rule has been
+        // saved: drop it.
         const w = loadWork(moduleId);
         const synced = ps.filter((p) => w[p.id] && sameAsImported(w[p.id], p)).map((p) => p.id);
         for (const id of synced) delete w[id];
         saveWork(moduleId, w);
-        setSynced(synced);
         setWork(w);
         setCurrent((c) => c ?? (initialRule && (w[initialRule] || ps.some((p) => p.id === initialRule)) ? initialRule : null) ?? ps[0]?.id ?? Object.keys(w)[0] ?? null);
         const inp = storyInputFromModule(m.data);
-        setGraphData({ input: inp, graph: deriveStoryGraph(inp, s.story) });
+        setGraphData({ input: inp, graph: deriveStoryGraph(inp, s) });
       })
       .catch((e) => !cancelled && setError(String(e)));
     return () => {
       cancelled = true;
     };
   }, [moduleId]);
+
+  // Save (left toolbar) wrote patterns.json: show the situations in it
+  // as saved, and keep only the edits it couldn't take.
+  useAfterSave(() => {
+    void loadSavedPatterns(moduleId)
+      .then(({ records }) => {
+        setImported(allRules(records));
+        setWork(loadWork(moduleId));
+      })
+      .catch((e) => setError(String(e)));
+  });
 
   const importedById = useMemo(() => new Map(imported.map((p) => [p.id, p])), [imported]);
   const ids = useMemo(() => Array.from(new Set([...imported.map((p) => p.id), ...Object.keys(work)])), [imported, work]);
@@ -354,14 +360,15 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
   };
   /** A visual edit: change the rule, rewrite the row from it. */
   const edit = (fn: (r: Rule) => Rule) => rule && setRow(ruleToRow(fn(rule)));
-  const discard = () => {
-    if (!current) return;
-    if (!window.confirm(importedById.has(current) ? "Go back to the situation as published?" : "Delete this new situation from this browser?")) return;
+  /** Delete a situation that has never been saved. */
+  const deleteNew = () => {
+    if (!current || importedById.has(current)) return;
+    if (!window.confirm("Delete this new situation?")) return;
     const w = { ...work };
     delete w[current];
     setWork(w);
     saveWork(moduleId, w);
-    if (!importedById.has(current)) setCurrent(ids.find((x) => x !== current) ?? null);
+    setCurrent(ids.find((x) => x !== current) ?? null);
   };
   const addRule = (from?: Rule) => {
     const taken = new Set(ids);
@@ -373,24 +380,6 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
     setCurrent(r.id);
   };
   const unparsed = Object.entries(work).filter(([, r]) => !rowToRule(r).rule).map(([id]) => id);
-  const onPublish = async () => {
-    if (unparsed.length && !window.confirm(`${unparsed.join(", ")} can't be read as a situation yet and won't be published. Publish the rest?`)) return;
-    setBusy(true);
-    try {
-      await publishPatterns(moduleId, work);
-      const published = await loadPublishedPatterns(moduleId);
-      const ps = allRules(published.records);
-      setImported(ps);
-      const left = Object.fromEntries(Object.entries(work).filter(([id]) => unparsed.includes(id)));
-      setWork(left);
-      saveWork(moduleId, left);
-      setSynced(ps.filter((p) => work[p.id] && !left[p.id]).map((p) => p.id));
-    } catch (e) {
-      window.alert(`Publish failed: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const sel = rule && role ? rule.roles.find((r) => r.name === role) : undefined;
   const roleNames = rule?.roles.map((r) => r.name) ?? [];
@@ -411,17 +400,9 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
           For example, a stolen relic, a frightened witness or a dangerous bargain.
         </p>
         <p className="mt-2 text-xs text-parchment/55">
-          Edit on the boards or in the text view below; both stay in step. Edits are kept in this browser (the Story Board sees them
-          right away) until you <strong>Publish</strong>, which writes patterns.json. Set a situation&apos;s Status to Cut to keep it out of play.
+          Edit on the boards or in the text view below; both stay in step. The Story Board sees your edits right away. Set a situation&apos;s Status to Cut to keep it out of play.
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-          {canPublish ? (
-            <button className={btn} disabled={busy || !Object.keys(work).length} onClick={() => void onPublish()}>
-              {busy ? "Publishing…" : Object.keys(work).length ? `Publish ${Object.keys(work).length} change(s)` : "Nothing to publish"}
-            </button>
-          ) : (
-            <span className="text-parchment/55">Run npm run dev:all to publish, or</span>
-          )}
           <button className={btn} onClick={() => void downloadPatterns(moduleId, work)}>Download patterns.json</button>
         </div>
       </header>
@@ -457,16 +438,10 @@ export function RuleBoard({ moduleId, initialRule }: { moduleId: string; initial
                 value={row.Category ?? ""} onChange={(e) => setRow({ ...row, Category: e.target.value })} />
               {row.Status && <span className="rounded bg-parchment/10 px-1.5 text-[12px] text-parchment/70">{row.Status}</span>}
               <span className="flex-1" />
-              {edited ? (
-                <span className="text-amber-200" title="Every change is kept in this browser as you make it. Publish to write patterns.json.">
-                  Saved in this browser · not published yet
-                </span>
-              ) : synced.includes(current!) ? (
-                <span className="text-emerald-300">Published</span>
-              ) : (
-                <span className="text-parchment/50">Same as published</span>
+              {unparsed.includes(current!) && (
+                <span className="text-amber-200">This can&apos;t be read as a situation yet, so Save leaves it out.</span>
               )}
-              {edited && <button className={btn} onClick={discard}>{importedById.has(current!) ? "Undo my edits" : "Delete"}</button>}
+              {edited && !importedById.has(current!) && <button className={btn} onClick={deleteNew}>Delete</button>}
             </div>
             {rule && (
               <div className="divide-y divide-parchment/15 rounded border border-parchment/15 bg-ink/30">

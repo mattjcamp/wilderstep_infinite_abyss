@@ -4,7 +4,7 @@
 
 Short, hand-written pieces of text that the game combines instead of writing whole adventures: history events, plot shapes, twists, NPC types, dialog lines, lore, place descriptions and names. They are the content library for the rolled ("roguelike") adventures, and in the meantime give unscripted NPCs something to say.
 
-Fragments are edited in DM Mode → Story → **Story Details**, which publishes `fragments.json`. That file is the source of truth. (Until Dec 2026 they came from a spreadsheet and an import; both are retired.)
+Fragments are edited in DM Mode → Story → **Story Details**, which writes `fragments.json`. That file is the source of truth. (Until Dec 2026 they came from a spreadsheet and an import; both are retired.)
 
 ## Location
 

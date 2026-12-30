@@ -1,25 +1,17 @@
 "use client";
 
 /**
- * React hook for the publish API's availability + auth state. Probes
- * on mount; components use the result to decide whether to render
- * Publish controls.
+ * React hook for the save server's availability + auth state. Probes
+ * on mount. `available` means "saving can happen right now": the API is
+ * reachable AND the caller is authenticated.
  *
- * IMPORTANT SEMANTICS: `available` means "publishing can happen
- * right now" — the API is reachable AND the caller is authenticated.
- * Every pre-auth call site gates Publish buttons on
- * `available === true`, so folding auth into the flag makes all of
- * them auth-aware without edits (fail closed by construction).
- *
- * The decomposed fields are for richer UI:
  *   - `reachable`      the API answered /status at all
  *   - `authenticated`  the hosted API accepted the Access cookie
  *     (the local dev server has no auth and always counts as
  *     authenticated, so local workflows are unchanged)
- *   - `handle`         the publish handle the hosted API resolved
+ *   - `handle`         the author handle the hosted API resolved
  *
- * `reachable && !authenticated` is the "show a Sign in link" state —
- * DraftBanner renders that affordance (see editorShell.tsx).
+ * The Save button probes again when pressed (SaveToolbar.tsx).
  */
 
 import { useEffect, useState } from "react";

@@ -103,7 +103,7 @@ export function NewModuleForm({
     if (!canSubmit) return;
 
     const newManifest: Record<string, unknown> = {
-      _comment: `Draft module created in the editor. Export this file and drop it into web/public/modules/${trimmedId}/module.json.`,
+      _comment: `Module created in the editor.`,
       id: trimmedId,
       title: title.trim(),
       description: description.trim(),
@@ -129,7 +129,7 @@ export function NewModuleForm({
     await saveIndexDraft({
       _comment:
         currentIndex._comment ??
-        "Modules index — managed by the editor in draft form; export and drop into web/public/modules/index.json to commit.",
+        "Modules index — written by the editor.",
       modules: nextEntries,
     });
 
@@ -173,7 +173,7 @@ export function NewModuleForm({
             <p className="mt-1 text-[13px] text-ember/80">{idError}</p>
           ) : handle ? (
             <p className="mt-1 text-[13px] text-parchment/65">
-              Published as{" "}
+              Saved as{" "}
               <code>{trimmedInput ? trimmedId : `@${handle}/…`}</code> —
               your modules live under your handle.
             </p>

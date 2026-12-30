@@ -343,7 +343,7 @@ export function RecordForm({
   template,
   onSave,
   onCancel,
-  submitLabel = "Save",
+  submitLabel = "Done",
   modelKey,
   moduleId,
   existingTags = [],

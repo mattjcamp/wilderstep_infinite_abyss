@@ -19,29 +19,24 @@
  *   - A "Delete all" button on each tag group that removes every map
  *     under that tag in one write (e.g. retire a whole town).
  *
- * Carries the same draft → publish flow every other model uses.
+ * Carries the same edit → Save flow every other model uses.
  */
 
 import { inheritedRecords, ownRecordsAfterEdit } from "@/data_model/ownRecords";
 import { editorMapHref } from "./moduleRoutes";
 import {
-  DraftBanner,
   deleteRecordConfirmMessage,
-  discardDraftConfirmMessage,
 } from "./editorShell";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  discardDraft,
   downloadJson,
-  hasDraft,
   loadDraft,
   saveDraft,
 } from "@/data_model/draft";
 import { mergeModel } from "@/data_model/merge";
 import type { LibraryCatalogEntry } from "@/data_model/ModuleSource";
-import { publishItems } from "@/data_model/publishClient";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
 import {
   encounterTemplateFromRaw,
@@ -71,7 +66,6 @@ import {
   type TagNode,
 } from "./mapTags";
 import { ID_PATTERN, TagsPicker } from "./TagsPicker";
-import { usePublishServer } from "./usePublishServer";
 
 const MODEL_KEY = "maps";
 const FILE_NAME = "maps.json";
@@ -122,7 +116,6 @@ type LoadState =
        *  maps that differ from these (see ownRecordsAfterEdit). */
       inherited: MapRecord[];
       ownFile: Record<string, unknown> | null;
-      isDraft: boolean;
     }
   | { kind: "error"; message: string };
 
@@ -138,10 +131,8 @@ function groupRecordsByTag(
 
 export function MapsBrowse({ moduleId }: { moduleId: string }) {
   const router = useRouter();
-  const { available: publishAvailable } = usePublishServer();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [creating, setCreating] = useState(false);
-  const [publishing, setPublishing] = useState(false);
   const [generatingDungeon, setGeneratingDungeon] = useState(false);
   // A `?tag=` deep-link (from a map editor's tag chip) names a tag
   // group to reveal on arrival.
@@ -209,7 +200,6 @@ export function MapsBrowse({ moduleId }: { moduleId: string }) {
         catalog,
         tagOrder: effectiveTagOrder(mapsMerged),
         ownFile: ownEffective ?? null,
-        isDraft: hasDraft(moduleId, MODEL_KEY),
       });
     } catch (e) {
       setState({
@@ -261,24 +251,7 @@ export function MapsBrowse({ moduleId }: { moduleId: string }) {
   }, [focusTag, state]);
 
   // ── Mutators (persist via the draft system) ────────────────────
-  /**
-   * Write the maps array to the local draft. If the browser refuses
-   * (typically a QuotaExceededError — even a heavily-gzipped baked
-   * dungeon can in extreme cases push past the ~5MB localStorage cap)
-   * AND the publish server is running, fall back to writing the
-   * merged file straight to disk and clear any pre-existing draft.
-   * Without this fallback, once a module's maps.json outgrows the
-   * storage budget every subsequent edit — including a simple
-   * Delete — would error. With it, the bake / new / delete paths
-   * all degrade gracefully to direct-publish.
-   *
-   * `saveDraft` is async (gzip runs on every write); the await also
-   * surfaces the QuotaExceededError the catch block needs to see.
-   *
-   * Returns `{ publishedDirectly }` so callers (e.g. the bake flow)
-   * can tailor their success message; throws if neither save path
-   * succeeds.
-   */
+  /** Write the maps array to the maps draft. */
   const persistMaps = (updatedMaps: MapRecord[]) =>
     persistFile({ maps: updatedMaps });
 
@@ -294,13 +267,12 @@ export function MapsBrowse({ moduleId }: { moduleId: string }) {
   };
 
   /** Patch top-level fields of this module's maps file (`maps`,
-   *  `tag_order`) and persist via the draft → direct-publish path
-   *  described on persistMaps. */
+   *  `tag_order`) and persist in the maps draft. */
   const persistFile = async (patch: {
     maps?: MapRecord[];
     tag_order?: string[];
-  }): Promise<{ publishedDirectly: boolean }> => {
-    if (state.kind !== "ok") return { publishedDirectly: false };
+  }): Promise<void> => {
+    if (state.kind !== "ok") return;
     const baseFile: Record<string, unknown> = state.ownFile
       ? { ...state.ownFile }
       : { maps: [] };
@@ -309,53 +281,13 @@ export function MapsBrowse({ moduleId }: { moduleId: string }) {
     // module).
     if (patch.maps) baseFile.maps = ownRecordsAfterEdit(patch.maps, state.inherited);
     if (patch.tag_order) baseFile.tag_order = patch.tag_order;
-    try {
-      await saveDraft(moduleId, MODEL_KEY, baseFile);
-      setState({
-        ...state,
-        maps: patch.maps ?? state.maps,
-        tagOrder: patch.tag_order ?? state.tagOrder,
-        ownFile: baseFile,
-        isDraft: true,
-      });
-      return { publishedDirectly: false };
-    } catch (storageErr) {
-      if (publishAvailable !== true) {
-        throw new Error(
-          `Couldn't save to browser draft: ${
-            storageErr instanceof Error
-              ? storageErr.message
-              : String(storageErr)
-          }. Start the publish server to save directly to disk.`,
-        );
-      }
-      const res = await publishItems([
-        {
-          kind: "model",
-          moduleId,
-          modelKey: MODEL_KEY,
-          fileName: FILE_NAME,
-          content: baseFile,
-        },
-      ]);
-      const r0 = res.results[0];
-      if (!r0 || !r0.ok) {
-        throw new Error(
-          `Couldn't save to browser draft (${
-            storageErr instanceof Error
-              ? storageErr.message
-              : String(storageErr)
-          }) and direct publish also failed: ${r0?.error ?? "unknown error"}.`,
-        );
-      }
-      // Clear any pre-existing draft so the next load picks up the
-      // freshly-published file and the editor stops showing "draft
-      // active". Then refresh from disk so React state mirrors the
-      // new on-disk content.
-      discardDraft(moduleId, MODEL_KEY);
-      await refresh();
-      return { publishedDirectly: true };
-    }
+    await saveDraft(moduleId, MODEL_KEY, baseFile);
+    setState({
+      ...state,
+      maps: patch.maps ?? state.maps,
+      tagOrder: patch.tag_order ?? state.tagOrder,
+      ownFile: baseFile,
+    });
   };
 
   const onCreate = async (rec: MapRecord) => {
@@ -491,14 +423,11 @@ export function MapsBrowse({ moduleId }: { moduleId: string }) {
         return { id: m.id, n };
       });
       const totalStamped = stampedPerFloor.reduce((s, x) => s + x.n, 0);
-      // Append the new maps. persistMaps writes to the local draft
-      // by default and silently falls back to direct-publish if the
-      // browser storage quota is exceeded — see its docstring.
       const merged = [
         ...state.maps,
         ...(result.maps as unknown as MapRecord[]),
       ];
-      const { publishedDirectly } = await persistMaps(merged);
+      await persistMaps(merged);
       setGeneratingDungeon(false);
       // Build a single multi-line alert that surfaces (a) the maps
       // created, (b) the encounter catalog size that was sampled,
@@ -533,11 +462,7 @@ export function MapsBrowse({ moduleId }: { moduleId: string }) {
           `Sampled from ${dungeonEncounterCount} dungeon-area encounters.`,
         );
       }
-      lines.push(
-        publishedDirectly
-          ? "Published directly to disk (browser draft was too large)."
-          : "Saved to the draft — Publish when ready.",
-      );
+      lines.push("Press Save in the left toolbar to keep them.");
       window.alert(lines.join("\n"));
     } catch (e) {
       window.alert(
@@ -575,8 +500,8 @@ export function MapsBrowse({ moduleId }: { moduleId: string }) {
    *
    * Writes the own list (not the merged view) so the delete doesn't
    * copy inherited maps into this module's file as a side effect, then
-   * refreshes to rebuild the merged view. Lands in the draft like any
-   * other edit — Discard reverts it until you Publish.
+   * refreshes to rebuild the merged view. Discard reverts it, like
+   * any other edit, until you Save.
    */
   const onDeleteTag = async (tag: string) => {
     if (state.kind !== "ok") return;
@@ -640,14 +565,14 @@ export function MapsBrowse({ moduleId }: { moduleId: string }) {
     }
     lines.push("");
     lines.push(
-      `Removes them from this module's ${FILE_NAME}. The change saves to your draft — Discard reverts it until you Publish.`,
+      `Removes them from this module's ${FILE_NAME}. Nothing changes in the game until you press Save.`,
     );
     if (!window.confirm(lines.join("\n"))) return;
     try {
-      const { publishedDirectly } = await persistMaps(plan.remainingOwn);
+      await persistMaps(plan.remainingOwn);
       // persistMaps stores the list it was given as `maps`; rebuild the
       // merged (inherited + own) view so the tree stays complete.
-      if (!publishedDirectly) await refresh();
+      await refresh();
     } catch (e) {
       window.alert(
         `Couldn't delete maps: ${e instanceof Error ? e.message : String(e)}`,
@@ -733,51 +658,9 @@ export function MapsBrowse({ moduleId }: { moduleId: string }) {
     }
   };
 
-  const onDiscardDraft = () => {
-    if (typeof window === "undefined") return;
-    if (!hasDraft(moduleId, MODEL_KEY)) return;
-    if (
-      !window.confirm(
-        discardDraftConfirmMessage(FILE_NAME),
-      )
-    )
-      return;
-    discardDraft(moduleId, MODEL_KEY);
-    refresh();
-  };
-
   const onExport = () => {
     if (state.kind !== "ok" || !state.ownFile) return;
     downloadJson(FILE_NAME, state.ownFile);
-  };
-
-  const onPublish = async () => {
-    if (state.kind !== "ok" || !state.ownFile) return;
-    setPublishing(true);
-    try {
-      const res = await publishItems([
-        {
-          kind: "model",
-          moduleId,
-          modelKey: MODEL_KEY,
-          fileName: FILE_NAME,
-          content: state.ownFile,
-        },
-      ]);
-      const r = res.results[0];
-      if (!r.ok) {
-        window.alert(`Publish failed: ${r.error}`);
-        return;
-      }
-      discardDraft(moduleId, MODEL_KEY);
-      await refresh();
-    } catch (e) {
-      window.alert(
-        `Publish error: ${e instanceof Error ? e.message : String(e)}`,
-      );
-    } finally {
-      setPublishing(false);
-    }
   };
 
   // ── Render ─────────────────────────────────────────────────────
@@ -822,11 +705,6 @@ export function MapsBrowse({ moduleId }: { moduleId: string }) {
             </span>
             <span className="text-parchment/60">·</span>
             <span>{FILE_NAME}</span>
-            {state.isDraft ? (
-              <span className="rounded bg-ember/30 px-2 py-0.5 text-[13px] text-parchment/90">
-                draft active
-              </span>
-            ) : null}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -847,15 +725,6 @@ export function MapsBrowse({ moduleId }: { moduleId: string }) {
           >
             ⚙ Generate Dungeon Maps
           </button>
-          {state.isDraft ? (
-            <button
-              type="button"
-              onClick={onDiscardDraft}
-              className="rounded border border-parchment/20 px-3 py-1 text-sm text-parchment/85 hover:bg-ink/40"
-            >
-              Discard
-            </button>
-          ) : null}
           <button
             type="button"
             onClick={onExport}
@@ -864,19 +733,8 @@ export function MapsBrowse({ moduleId }: { moduleId: string }) {
           >
             ⬇ Export
           </button>
-          {state.isDraft && publishAvailable === true ? (
-            <button
-              type="button"
-              onClick={onPublish}
-              disabled={publishing}
-              className="rounded border border-ember/60 bg-ember/30 px-3 py-1 text-sm text-parchment hover:bg-ember/50 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {publishing ? "Publishing…" : "Publish"}
-            </button>
-          ) : null}
         </div>
       </header>
-      {state.isDraft ? <DraftBanner /> : null}
 
       {/* New-map form */}
       {creating ? (

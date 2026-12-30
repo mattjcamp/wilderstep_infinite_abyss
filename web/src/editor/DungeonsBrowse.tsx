@@ -3,7 +3,7 @@
 /**
  * Dungeons-specific browse view. Dispatched to from
  * /editor/[moduleId]/[modelKey] when modelKey === "dungeons". Mirrors
- * the MapsBrowse shape (tag-tree, draft → publish flow) but with
+ * the MapsBrowse shape (tag-tree, edit → Save flow) but with
  * inline child-level editing instead of a navigation hop:
  *
  *   - Laid out like the Dungeon Simulator: a picker toolbar (dungeons
@@ -21,33 +21,27 @@
  *     the author can see what they'd get without leaving an override
  *     set.
  *
- * Same draft / publish / export flow as the rest of the editor.
+ * Same edit / Save / export flow as the rest of the editor.
  */
 
 import { inheritedRecords, ownRecordsAfterEdit } from "@/data_model/ownRecords";
 import {
-  DraftBanner,
   deleteRecordConfirmMessage,
-  discardDraftConfirmMessage,
 } from "./editorShell";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { editorDungeonSimHref } from "./moduleRoutes";
 import {
-  discardDraft,
   downloadJson,
-  hasDraft,
   loadDraft,
   saveDraft,
 } from "@/data_model/draft";
 import { mergeModel } from "@/data_model/merge";
 import type { LibraryCatalogEntry } from "@/data_model/ModuleSource";
-import { publishItems } from "@/data_model/publishClient";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
 import { SoundtrackPicker } from "./SoundtrackPicker";
 import { ID_PATTERN, TagsPicker } from "./TagsPicker";
-import { usePublishServer } from "./usePublishServer";
 import {
   DUNGEON_DEFAULTS,
   DUNGEON_SIZE_MAX,
@@ -279,7 +273,6 @@ type LoadState =
        *  saves keep only records that differ from these. */
       inherited: DungeonRecord[];
       ownFile: Record<string, unknown> | null;
-      isDraft: boolean;
     }
   | { kind: "error"; message: string };
 
@@ -307,10 +300,8 @@ const DEFAULTS = {
 } as const;
 
 export function DungeonsBrowse({ moduleId }: { moduleId: string }) {
-  const { available: publishAvailable } = usePublishServer();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [creating, setCreating] = useState(false);
-  const [publishing, setPublishing] = useState(false);
   // `&id=` opens one record (links from Adventures).
   const [selectedId, setSelectedId] = useState<string>(useSearchParams().get("id") ?? "");
 
@@ -417,7 +408,6 @@ export function DungeonsBrowse({ moduleId }: { moduleId: string }) {
         npcs,
         allItems,
         ownFile: ownEffective ?? null,
-        isDraft: hasDraft(moduleId, MODEL_KEY),
       });
     } catch (e) {
       setState({
@@ -481,7 +471,6 @@ export function DungeonsBrowse({ moduleId }: { moduleId: string }) {
       ...state,
       dungeons: updated,
       ownFile: baseFile,
-      isDraft: true,
     });
   };
 
@@ -606,52 +595,9 @@ export function DungeonsBrowse({ moduleId }: { moduleId: string }) {
     onUpdateDungeon(dungeonId, { levels: newLevels });
   };
 
-  // ── Draft lifecycle ────────────────────────────────────────────
-  const onDiscardDraft = () => {
-    if (typeof window === "undefined") return;
-    if (!hasDraft(moduleId, MODEL_KEY)) return;
-    if (
-      !window.confirm(
-        discardDraftConfirmMessage(FILE_NAME),
-      )
-    )
-      return;
-    discardDraft(moduleId, MODEL_KEY);
-    refresh();
-  };
-
   const onExport = () => {
     if (state.kind !== "ok" || !state.ownFile) return;
     downloadJson(FILE_NAME, state.ownFile);
-  };
-
-  const onPublish = async () => {
-    if (state.kind !== "ok" || !state.ownFile) return;
-    setPublishing(true);
-    try {
-      const res = await publishItems([
-        {
-          kind: "model",
-          moduleId,
-          modelKey: MODEL_KEY,
-          fileName: FILE_NAME,
-          content: state.ownFile,
-        },
-      ]);
-      const r = res.results[0];
-      if (!r.ok) {
-        window.alert(`Publish failed: ${r.error}`);
-        return;
-      }
-      discardDraft(moduleId, MODEL_KEY);
-      await refresh();
-    } catch (e) {
-      window.alert(
-        `Publish error: ${e instanceof Error ? e.message : String(e)}`,
-      );
-    } finally {
-      setPublishing(false);
-    }
   };
 
   // ── Render ─────────────────────────────────────────────────────
@@ -698,23 +644,9 @@ export function DungeonsBrowse({ moduleId }: { moduleId: string }) {
             </span>
             <span className="text-parchment/60">·</span>
             <span className="font-mono">modules/{moduleId}/{FILE_NAME}</span>
-            {state.isDraft ? (
-              <span className="rounded bg-ember/30 px-2 py-0.5 text-[13px] text-parchment/90">
-                draft active
-              </span>
-            ) : null}
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {state.isDraft ? (
-            <button
-              type="button"
-              onClick={onDiscardDraft}
-              className="rounded border border-parchment/20 px-3 py-1 text-sm text-parchment/85 hover:bg-ink/40"
-            >
-              Discard
-            </button>
-          ) : null}
           <button
             type="button"
             onClick={onExport}
@@ -723,19 +655,8 @@ export function DungeonsBrowse({ moduleId }: { moduleId: string }) {
           >
             ⬇ Export
           </button>
-          {state.isDraft && publishAvailable === true ? (
-            <button
-              type="button"
-              onClick={onPublish}
-              disabled={publishing}
-              className="rounded border border-ember/60 bg-ember/30 px-3 py-1 text-sm text-parchment hover:bg-ember/50 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {publishing ? "Publishing…" : "Publish"}
-            </button>
-          ) : null}
         </div>
       </header>
-      {state.isDraft ? <DraftBanner /> : null}
 
       {/* Picker toolbar — same shape as the Dungeon Simulator's. */}
       <section className="mt-4 flex flex-wrap items-end gap-3">
@@ -779,7 +700,7 @@ export function DungeonsBrowse({ moduleId }: { moduleId: string }) {
             <Link
               href={editorDungeonSimHref(moduleId, { id: current.id })}
               className="rounded border border-parchment/30 px-3 py-1 text-sm text-parchment/90 hover:bg-ink/40"
-              title="Open this dungeon in the Dungeon Simulator. The simulator reads the published file — publish a draft first to test your edits."
+              title="Open this dungeon in the Dungeon Simulator. The simulator reads the saved file, so press Save first to test your edits."
             >
               ▶ Walk it in the Simulator
             </Link>

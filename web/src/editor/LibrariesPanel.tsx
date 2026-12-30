@@ -23,15 +23,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
 import {
-  discardDraft,
   downloadJson,
-  hasDraft,
   MANIFEST_KEY,
   saveDraft,
 } from "@/data_model/draft";
 import type { ModuleSummary } from "@/data_model/ModuleSource";
-import { publishItems } from "@/data_model/publishClient";
-import { usePublishServer } from "./usePublishServer";
 import { ModulePropertiesDialog } from "./ModulePropertiesDialog";
 import { saveModuleProperties } from "./moduleProperties";
 
@@ -43,15 +39,12 @@ type State =
       kind: "ok";
       manifest: Manifest;
       allModules: ModuleSummary[];
-      isDraft: boolean;
     }
   | { kind: "error"; message: string };
 
 export function LibrariesPanel({ moduleId }: { moduleId: string }) {
-  const { available: publishAvailable } = usePublishServer();
   const [state, setState] = useState<State>({ kind: "loading" });
   const [picking, setPicking] = useState<string>("");
-  const [publishing, setPublishing] = useState(false);
   const [editingProps, setEditingProps] = useState(false);
 
   useEffect(() => {
@@ -75,7 +68,6 @@ export function LibrariesPanel({ moduleId }: { moduleId: string }) {
           kind: "ok",
           manifest: manifest as Manifest,
           allModules: all,
-          isDraft: hasDraft(moduleId, MANIFEST_KEY),
         });
       })
       .catch((e: unknown) => {
@@ -134,7 +126,7 @@ export function LibrariesPanel({ moduleId }: { moduleId: string }) {
     // saveDraft is async (gzip) — fire-and-forget; the React state
     // update below is what UI reads.
     void saveDraft(moduleId, MANIFEST_KEY, nextManifest);
-    setState({ ...state, manifest: nextManifest, isDraft: true });
+    setState({ ...state, manifest: nextManifest });
   };
 
   const onAdd = (libId: string) => {
@@ -150,52 +142,6 @@ export function LibrariesPanel({ moduleId }: { moduleId: string }) {
 
   const onExport = () => {
     downloadJson("module.json", state.manifest);
-  };
-
-  const onPublish = async () => {
-    if (state.kind !== "ok") return;
-    setPublishing(true);
-    try {
-      const res = await publishItems([
-        { kind: "manifest", moduleId, content: state.manifest },
-      ]);
-      const r = res.results[0];
-      if (!r.ok) {
-        window.alert(`Publish failed: ${r.error}`);
-        return;
-      }
-      discardDraft(moduleId, MANIFEST_KEY);
-      setState({ ...state, isDraft: false });
-    } catch (e) {
-      window.alert(
-        `Publish error: ${e instanceof Error ? e.message : String(e)}`,
-      );
-    } finally {
-      setPublishing(false);
-    }
-  };
-
-  const onDiscardDraft = () => {
-    if (!hasDraft(moduleId, MANIFEST_KEY)) return;
-    if (
-      typeof window !== "undefined" &&
-      !window.confirm(
-        "Discard pending changes to this module's manifest (libraries and properties)?",
-      )
-    ) {
-      return;
-    }
-    discardDraft(moduleId, MANIFEST_KEY);
-    // Reload manifest from disk.
-    const src = getEditorModuleSource();
-    src.loadRawManifest(moduleId).then((manifest) => {
-      if (manifest === null) return;
-      setState({
-        ...state,
-        manifest: manifest as Manifest,
-        isDraft: false,
-      });
-    });
   };
 
   const thisModule = state.allModules.find((m) => m.id === moduleId);
@@ -215,7 +161,6 @@ export function LibrariesPanel({ moduleId }: { moduleId: string }) {
       ...state,
       manifest: nextManifest,
       allModules: all,
-      isDraft: true,
     });
     setEditingProps(false);
   };
@@ -239,20 +184,6 @@ export function LibrariesPanel({ moduleId }: { moduleId: string }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {state.isDraft ? (
-            <span className="rounded bg-ember/30 px-2 py-0.5 text-[13px] text-parchment/90">
-              manifest draft
-            </span>
-          ) : null}
-          {state.isDraft ? (
-            <button
-              type="button"
-              onClick={onDiscardDraft}
-              className="rounded border border-parchment/20 px-2 py-0.5 text-[13px] text-parchment/85 hover:bg-ink/40"
-            >
-              Discard
-            </button>
-          ) : null}
           {thisModule ? (
             <button
               type="button"
@@ -271,17 +202,6 @@ export function LibrariesPanel({ moduleId }: { moduleId: string }) {
           >
             ⬇ Export module.json
           </button>
-          {state.isDraft && publishAvailable === true ? (
-            <button
-              type="button"
-              onClick={onPublish}
-              disabled={publishing}
-              className="rounded border border-ember/60 bg-ember/30 px-2 py-0.5 text-[13px] text-parchment hover:bg-ember/50 disabled:cursor-not-allowed disabled:opacity-40"
-              title="Write the manifest directly to disk via the local publish-server."
-            >
-              {publishing ? "Publishing…" : "Publish"}
-            </button>
-          ) : null}
         </div>
       </header>
 

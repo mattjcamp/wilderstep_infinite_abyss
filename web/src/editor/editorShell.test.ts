@@ -5,17 +5,14 @@
  */
 import { describe, expect, it } from "vitest";
 
-import {
-  deleteRecordConfirmMessage,
-  discardDraftConfirmMessage,
-} from "./editorShell";
+import { deleteRecordConfirmMessage } from "./editorShell";
 import {
   ALL_MODEL_KEYS,
   singularModelLabel,
 } from "@/data_model/models";
 
 describe("deleteRecordConfirmMessage", () => {
-  it("names the thing and states the draft consequence", () => {
+  it("names the thing and says when it takes effect", () => {
     const msg = deleteRecordConfirmMessage({
       kind: "character",
       name: "selina",
@@ -23,7 +20,7 @@ describe("deleteRecordConfirmMessage", () => {
     });
     expect(msg).toContain('Delete character "selina"?');
     expect(msg).toContain("characters.json");
-    expect(msg).toContain("until you Publish");
+    expect(msg).toContain("until you press Save");
   });
 
   it("threads the optional detail sentence before the consequence", () => {
@@ -36,14 +33,6 @@ describe("deleteRecordConfirmMessage", () => {
     expect(msg.indexOf("including its steps")).toBeLessThan(
       msg.indexOf("Removes it from"),
     );
-  });
-});
-
-describe("discardDraftConfirmMessage", () => {
-  it("names the file and warns about irreversibility", () => {
-    const msg = discardDraftConfirmMessage("maps.json");
-    expect(msg).toContain("maps.json");
-    expect(msg).toContain("cannot be undone");
   });
 });
 

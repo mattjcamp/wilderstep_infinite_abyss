@@ -16,9 +16,9 @@ the first piece of the world grammar (see
 ## Location
 
 `web/public/modules/<module_id>/story.json` — this module's own file only (no
-merge up the extends chain). Edited on the board: changes land in a browser
-draft; **Publish story.json** writes the file through the local publish server
-(`npm run dev:all`), or **Download story.json** saves it to commit by hand.
+merge up the extends chain). Edited on the board: changes are kept in
+the browser until **Save** in the left toolbar writes the file (locally that
+needs `npm run dev:all`).
 
 ## Storyboards
 
@@ -26,8 +26,8 @@ Every adventure has a **Storyboard** view (DM Mode → Story → Adventures): th
 same board, cut down to that adventure's beats, what they involve, its cast and
 its drawn cards (`web/src/adventures/storyboard.ts`). All storyboards and the
 whole-module Story Board share this one file, so a string drawn on one shows on
-every board that has both its cards. There, **Publish** at the top of the page
-writes `story.json` along with the adventure's other files.
+every board that has both its cards. **Save** writes `story.json` along with the
+module's other changed files.
 
 ## Shape
 

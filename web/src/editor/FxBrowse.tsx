@@ -13,18 +13,15 @@
  *               "cast_sfx": "fireball", "hit_sfx": "explosion" } ] }
  * `params` stores only values that differ from the visual's defaults.
  * Spells / items / effects / abilities / monster abilities point at a
- * record by `fx_id`. Same draft / export / publish flow as the other
+ * record by `fx_id`. Same edit / Save / export flow as the other
  * editors.
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { DraftBanner, discardDraftConfirmMessage } from "./editorShell";
-import { discardDraft, downloadJson, hasDraft, loadDraft, saveDraft } from "@/data_model/draft";
+import { downloadJson, loadDraft, saveDraft } from "@/data_model/draft";
 import { mergeModel } from "@/data_model/merge";
 import type { ModelKey } from "@/data_model/models";
-import { publishItems } from "@/data_model/publishClient";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
-import { usePublishServer } from "./usePublishServer";
 import { FxPreview } from "./FxPreview";
 import { clearFxPickerCache } from "./FxPicker";
 import { SFX_NAMES } from "@/battle/audio/Sfx";
@@ -66,7 +63,6 @@ type LoadState =
       /** This module's own records (draft or published). */
       own: FxRecord[];
       ownFile: Record<string, unknown> | null;
-      isDraft: boolean;
       /** FX id → "Spell: Lightning Bolt", "Monster ability: Fire Breath", … */
       usedBy: Map<string, string[]>;
     }
@@ -89,14 +85,12 @@ function slug(s: string): string {
 }
 
 export function FxBrowse({ moduleId }: { moduleId: string }) {
-  const { available: publishAvailable } = usePublishServer();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [selectedId, setSelectedId] = useState<string>("");
   const [playKey, setPlayKey] = useState(0);
   const [loop, setLoop] = useState(false);
   const [sound, setSound] = useState(true);
   const [filter, setFilter] = useState("");
-  const [publishing, setPublishing] = useState(false);
 
   const refresh = async () => {
     try {
@@ -134,7 +128,6 @@ export function FxBrowse({ moduleId }: { moduleId: string }) {
         inherited,
         own: recordsOf(ownFile),
         ownFile,
-        isDraft: draft !== null,
         usedBy,
       });
     } catch (e) {
@@ -188,7 +181,7 @@ export function FxBrowse({ moduleId }: { moduleId: string }) {
     };
     void saveDraft(moduleId, MODEL_KEY, ownFile);
     clearFxPickerCache();
-    setState({ ...state, own, ownFile, isDraft: true });
+    setState({ ...state, own, ownFile });
   };
 
   /** Replace (or add) one record in this module's own file. */
@@ -280,39 +273,10 @@ export function FxBrowse({ moduleId }: { moduleId: string }) {
     writeOwn(state.own.filter((r) => r.id !== current.id));
   };
 
-  const onDiscardDraft = () => {
-    if (!hasDraft(moduleId, MODEL_KEY)) return;
-    if (!window.confirm(discardDraftConfirmMessage(FILE_NAME))) return;
-    discardDraft(moduleId, MODEL_KEY);
-    clearFxPickerCache();
-    void refresh();
-  };
   const onExport = () => {
     if (state.kind !== "ok" || !state.ownFile) return;
     downloadJson(FILE_NAME, state.ownFile);
   };
-  const onPublish = async () => {
-    if (state.kind !== "ok" || !state.ownFile) return;
-    setPublishing(true);
-    try {
-      const res = await publishItems([
-        { kind: "model", moduleId, modelKey: MODEL_KEY, fileName: FILE_NAME, content: state.ownFile },
-      ]);
-      const r = res.results[0];
-      if (!r.ok) {
-        window.alert(`Publish failed: ${r.error}`);
-        return;
-      }
-      discardDraft(moduleId, MODEL_KEY);
-      clearFxPickerCache();
-      await refresh();
-    } catch (e) {
-      window.alert(`Publish error: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      setPublishing(false);
-    }
-  };
-
   if (state.kind === "loading") return <p className="p-4 text-parchment/80">Loading FX…</p>;
   if (state.kind === "error") {
     return (
@@ -344,27 +308,11 @@ export function FxBrowse({ moduleId }: { moduleId: string }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {state.isDraft ? (
-            <button type="button" onClick={onDiscardDraft} className={btn}>
-              Discard
-            </button>
-          ) : null}
           <button type="button" onClick={onExport} disabled={!state.ownFile} className={btn}>
             ⬇ Export
           </button>
-          {state.isDraft && publishAvailable === true ? (
-            <button
-              type="button"
-              onClick={onPublish}
-              disabled={publishing}
-              className="rounded border border-ember/60 bg-ember/30 px-3 py-1 text-sm text-parchment hover:bg-ember/50 disabled:opacity-40"
-            >
-              {publishing ? "Publishing…" : "Publish"}
-            </button>
-          ) : null}
         </div>
       </header>
-      {state.isDraft ? <DraftBanner /> : null}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[260px_1fr]">
         {/* FX list */}

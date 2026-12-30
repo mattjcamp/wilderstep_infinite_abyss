@@ -83,7 +83,7 @@ export function StoryPrompts({
                 }} />
               <div className="flex gap-1.5">
                 <button className={btn} disabled={busy || !writing.text.trim()} onClick={() => void save(p)}
-                  title="Saves into the record's draft (⌘Enter); publish it from that editor page">{busy ? "Saving…" : "Save"}</button>
+                  title="Puts the text into the game record (⌘Enter)">{busy ? "Working…" : "Done"}</button>
                 <button className={btn} onClick={() => setWriting(null)}>Cancel</button>
               </div>
             </div>
