@@ -12,6 +12,7 @@
  */
 
 import { spotOf } from "../play/adventurePlaces";
+import { slug } from "./beats";
 import type { StoryInput } from "../story/derive";
 
 type Rec = Record<string, unknown>;
@@ -223,4 +224,54 @@ export function meetPlaceProblem(step: Rec, input: StoryInput): string | null {
   if (!at.length) return `${name} isn't on any map: choose where they stand in this adventure.`;
   if (step.map_id && !at.some((p) => p.map === step.map_id)) return `The party should meet ${name} in ${mapName(step.map_id)}, but they live in ${mapName(at[0].map)}: choose where they stand in this adventure.`;
   return null;
+}
+
+/** A notice board standing on a map. */
+export interface Board {
+  /** "" = drawn on the map but no beat can be posted on it yet. */
+  id: string;
+  at: Place;
+  sprite: string;
+}
+
+/** Every notice board of the world, the ones in use (with an id) first. */
+export function boardsOn(maps: readonly Rec[]): Board[] {
+  const all = maps.flatMap((m) => gridOf(m).flatMap((cells, row) => cells.flatMap((cell, col) => {
+    const id = typeof cell?.board === "string" ? cell.board.trim() : "";
+    return id || (/notice_board/.test(String(cell?.id ?? "")) && !cell.npc) ? [{ id, at: { map: String(m.id), col, row }, sprite: String(cell.sprite ?? "") }] : [];
+  })));
+  return [...all.filter((b) => b.id), ...all.filter((b) => !b.id)];
+}
+
+/** An id for a board that has none, from the map it stands on. */
+export function newBoardId(maps: readonly Rec[], at: Place): string {
+  const map = maps.find((m) => m.id === at.map);
+  return slug(`${String(map?.name || at.map)} notice board`, new Set(boardsOn(maps).map((b) => b.id)));
+}
+
+/** The maps with a board's id written on its cell. */
+export function withBoardId(maps: readonly Rec[], at: Place, id: string): Rec[] {
+  return maps.map((m) => (m.id !== at.map ? m : { ...m, grid: gridOf(m).map((cells, row) => (row !== at.row ? cells : cells.map((c, col) => (col === at.col ? { ...c, board: id } : c)))) }));
+}
+
+/** A beat posted on a board, or taken off it. A beat that opened by
+ *  itself after another one would never be read there, so it is then
+ *  posted once that beat is done, and opens by itself again when it
+ *  comes off its last board with nobody (`given`) to give it. */
+export function withBoard(beat: Rec, id: string, add: boolean, given = false): Rec {
+  const boards = ((Array.isArray(beat.boards) ? beat.boards : []) as string[]).filter((b) => b !== id);
+  const next: Rec = { ...beat, boards: add ? [...boards, id] : boards };
+  if (!(next.boards as string[]).length) delete next.boards;
+  const starts = (Array.isArray(beat.start_triggers) ? beat.start_triggers : []) as Rec[];
+  const requires = (Array.isArray(beat.requires) ? beat.requires : []) as string[];
+  if (!add && !given && !next.boards && !starts.length && requires.length === 1) {
+    next.start_triggers = [{ kind: "quest_done", quest_id: requires[0] }];
+    delete next.requires;
+  }
+  if (add && starts.length === 1 && starts[0].kind === "quest_done" && starts[0].quest_id) {
+    const before = String(starts[0].quest_id);
+    next.requires = requires.includes(before) ? requires : [...requires, before];
+    delete next.start_triggers;
+  }
+  return next;
 }

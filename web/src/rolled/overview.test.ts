@@ -1,11 +1,10 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { generateOverview, pointLinksAt, shoreTile, type TileRecord } from "./overview";
+import { stageFile } from "./fixtures/stageFile";
 import { readStage } from "./stage";
 
-const modules = join(__dirname, "../../public/modules");
-const load = (mod: string, file: string) => JSON.parse(readFileSync(join(modules, mod, file), "utf8"));
+const load = (mod: string, file: string) => JSON.parse(readFileSync(stageFile(`modules/${mod}/${file}`), "utf8"));
 const palette: TileRecord[] = load("default", "map_tiles.json").map_tiles;
 const stageMaps: Array<Record<string, unknown>> = load("adventure-stage", "maps.json").maps;
 const stageNpcs = load("adventure-stage", "npcs.json");

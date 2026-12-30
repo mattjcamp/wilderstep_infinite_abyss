@@ -30,6 +30,7 @@ export function TravelPlacard({
   message,
   onTravel,
   onLater,
+  preview = false,
 }: {
   questName: string;
   /** Who is sending the party. Empty → the copy falls back to "You
@@ -43,6 +44,8 @@ export function TravelPlacard({
   /** "Come back later" — close the placard and keep the trip. Omit to
    *  show Travel only. */
   onLater?: () => void;
+  /** Shown in the beat editor: in place, and deaf to the keyboard. */
+  preview?: boolean;
 }) {
   // Buttons the arrow keys move between, in on-screen order (Later
   // sits left of Travel). Travel starts focused so Enter still means
@@ -87,10 +90,11 @@ export function TravelPlacard({
       }
       if (k === "Escape") stop();
     };
+    if (preview) return;
     window.addEventListener("keydown", onKey, { capture: true });
     return () =>
       window.removeEventListener("keydown", onKey, { capture: true });
-  }, [actions, focused, onTravel, onLater]);
+  }, [actions, focused, onTravel, onLater, preview]);
 
   const openedAt = useRef(performance.now());
   const focusRing = "outline outline-2 outline-amber-200 outline-offset-1";
@@ -104,7 +108,7 @@ export function TravelPlacard({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4"
+      className={preview ? "flex justify-center" : "fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4"}
       // Tap outside the card = "Later" (when the quest allows it).
       onClick={(e) => {
         if (e.target === e.currentTarget && onLater && performance.now() - openedAt.current > 350) onLater();

@@ -1,0 +1,24 @@
+{
+  "inventory": [
+    {
+      "item": "torch",
+      "charges": 2
+    },
+    {
+      "item": "rock",
+      "charges": 10
+    },
+    {
+      "item": "lockpick",
+      "charges": 50
+    },
+    {
+      "item": "camping_supplies",
+      "charges": 2
+    },
+    {
+      "item": "arrows",
+      "charges": 1
+    }
+  ]
+}

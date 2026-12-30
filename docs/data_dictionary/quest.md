@@ -28,15 +28,14 @@ The "Used?" column reflects the v2 TypeScript implementation under `web/`. The c
 | `boards` | string[] | no | Notice-board ids the quest is posted on. See *Notice boards* below. | Yes |
 | `tags` | string[] | no | Editor-side organizational labels (e.g. `["main_story"]`, `["side", "temple_arc"]`). Purely for grouping in the browse view — gameplay doesn't read them. | TBD |
 | `start_dialog` | string | no | What the giver says when offering the quest (and as a reminder while it's under way). Falls back to `description`. With no giver and no notice board, the person of a `meet` step says it when met, unless the step has a `meet_dialog`. | Yes |
-| `end_dialog` | string | no | What the giver says at the turn-in. With no giver, the person of a `meet` step says it when the party talks to them again. | Yes |
-| `post_dialog` | string | no | Line when the party bumps the giver after turn-in. When absent the giver NPC's own dialog shows. | Yes |
-| `locked_dialog` | string | no | Line while a quest it `requires` isn't turned in yet. When absent the giver NPC's own dialog shows. | Yes |
+| `end_dialog` | string | no | What the giver says at the turn-in. With no giver, the person of a `meet` step says it when the party talks to them again, until the adventure is over. | Yes |
+| `locked_dialog` | string | no | Line while a quest it `requires` isn't turned in yet. When absent the giver NPC's own dialog shows. Written by the adventure generator; not in the beat form. | Yes |
 | `rewards` | object | no | What the party gets on completion. See *rewards shape* below. | TBD |
 | `steps` | object[] | yes | Ordered list of inline [Quest Step](quest_step.md) records; the party completes them in order. **Convention: one step (one objective) per quest** — see below. | TBD |
 
 ## Who gives a quest
 
-The quest record names no giver. An NPC gives a quest by **standing on a map cell tagged with it**: the cell carries both `npc` and `quest`. Bumping that person shows the quest business first — the offer, a reminder while it's under way, the turn-in — and otherwise (quest turned in, or not offered yet) their own NPC dialog, unless `post_dialog` / `locked_dialog` is authored. A wandering giver takes the quest with them. The giver's name and sprite come from the [NPC](npc.md) record.
+The quest record names no giver. An NPC gives a quest by **standing on a map cell tagged with it**: the cell carries both `npc` and `quest`. Bumping that person shows the quest business first — the offer, a reminder while it's under way, the turn-in — and otherwise (quest turned in, or not offered yet) their own NPC dialog, unless `locked_dialog` is authored for a quest not offered yet. A wandering giver takes the quest with them. The giver's name and sprite come from the [NPC](npc.md) record.
 
 (Older data put a `quest_giver` block — `npc_name`, `npc_sprite` and the dialog lines — on the quest and the `quest` on a cell of its own. That block is gone; a bare `quest` cell with no NPC still offers the quest, as "Quest Giver".)
 
@@ -119,7 +118,7 @@ A notice board is a map cell with `board: "<board_id>"` (Map Editor → Board). 
 "boards": ["hallowmere_board"]
 ```
 
-Bumping the board opens a list of every quest posted there that the party hasn't taken yet — name, description, "Posted by" (the name of the NPC who gives it, if any), the first step, and XP / gold. **Take** (or Enter) starts the quest with the usual notification; the board stays open so more can be taken. Taken quests drop off the board. One quest may be posted on several boards, and several cells may share one board id.
+Bumping the board opens a list of every quest posted there that the party hasn't taken yet — name, the notice itself (`start_dialog`, or `description` when a person also gives the quest or there is no `start_dialog`), "Posted by" (the name of the NPC who gives it, if any), the first step, and XP / gold. **Take** (or Enter) starts the quest with the usual notification; the board stays open so more can be taken. Taken quests drop off the board. One quest may be posted on several boards, and several cells may share one board id. In the beat editor a board is picked from the ones standing on the maps; one without an id gets it when picked.
 
 ## One objective per quest (convention, Dec 2026)
 

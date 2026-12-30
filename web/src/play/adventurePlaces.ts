@@ -33,6 +33,23 @@ export interface QuestsTaken {
   turnedInQuests?: readonly string[];
 }
 
+/** Over: nothing open, and its last beat or every beat is done. */
+function isOver(beats: readonly Rec[], accepted: ReadonlySet<string>, turnedIn: ReadonlySet<string>): boolean {
+  const done = beats.filter((b) => turnedIn.has(str(b.id)));
+  const open = beats.some((b) => accepted.has(str(b.id)) && !turnedIn.has(str(b.id)));
+  return !open && (done.length === beats.length || done.some((b) => b.main_quest === true));
+}
+
+/** Is the adventure this beat belongs to over? Its people are then
+ *  themselves again: at home, with only their own dialog. */
+export function adventureOver(quests: readonly unknown[], beatId: string, taken: QuestsTaken): boolean {
+  const all = list(quests);
+  const beat = all.find((q) => q.id === beatId);
+  if (!beat) return true;
+  const beats = str(beat.adventure_id) ? all.filter((q) => q.adventure_id === beat.adventure_id) : [beat];
+  return isOver(beats, new Set(taken.acceptedQuests), new Set(taken.turnedInQuests));
+}
+
 /**
  * Who stands where because of a running adventure: npc id → spot. When
  * an adventure has several spots for someone, the goal under way wins,
@@ -50,12 +67,7 @@ export function adventurePlaces(quests: readonly unknown[], taken: QuestsTaken):
   const at = (b: Rec) => order.get(str(b.id));
   const running = [...adventures.values()]
     .map((beats) => ({ beats, started: Math.min(...beats.map((b) => at(b) ?? Infinity)) }))
-    .filter(({ beats, started }) => {
-      const done = beats.filter((b) => turnedIn.has(str(b.id)));
-      const open = beats.some((b) => at(b) !== undefined && !turnedIn.has(str(b.id)));
-      // Over: nothing open, and its last beat or every beat is done.
-      return started < Infinity && (open || !(done.length === beats.length || done.some((b) => b.main_quest === true)));
-    })
+    .filter(({ beats, started }) => started < Infinity && !isOver(beats, new Set(order.keys()), turnedIn))
     .sort((a, b) => a.started - b.started);
 
   const out = new Map<string, Spot>();

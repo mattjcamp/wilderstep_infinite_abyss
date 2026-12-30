@@ -612,8 +612,8 @@ export function MapEditor({
   const questStatesRef = useRef<Map<string, QuestState>>(new Map());
   /** Post-quest giver chatter — set when the party bumps a quest
    *  giver whose quest is already turned in. The giver behaves like
-   *  a normal NPC: name + sprite + one line (`post_dialog`, else a
-   *  generic thank-you). Mirrors the play host's behaviour so
+   *  a normal NPC: name + sprite + a generic
+   *  thank-you. Mirrors the play host's behaviour so
    *  authors can test it in sim. */
   const [giverChatter, setGiverChatter] = useState<{
     name: string;
@@ -3982,23 +3982,21 @@ normalizeNpcBehavior(npc?.behavior) === "dance"
         const qstate = questStatesRef.current.get(ev.questId);
         // "turned_in" → quest is done and rewards have been handed
         // off. The giver becomes a normal NPC — open the standard
-        // NPC dialog with their `post_dialog` (or a generic
+        // NPC dialog (a bare quest tile: a generic
         // thank-you) instead of the quest overlay. Mirrors the
         // play host so authors can test the behaviour in sim.
         const giverNpc = ev.npcId ? simNpcsRef.current.find((n) => n.id === ev.npcId) : undefined;
         const giverName = giverNpc?.name ?? "Quest Giver";
         const giverSprite = giverNpc?.sprite;
         if (qstate?.status === "turned_in") {
-          if (!ev.quest.post_dialog && ev.npcId) {
+          if (ev.npcId) {
             setNpcEncounterId(ev.npcId);
             return;
           }
           setGiverChatter({
             name: giverName,
             sprite: giverSprite,
-            text:
-              ev.quest.post_dialog ||
-              "Good to see you again, friend. I won't forget what you did for me.",
+            text: "Good to see you again, friend. I won't forget what you did for me.",
           });
           return;
         }

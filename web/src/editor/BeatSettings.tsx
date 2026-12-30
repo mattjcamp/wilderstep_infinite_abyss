@@ -17,8 +17,10 @@
  */
 
 import { useMemo, useState, type ReactNode } from "react";
-import { dungeonOf, floorName, goalFloor, goalPlaceProblem, goalSpots, goalSpotUse, meetPlaceProblem, placesOf, withSpot } from "@/adventures/placing";
+import { dungeonOf, floorName, goalFloor, goalPlaceProblem, goalSpots, goalSpotUse, meetPlaceProblem, placesOf, withBoard, withSpot } from "@/adventures/placing";
 import type { StoryInput } from "@/story/derive";
+import { BeatPreview } from "./BeatPreview";
+import { BoardPicker } from "./BoardPicker";
 import { PersonPlace } from "./PersonPlace";
 import { GoalPlace, SpotButton, SpotText } from "./SpotPicker";
 import { LorePicker } from "./LorePicker";
@@ -221,14 +223,6 @@ interface QuestRecord {
   start_dialog?: string;
   /** What the giver says at the turn-in. */
   end_dialog?: string;
-  /** Optional line for when the party already did the job before
-   *  taking it; else "already done?" plus the end dialog. */
-  done_dialog?: string;
-  /** Optional line after turn-in; else the giver NPC's own dialog. */
-  post_dialog?: string;
-  /** Optional line before it's offered (a quest it `requires` isn't
-   *  turned in yet); else the giver NPC's own dialog. */
-  locked_dialog?: string;
   rewards?: Rewards;
   steps: QuestStep[];
 }
@@ -300,10 +294,13 @@ function catalogs(data: StoryInput) {
 
 /** Every setting of one beat. `edit` saves a new version of it;
  *  `endsMain` makes it the one beat that ends the main adventure. */
-export function BeatSettings({ moduleId, beat, data, mapTagOrder, edit, endsMain }: {
+export function BeatSettings({ moduleId, beat, data, monsters, mapTagOrder, edit, editMaps, endsMain }: {
   moduleId: string;
   beat: Record<string, unknown>;
   data: StoryInput;
+  /** For the fight's pop-up in the preview. */
+  monsters: Record<string, unknown>[];
+  editMaps: (fn: (maps: Record<string, unknown>[]) => Record<string, unknown>[]) => void;
   mapTagOrder: string[];
   edit: (fn: (b: Record<string, unknown>) => Record<string, unknown>) => void;
   endsMain: (on: boolean) => void;
@@ -360,10 +357,15 @@ export function BeatSettings({ moduleId, beat, data, mapTagOrder, edit, endsMain
         existingTags={existingTags}
         otherQuests={quests.filter((q) => q.id !== quest.id).map((q) => ({ id: q.id, name: q.name }))}
         onUpdate={onUpdate}
+        editMaps={editMaps}
+        onPost={(id, add) => edit((b) => withBoard(b, id, add, !!givers[quest.id]))}
         onAddStep={onAddStep}
         onUpdateStep={onUpdateStep}
         onDeleteStep={onDeleteStep}
       />
+      <div className="mt-4">
+        <BeatPreview beatId={quest.id} data={data} monsters={monsters} />
+      </div>
     </MapTagOrderContext.Provider>
   );
 }
@@ -383,6 +385,8 @@ function QuestEditor({
   otherQuests,
   givenBy,
   onUpdate,
+  editMaps,
+  onPost,
   onAddStep,
   onUpdateStep,
   onDeleteStep,
@@ -399,6 +403,8 @@ function QuestEditor({
   givenBy: string[];
   existingTags: string[];
   onUpdate: (patch: Partial<QuestRecord>) => void;
+  editMaps: (fn: (maps: Record<string, unknown>[]) => Record<string, unknown>[]) => void;
+  onPost: (id: string, add: boolean) => void;
   onAddStep: () => void;
   onUpdateStep: (idx: number, patch: Partial<QuestStep>) => void;
   onDeleteStep: (idx: number) => void;
@@ -554,10 +560,11 @@ function QuestEditor({
           />
         </section>
         <section className="rounded border border-parchment/10 bg-ink/30 p-2 [&>div]:mt-0">
-          <BoardsEditor
-            boards={quest.boards ?? []}
-            onChange={(boards) => onUpdate({ boards })}
-          />
+          <h3 className="text-[13px] uppercase tracking-wide text-parchment/75">Posted on notice boards</h3>
+          <p className="mb-2 mt-1 text-xs text-parchment/65">
+            Walking into the board lists every beat posted there that the party hasn&apos;t taken, and lets the player pick. Whoever gives the beat, if anyone, is shown as the poster.
+          </p>
+          <BoardPicker moduleId={moduleId} boards={quest.boards ?? []} data={data} editMaps={editMaps} onPost={onPost} />
         </section>
       </div>
     </div>
@@ -1147,27 +1154,12 @@ function StepsGrid({
 // ── Quest Giver editor ──────────────────────────────────────────────
 
 const DIALOG_FIELDS: Array<{
-  key: "start_dialog" | "end_dialog" | "done_dialog" | "post_dialog" | "locked_dialog";
+  key: "start_dialog" | "end_dialog";
   label: string;
   placeholder: string;
 }> = [
   { key: "start_dialog", label: "Start dialog", placeholder: "Greetings, traveler…" },
   { key: "end_dialog", label: "End dialog", placeholder: "You did it! Take this for your trouble." },
-  {
-    key: "done_dialog",
-    label: "Done before asked (optional)",
-    placeholder: "Blank: “You've already done it? Before I even asked?” and then the end dialog.",
-  },
-  {
-    key: "post_dialog",
-    label: "After turn-in (optional)",
-    placeholder: "Blank: the giver's own NPC dialog shows instead.",
-  },
-  {
-    key: "locked_dialog",
-    label: "Before it's available (optional)",
-    placeholder: "Blank: the giver's own NPC dialog shows while a beat under “Only available after” isn't turned in.",
-  },
 ];
 
 /** The quest's lines, spoken by whoever gives it. The giver isn't set
@@ -1188,7 +1180,7 @@ function QuestDialogEditor({
         {givenBy.length ? (
           <>Given by {givenBy.join(", ")}.</>
         ) : (
-          <>No NPC gives this beat, so whoever the party meets for it says the start dialog when met (unless the step has a Meet line) and the end dialog after that. To add a giver, set the Quest on an NPC&apos;s cell in the Map Editor.</>
+          <>No NPC gives this beat, so whoever the party meets for it says the start dialog when met (unless the step has a Meet line) and the end dialog after that, until the adventure is over. To add a giver, set the Quest on an NPC&apos;s cell in the Map Editor.</>
         )}
       </p>
       <div className="mt-2 grid gap-2">
@@ -2008,74 +2000,6 @@ function RequiresEditor({
           </option>
         ))}
       </select>
-    </div>
-  );
-}
-
-/** Notice boards this quest is posted on. A board is any map cell
- *  whose Board field holds the same id (set in the Map Editor). */
-function BoardsEditor({
-  boards,
-  onChange,
-}: {
-  boards: string[];
-  onChange: (next: string[]) => void;
-}) {
-  const [draft, setDraft] = useState("");
-  const add = () => {
-    const id = draft.trim();
-    if (!id || boards.includes(id)) return;
-    onChange([...boards, id]);
-    setDraft("");
-  };
-  return (
-    <div className="mt-4">
-      <h3 className="text-[13px] uppercase tracking-wide text-parchment/75">
-        Posted on notice boards
-      </h3>
-      <p className="mt-1 text-xs text-parchment/65">
-        Board ids (a map cell&apos;s <strong>Board</strong> field in the Map
-        Editor). Bumping the board lists every untaken beat posted there and
-        lets the player pick. The quest giver, if any, is shown as the poster.
-      </p>
-      <div className="mt-1 flex flex-wrap items-center gap-1.5">
-        {boards.map((b) => (
-          <span
-            key={b}
-            className="inline-flex items-center gap-1 rounded border border-amber-300/40 bg-amber-300/10 px-2 py-0.5 font-mono text-xs text-amber-100"
-          >
-            {b}
-            <button
-              type="button"
-              onClick={() => onChange(boards.filter((x) => x !== b))}
-              className="text-amber-200/70 hover:text-amber-100"
-              title="Remove from this board"
-            >
-              ✕
-            </button>
-          </span>
-        ))}
-        <input
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              add();
-            }
-          }}
-          placeholder="board id, e.g. hallowmere_board"
-          className="w-56 rounded border border-parchment/20 bg-ink/50 px-2 py-0.5 font-mono text-xs text-parchment/90"
-        />
-        <button
-          type="button"
-          onClick={add}
-          className="rounded border border-parchment/25 px-2 py-0.5 text-xs text-parchment/85 hover:bg-ink/40"
-        >
-          + Post
-        </button>
-      </div>
     </div>
   );
 }

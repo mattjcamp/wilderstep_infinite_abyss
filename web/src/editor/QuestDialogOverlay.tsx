@@ -57,6 +57,8 @@ interface Props {
   itemName?: (id: string) => string;
   onAccept: () => void;
   onDecline: () => void;
+  /** Shown in the beat editor: in place, and deaf to the keyboard. */
+  preview?: boolean;
 }
 
 export function QuestDialogOverlay({
@@ -72,6 +74,7 @@ export function QuestDialogOverlay({
   itemName = (id) => id,
   onAccept,
   onDecline,
+  preview = false,
 }: Props) {
   const complete =
     alreadyAccepted && stepCount > 0 && stepIdx >= stepCount;
@@ -155,10 +158,11 @@ export function QuestDialogOverlay({
         return;
       }
     };
+    if (preview) return;
     window.addEventListener("keydown", onKey, { capture: true });
     return () =>
       window.removeEventListener("keydown", onKey, { capture: true });
-  }, [actions, focusedAction, onAccept, onDecline]);
+  }, [actions, focusedAction, onAccept, onDecline, preview]);
 
   const giverSprite = giverSpriteProp ? spriteUrl(giverSpriteProp) : null;
   const giverName = giverNameProp || "Quest Giver";
@@ -177,7 +181,7 @@ export function QuestDialogOverlay({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/65"
+      className={preview ? "flex justify-center" : "fixed inset-0 z-40 flex items-center justify-center bg-black/65"}
       role="dialog"
       aria-modal="true"
       aria-label={`Offered: ${quest.name}`}
@@ -274,7 +278,7 @@ export function QuestDialogOverlay({
                       focusedAction === closeIdx ? focusRing : "",
                     ].join(" ")}
                   >
-                    <div className="font-medium">Turn in the quest</div>
+                    <div className="font-medium">Hand it in</div>
                     <div className="text-xs text-emerald-100/75">
                       {turnInLine(quest.name, rewardGold, rewardItems, itemName)}
                     </div>
@@ -293,8 +297,8 @@ export function QuestDialogOverlay({
                   >
                     <div className="font-medium">Close</div>
                     <div className="text-xs text-parchment/75">
-                      The quest is already in your log. Return when
-                      the objective is complete.
+                      It is already in your quest log. Return when it
+                      is done.
                     </div>
                   </button>
                 ) : (
@@ -310,10 +314,10 @@ export function QuestDialogOverlay({
                         focusedAction === acceptIdx ? focusRing : "",
                       ].join(" ")}
                     >
-                      <div className="font-medium">Accept the quest</div>
+                      <div className="font-medium">Accept</div>
                       <div className="text-xs text-parchment/75">
-                        Add it to your quest log. You can talk to the
-                        quest giver again any time.
+                        Add it to your quest log. You can talk to them
+                        again any time.
                       </div>
                     </button>
 
@@ -330,8 +334,8 @@ export function QuestDialogOverlay({
                     >
                       <div className="font-medium">Decline for now</div>
                       <div className="text-xs text-parchment/75">
-                        Close the dialog. Step adjacent and bump the
-                        quest giver to re-open this offer.
+                        Close the dialog. Talk to them again to
+                        re-open this offer.
                       </div>
                     </button>
                   </>

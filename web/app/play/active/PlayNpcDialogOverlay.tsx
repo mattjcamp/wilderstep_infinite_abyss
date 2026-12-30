@@ -37,6 +37,7 @@ export function PlayNpcDialogOverlay({
   onSteal,
   onAskToMove,
   onClose,
+  preview = false,
 }: {
   npcName: string;
   npcSprite?: string;
@@ -63,6 +64,8 @@ export function PlayNpcDialogOverlay({
    *  decides whether to close the dialog. */
   onSteal?: () => void;
   onClose: () => void;
+  /** Shown in the beat editor: in place, and deaf to the keyboard. */
+  preview?: boolean;
 }) {
   const [cursor, setCursor] = useState(0);
   const total = dialogs.length;
@@ -179,15 +182,16 @@ export function PlayNpcDialogOverlay({
         return;
       }
     };
+    if (preview) return;
     window.addEventListener("keydown", onKey, { capture: true });
     return () =>
       window.removeEventListener("keydown", onKey, { capture: true });
-  }, [onClose, total, actions, actionIndex, hasBackstory, toggleBackstory, view]);
+  }, [onClose, total, actions, actionIndex, hasBackstory, toggleBackstory, view, preview]);
 
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4"
+      className={preview ? "flex justify-center" : "fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4"}
     >
       <div
         onClick={(e) => e.stopPropagation()}

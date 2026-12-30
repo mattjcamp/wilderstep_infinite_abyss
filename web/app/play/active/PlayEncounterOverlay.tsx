@@ -43,8 +43,9 @@ export function PlayEncounterOverlay({
   members,
   onFight,
   onEscape,
+  preview = false,
 }: {
-  options: SpawnEncounterOptions;
+  options: Pick<SpawnEncounterOptions, "kind" | "name" | "description">;
   roster: ReadonlyArray<RosterEntry>;
   /** Alive party members (ability scores for the rolls). */
   members: ReadonlyArray<EncounterRoller>;
@@ -53,6 +54,8 @@ export function PlayEncounterOverlay({
   onFight: (note?: string) => void;
   /** Leave the encounter without fighting. */
   onEscape: (how: "run" | "talk", message: string) => void;
+  /** Shown in the beat editor: in place, and deaf to the keyboard. */
+  preview?: boolean;
 }) {
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const talkable = canTalk(roster);
@@ -199,16 +202,17 @@ export function PlayEncounterOverlay({
       // so the world underneath stays frozen until the player picks.
       if (k.length === 1 || k === "escape") swallow();
     };
+    if (preview) return;
     window.addEventListener("keydown", onKey, { capture: true });
     return () => window.removeEventListener("keydown", onKey, { capture: true });
-  }, [actions, cursor, outcome, doFight, doRun, doTalk]);
+  }, [actions, cursor, outcome, doFight, doRun, doTalk, preview]);
 
   const focusRing = "outline outline-2 outline-amber-200 outline-offset-1";
   const lead = roster[0];
 
   return (
     <div
-      className={`fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4${outcome ? " cursor-pointer select-none" : ""}`}
+      className={preview ? "flex justify-center" : `fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4${outcome ? " cursor-pointer select-none" : ""}`}
       onClick={onBackdropTap}
       role="dialog"
       aria-modal="true"
