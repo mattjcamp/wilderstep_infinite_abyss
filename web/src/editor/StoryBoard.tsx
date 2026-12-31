@@ -11,17 +11,10 @@
  * or dismissed (src/story/suggest.ts). Cards are grouped into bands by story thread, so
  * stories that never touch show up as separate bands, and the checks
  * list the holes — all recomputed as you draw.
- *
- * With `scope` it is one adventure's storyboard (a view of the
- * Adventures page): only that adventure's cards, ideas, mentions and
- * prompts (src/adventures/storyboard.ts), and what's drawn or made on it
- * joins the adventure. 
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { alsoIn, linkedRefs, parseRef, type Adventure } from "@/adventures/adventure";
-import { beatFromQuest } from "@/adventures/beats";
-import { brokenStrings, nearbyCards, storyboardGraph, unbuiltCards } from "@/adventures/storyboard";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
 import {
   deriveStoryGraph,
@@ -42,6 +35,7 @@ import { MENTIONS, suggestStrings, type StorySuggestion } from "@/story/suggest"
 import { editDraftRecords, loadModuleWithDrafts, questIdOf, saveStartPosition, setQuestRequirement, UNLOCKS } from "@/story/questEdits";
 import { findLoreSpot, ideasFor, normalizePatterns, type IdeaPlan, type StoryIdea, type StoryPattern } from "@/story/ideas";
 import { normalizeFragments, type Fragment } from "@/fragments/types";
+import { BoardCanvas, DRAWN_STROKE, KIND_STYLE } from "./BoardCanvas";
 import { StoryIdeas } from "./StoryIdeas";
 import { rankIdeas, type RankedIdea } from "@/story/rankIdeas";
 import { planMakeReal, REAL_KINDS } from "@/story/makeReal";
@@ -57,25 +51,8 @@ import { isDone, planTextWrite, promptsFor, promptsToMarkdown, writingPrompts, t
 import { loadStory, saveStoryDraft } from "@/story/storyFile";
 import { ruleFromSelection, ruleToRow } from "@/story/rules";
 import { loadRuleWork, saveRuleWork } from "@/story/ruleWork";
-import { editorRulesSimHref } from "./moduleRoutes";
+import { editorModelHref, editorRulesSimHref } from "./moduleRoutes";
 
-export const KIND_STYLE: Record<StoryNodeKind, { fill: string; stroke: string; label: string }> = {
-  quest: { fill: "#3a2a1e", stroke: "#c8553d", label: "Beat" },
-  person: { fill: "#1f2d3a", stroke: "#6fa8d6", label: "Person" },
-  faction: { fill: "#1f2a38", stroke: "#4f86c6", label: "Faction" },
-  place: { fill: "#24301f", stroke: "#8fb36a", label: "Place" },
-  dungeon: { fill: "#2e2638", stroke: "#a58bd1", label: "Dungeon" },
-  creature: { fill: "#3a1f24", stroke: "#d6737f", label: "Creature" },
-  item: { fill: "#3a331c", stroke: "#d9b44a", label: "Item" },
-  lore: { fill: "#2f2a22", stroke: "#cbb994", label: "Lore" },
-  board: { fill: "#2a2a2a", stroke: "#a9a9a9", label: "Board" },
-  power: { fill: "#1d3333", stroke: "#5fb8a8", label: "Power" },
-  event: { fill: "#33261d", stroke: "#d49a6a", label: "Event" },
-  secret: { fill: "#2b2233", stroke: "#c08fd6", label: "Secret" },
-};
-const DRAWN_STROKE = "#e8c25a";
-const MENTION_STROKE = "#8cc4e8";
-const SUGGEST_STROKE = "#7ee0b8";
 /** Dismissed keys: mentions are `from>to`, suggestions `idea:…`. */
 const isIdeaKey = (k: string) => k.startsWith("idea:");
 /** One-click relations for naming a mention (any text via "other…"). */
@@ -93,18 +70,7 @@ function Toggle({ on, set, children }: { on: boolean; set: (v: boolean) => void;
   );
 }
 
-export interface StoryBoardScope {
-  adventure: Adventure;
-  all: Adventure[];
-  /** Resolves once the page's own draft writes are done. */
-  settled: () => Promise<void>;
-  /** The board wrote story.json's draft, or the module's records too. */
-  onChanged: (what: "story" | "records") => void;
-  /** Button that links an existing record to the adventure. */
-  addFromGame: ReactNode;
-}
-
-export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: StoryBoardScope }) {
+export function StoryBoard({ moduleId }: { moduleId: string }) {
   const [data, setData] = useState<StoryInput | null>(null);
   const [story, setStory] = useState<StoryAnnotations>(EMPTY_ANNOTATIONS);
   const [error, setError] = useState<string | null>(null);
@@ -155,8 +121,7 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
   useEffect(() => {
     let cancelled = false;
     const src = getEditorModuleSource();
-    (scope?.settled() ?? Promise.resolve())
-      .then(() => Promise.all([loadModuleWithDrafts(moduleId), loadStory(moduleId), src.resolveModuleFragmentSettings(moduleId).catch(() => null)]))
+    Promise.all([loadModuleWithDrafts(moduleId), loadStory(moduleId), src.resolveModuleFragmentSettings(moduleId).catch(() => null)])
       .then(([m, s, fs]) => {
         if (cancelled) return;
         setData(storyInputFromModule(m.data));
@@ -172,7 +137,6 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `scope` is new on every render; the page remounts the board per adventure
   }, [moduleId]);
 
   useEffect(() => {
@@ -190,24 +154,9 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
     setOpenIdea((o) => (o && o.idea.anchor === selected ? o : null));
   }, [selected]);
 
-  const adventure = scope?.adventure;
-  const all = scope?.all;
-  // Everything in the module; `graph` is the part this board shows.
-  const whole = useMemo(
-    () => (data ? deriveStoryGraph(data, adventure ? { ...story, pins: [...(story.pins ?? []), ...linkedRefs(adventure)] } : story) : null),
-    [data, story, adventure],
-  );
-  const graph = useMemo(() => (whole && adventure && all ? storyboardGraph(adventure, all, whole, story) : whole), [whole, adventure, all, story]);
-  const shown = useMemo(
-    () => (graph ? (adventure ? graph.nodes : visibleNodes(graph, { everything, background })) : []),
-    [graph, adventure, everything, background],
-  );
-  const layout = useMemo(
-    () => (graph ? layoutBoard(graph, shown, adventure && { story: adventure.name, loose: "Linked, but not tied to a beat yet" }) : null),
-    [graph, shown, adventure],
-  );
-  const nearby = useMemo(() => (adventure && graph && whole ? nearbyCards(graph, whole) : []), [adventure, graph, whole]);
-  const broken = useMemo(() => (adventure && graph && whole ? brokenStrings(graph, whole, story) : []), [adventure, graph, whole, story]);
+  const graph = useMemo(() => (data ? deriveStoryGraph(data, story) : null), [data, story]);
+  const shown = useMemo(() => (graph ? visibleNodes(graph, { everything, background }) : []), [graph, everything, background]);
+  const layout = useMemo(() => (graph ? layoutBoard(graph, shown) : null), [graph, shown]);
   const suggestions = useMemo(() => (data && graph ? suggestStrings(data, graph, story) : []), [data, graph, story]);
   const prompts = useMemo(() => (data && graph ? writingPrompts(data, graph, story) : []), [data, graph, story]);
   const stage = useMemo(
@@ -235,40 +184,18 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
   );
 
   if (error) return <p className="p-4 text-ember">Failed to load the module: {error}</p>;
-  if (!graph || !whole || !layout) return <p className="p-4 text-parchment/80">Reading the module…</p>;
+  if (!graph || !layout) return <p className="p-4 text-parchment/80">Reading the module…</p>;
 
   const update = (next: StoryAnnotations) => {
     setStory(next);
-    void saveStoryDraft(moduleId, next).then(() => scope?.onChanged("story")).catch((e) => window.alert(`Couldn't keep that change: ${String(e)}`));
-  };
-
-  /** Marks a card as drawn on this adventure's storyboard. */
-  const owner = adventure ? { adventure: adventure.id } : {};
-  /** Link game records to the adventure, so they stay on its board. */
-  const linkRecords = async (refs: string[]) => {
-    if (!adventure) return;
-    const have = new Set(linkedRefs(adventure));
-    const add = Array.from(new Set(refs)).filter((r) => parseRef(r) && !have.has(r));
-    if (!add.length) return;
-    await editDraftRecords(moduleId, "adventures", (rs) =>
-      rs.map((r) => (r.id === adventure.id ? { ...r, cast: [...((r.cast as unknown[]) ?? []), ...add.map((ref) => ({ ref }))] } : r)),
-    );
-    scope?.onChanged("records");
-  };
-  /** Put a card from elsewhere in the module on this storyboard: a
-   *  record is linked, a drawn card moves here. Returns the cards. */
-  const bringIn = (id: string): StoryAnnotations["cards"] => {
-    if (!adventure || graph.nodes.some((n) => n.id === id)) return story.cards;
-    if (story.cards.some((c) => c.id === id)) return story.cards.map((c) => (c.id === id ? { ...c, ...owner } : c));
-    void linkRecords([id]).catch((e) => window.alert(`Couldn't link it to the adventure: ${String(e)}`));
-    return story.cards;
+    void saveStoryDraft(moduleId, next).catch((e) => window.alert(`Couldn't keep that change: ${String(e)}`));
   };
 
   const addCard = () => {
     const label = cardLabel.trim();
     if (!label) return;
-    const id = newCardId(label, new Set(whole.nodes.map((n) => n.id)));
-    update({ ...story, cards: [...story.cards, { id, kind: cardKind, label, ...(cardNote.trim() ? { note: cardNote.trim() } : {}), ...owner }] });
+    const id = newCardId(label, new Set(graph.nodes.map((n) => n.id)));
+    update({ ...story, cards: [...story.cards, { id, kind: cardKind, label, ...(cardNote.trim() ? { note: cardNote.trim() } : {}) }] });
     setCardLabel("");
     setCardNote("");
     setSelected(id);
@@ -285,7 +212,6 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
   const reloadData = async () => {
     const m = await loadModuleWithDrafts(moduleId);
     setData(storyInputFromModule(m.data));
-    scope?.onChanged("records");
   };
 
   /** Use an idea: write its new / changed quests and lore to the drafts,
@@ -296,18 +222,11 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
       if (plan.quests.length || plan.questEdits.length) {
         await editDraftRecords(moduleId, "quests", (qs) => [
           ...qs.map((q) => plan.questEdits.filter((e) => e.questId === q.id).reduce((r, e) => e.edit(r), q)),
-          ...(adventure ? [] : plan.quests),
+          ...plan.quests,
         ]);
-      }
-      // On an adventure's storyboard, new beats are that adventure's.
-      if (adventure && plan.quests.length) {
-        await editDraftRecords(moduleId, "adventures", (rs) =>
-          rs.map((r) => (r.id === adventure.id ? { ...r, beats: [...((r.beats as unknown[]) ?? []), ...plan.quests.map(beatFromQuest)] } : r)),
-        );
       }
       if (plan.lore.length) {
         await editDraftRecords(moduleId, "lore", (ls) => [...ls, ...plan.lore]);
-        await linkRecords(plan.lore.map((l) => `lore:${String(l.id)}`));
       }
       // Make the lore readable where the idea says it's found.
       const notes: string[] = [];
@@ -358,7 +277,7 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
         return { id: `s${n}`, ...x };
       });
       if (plan.cards.length || strings.length) {
-        update({ ...story, cards: [...story.cards, ...plan.cards.map((c) => ({ ...c, ...owner }))], strings: [...story.strings, ...strings] });
+        update({ ...story, cards: [...story.cards, ...plan.cards], strings: [...story.strings, ...strings] });
       }
       await reloadData();
       setOpenIdea(null);
@@ -397,7 +316,7 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
       setTarget("");
       return;
     }
-    update({ ...story, cards: bringIn(target), strings: [...story.strings, { id: nextStringId(), from, to, rel: rel.trim() }] });
+    update({ ...story, strings: [...story.strings, { id: nextStringId(), from, to, rel: rel.trim() }] });
     setRel("");
     setTarget("");
   };
@@ -443,7 +362,6 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
     try {
       const w = planTextWrite(p.target, text, { giver, loreIds: data.lore.map((l) => String(l.id ?? "")) });
       await editDraftRecords(moduleId, w.model, w.edit);
-      if (w.newLore) await linkRecords([`lore:${w.newLore.id}`]);
       let note = "";
       if (w.newLore) {
         const map = w.newLore.placeOn ? data.maps.find((m) => m.id === w.newLore!.placeOn) : undefined;
@@ -483,10 +401,10 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
     }
   };
   const exportPrompts = () => {
-    const blob = new Blob([promptsToMarkdown(prompts, adventure?.name ?? moduleId)], { type: "text/markdown" });
+    const blob = new Blob([promptsToMarkdown(prompts, moduleId)], { type: "text/markdown" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `writing-prompts-${adventure?.id ?? moduleId}.md`;
+    a.download = `writing-prompts-${moduleId}.md`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -561,7 +479,6 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
     try {
       const plan = planMakeReal(drawnCard, story, data, firstTile);
       await editDraftRecords(moduleId, plan.model, (rs) => [...rs, plan.record]);
-      await linkRecords([plan.cardId]);
       update(plan.story);
       await reloadData();
       setSelected(plan.cardId);
@@ -637,21 +554,10 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
   const shownSuggestions = selected ? suggestions.filter((s) => s.from === selected || s.to === selected) : suggestions;
   const byKind = (a: StoryNode, b: StoryNode) => a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label);
   const targets = graph.nodes.filter((n) => n.id !== selected).sort(byKind);
-  // Cards a string can reach that aren't on this storyboard yet. Another
-  // adventure's beats stay on its own.
-  const elsewhere = adventure ? whole.nodes.filter((n) => !nodeById.has(n.id) && n.kind !== "quest" && (n.id.startsWith("card:") || parseRef(n.id))).sort(byKind) : [];
-  const unbuilt = adventure ? unbuiltCards(graph) : [];
-  const usedIn = adventure && all && sel ? alsoIn(sel.id, adventure, all) : [];
 
   return (
-    <div className={adventure ? "flex flex-col" : "p-4"}>
+    <div className="p-4">
       <datalist id="story-relations">{SUGGESTED_RELATIONS.map((r) => <option key={r} value={r} />)}</datalist>
-      {adventure ? (
-        <p className="max-w-4xl text-sm text-parchment/75">
-          This adventure&apos;s beats and everything they touch. Red strings come from the game; gold cards and strings are
-          drawn by hand. Click a card to string it to another.
-        </p>
-      ) : (
         <header className="max-w-4xl">
           <h1 className="font-display text-3xl text-parchment">Story Board</h1>
           <p className="mt-1 text-sm text-parchment/80">
@@ -660,60 +566,22 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
             your head. Each band is a story thread; stories that never touch show up as separate bands.
           </p>
         </header>
-      )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-        {!adventure && (
-          <span className="text-parchment/55">
-            {story.cards.length} drawn card(s), {story.strings.length} drawn string(s).
-          </span>
-        )}
+        <span className="text-parchment/55">
+          {story.cards.length} drawn card(s), {story.strings.length} drawn string(s).
+        </span>
         <button className={btn} disabled={!openPrompts.length} onClick={exportPrompts}
           title="Download every open writing prompt as a Markdown brief to hand to a writer">
           Export writing prompts ({openPrompts.length})
         </button>
+        <span className="ml-2 text-[13px] text-parchment/65">
+          Where suggestions come from: <Link className="underline hover:text-parchment" href={editorRulesSimHref(moduleId)}>Story Situations</Link>{" and "}
+          <Link className="underline hover:text-parchment" href={editorModelHref(moduleId, "fragments")}>Story Details</Link>
+        </span>
       </div>
 
-      {(unbuilt.length > 0 || broken.length > 0) && (
-        <div className="mt-3 max-w-4xl rounded border border-amber-500/40 bg-amber-900/20 p-3 text-sm">
-          <p className="font-semibold text-amber-200">To fix on the storyboard</p>
-          <ul className="mt-1 list-disc pl-5 text-parchment/85">
-            {unbuilt.map((n) => (
-              <li key={n.id}>
-                <button className="text-left hover:underline" onClick={() => setSelected(n.id)}>
-                  {n.label} is only on the board: nothing in the game tells the party about it yet.
-                </button>
-              </li>
-            ))}
-            {broken.map((s) => (
-              <li key={s.id}>
-                A string points at a card that is gone: {label(s.from)} {s.rel} {label(s.to)}.{" "}
-                <button className="text-parchment/60 underline" onClick={() => removeString(s.id)}>Remove the string</button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* On an adventure the board comes first: these lists go under it. */}
-      {nearby.length > 0 && (
-        <details open className="order-1 mt-3 max-w-4xl rounded border border-parchment/15 bg-ink/40 p-3 text-sm">
-          <summary className="cursor-pointer text-parchment/75">{nearby.length} card{nearby.length === 1 ? "" : "s"} strung to this adventure but not on it</summary>
-          <ul className="mt-1 space-y-1 text-parchment/85">
-            {nearby.map((n) => (
-              <li key={n.id} className="flex flex-wrap items-baseline gap-2">
-                <b>{n.label}</b> <span className="text-parchment/60">{n.because}</span>
-                <button className="text-parchment/80 underline" onClick={() => {
-                  const cards = bringIn(n.id);
-                  if (cards !== story.cards) update({ ...story, cards });
-                }}>Add to this adventure</button>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-
-      {!adventure && (holes.length > 0 || warnings.length > 0) && (
+      {(holes.length > 0 || warnings.length > 0) && (
         <div className="mt-3 max-w-4xl space-y-2 text-sm">
           {holes.length > 0 && (
             <div className="rounded border border-amber-500/40 bg-amber-900/20 p-3">
@@ -741,7 +609,7 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
         </div>
       )}
 
-      {!adventure && stage && stage.maps.some((m) => m.kind === "overview") && stage.maps.some((m) => m.kind === "town") && (
+      {stage && stage.maps.some((m) => m.kind === "overview") && stage.maps.some((m) => m.kind === "town") && (
         <details open={!!rollLog} className="mt-3 max-w-4xl rounded border border-violet-400/30 bg-violet-950/20 p-3 text-sm">
           <summary className="cursor-pointer font-semibold text-violet-200">Roll a world</summary>
           <p className="mt-1 text-[12px] text-parchment/65">
@@ -793,10 +661,10 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
       )}
 
       {(ranked.length > 0 || dismissedIdeas > 0) && (
-        <details open={!adventure} className="order-1 mt-3 max-w-4xl rounded border border-emerald-400/30 bg-emerald-950/20 p-3 text-sm">
+        <details open className="mt-3 max-w-4xl rounded border border-emerald-400/30 bg-emerald-950/20 p-3 text-sm">
           <summary className="cursor-pointer font-semibold text-emerald-200">Suggestions ({ranked.length})</summary>
           <p className="mt-1 text-[12px] text-parchment/60">
-            Story patterns that fit somewhere on this board, best first: {adventure ? "ones" : "ones that join a separate story to the main one, then ones"} that
+            Story patterns that fit somewhere on this board, best first: ones that join a separate story to the main one, then ones that
             bring a loose card in or close a hole. Roles are filled in where the board has a
             likely card; you can change any of them. They show on the board as green dashed strings.
           </p>
@@ -837,7 +705,7 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
       )}
 
       {(suggestions.length > 0 || dismissedMentions > 0) && (
-        <details open={!adventure} className="order-1 mt-3 max-w-4xl rounded border border-sky-400/30 bg-sky-950/20 p-3 text-sm">
+        <details open className="mt-3 max-w-4xl rounded border border-sky-400/30 bg-sky-950/20 p-3 text-sm">
           <summary className="cursor-pointer font-semibold text-sky-200">
             Mentions in your writing ({suggestions.length})
           </summary>
@@ -905,13 +773,9 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
         <Toggle on={showGhosts} set={setShowGhosts}>Show suggestions</Toggle>
         <Toggle on={showMentions} set={setShowMentions}>Show mentions in your writing</Toggle>
         <Toggle on={space} set={setSpace}>Show where things are</Toggle>
-        {!adventure && (
-          <>
-            <Toggle on={background} set={setBackground}>Show shopkeepers, animals, musicians</Toggle>
-            <Toggle on={everything} set={setEverything}>Show everything (lairs, extra fights, all places)</Toggle>
-          </>
-        )}
-        <span className="text-parchment/55">{shown.length} cards{adventure ? "" : ` · ${graph.threads.length} threads`}</span>
+        <Toggle on={background} set={setBackground}>Show shopkeepers, animals, musicians</Toggle>
+        <Toggle on={everything} set={setEverything}>Show everything (lairs, extra fights, all places)</Toggle>
+        <span className="text-parchment/55">{shown.length} cards · {graph.threads.length} threads</span>
       </div>
       <div className="mt-2 flex flex-wrap gap-3 text-[12px] text-parchment/70">
         {Object.entries(KIND_STYLE).map(([k, s]) => (
@@ -946,86 +810,8 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
 
       <div className="mt-3 flex flex-col items-start gap-4 lg:flex-row">
         <div className="w-full min-w-0 flex-1 overflow-x-auto rounded border border-parchment/10 bg-ink/30">
-          <svg width={layout.width} height={layout.height} viewBox={`0 0 ${layout.width} ${layout.height}`}
-            onClick={() => !picking && setSelected(null)} role="img" aria-label="Story board">
-            {layout.bands.map((b) => (
-              <g key={b.key}>
-                <rect x={6} y={b.y} width={layout.width - 12} height={b.height} rx={8}
-                  fill={b.main ? "rgba(200,85,61,0.10)" : b.key === "-1" ? "rgba(255,255,255,0.02)" : "rgba(246,239,214,0.05)"}
-                  stroke={b.main ? "rgba(200,85,61,0.45)" : "rgba(246,239,214,0.12)"} strokeDasharray={b.key === "-1" ? "4 4" : undefined} />
-                <text x={18} y={b.y + 20} fill="#f6efd6" fillOpacity={0.85} fontSize={13} fontWeight={600}>{b.title}</text>
-              </g>
-            ))}
-            {COLUMNS.map((c, i) => (
-              <text key={c.title} x={MARGIN + i * (CARD_W + COL_GAP)} y={MARGIN + 8} fill="#f6efd6" fillOpacity={0.45}
-                fontSize={11} letterSpacing={1}>{c.title.toUpperCase()}</text>
-            ))}
-            {strings.map((e, i) => {
-              const a = layout.cards.get(e.from)!;
-              const b = layout.cards.get(e.to)!;
-              const lit = !selected || e.from === selected || e.to === selected;
-              const story = e.kind === "story";
-              return (
-                <path key={i} d={stringPath(a, b)} fill="none"
-                  stroke={e.drawn ? DRAWN_STROKE : story ? "#e07a5f" : "#9aa3ad"} strokeWidth={e.drawn ? 2 : story ? 1.6 : 1}
-                  strokeDasharray={story ? undefined : "3 4"} opacity={lit ? (selected ? 1 : story ? 0.8 : 0.4) : 0.08}>
-                  <title>{`${label(e.from)} ${e.rel} ${label(e.to)}`}</title>
-                </path>
-              );
-            })}
-            {showMentions && suggestions
-              .filter((m) => layout.cards.has(m.from) && layout.cards.has(m.to))
-              .map((m) => {
-                const lit = !selected || m.from === selected || m.to === selected;
-                return (
-                  <path key={`m:${m.id}`} d={stringPath(layout.cards.get(m.from)!, layout.cards.get(m.to)!)} fill="none"
-                    stroke={MENTION_STROKE} strokeWidth={1.2} strokeDasharray="1 4" strokeLinecap="round"
-                    opacity={lit ? (selected ? 0.9 : 0.55) : 0.06}>
-                    <title>{`${label(m.from)} mentions ${label(m.to)} — ${m.where}: “${m.quote}”`}</title>
-                  </path>
-                );
-              })}
-            {ghosts
-              .filter((m) => layout.cards.has(m.from) && layout.cards.has(m.to))
-              .map((m, i) => {
-                const lit = !selected || m.anchor === selected;
-                return (
-                  <path key={`g:${m.key}:${i}`} d={stringPath(layout.cards.get(m.from)!, layout.cards.get(m.to)!)} fill="none"
-                    stroke={SUGGEST_STROKE} strokeWidth={1.6} strokeDasharray="6 5" opacity={lit ? 0.85 : 0.08}>
-                    <title>{`Suggestion (${m.name}): ${label(m.from)} ${m.rel} ${label(m.to)}`}</title>
-                  </path>
-                );
-              })}
-            {Array.from(layout.cards.values()).map(({ node: n, x, y }) => {
-              const s = KIND_STYLE[n.kind];
-              const dim = selected && !picking && !neighbours.has(n.id);
-              const drawn = n.flags.includes("drawn");
-              const beat = n.flags.find((f) => /^beat \d/.test(f));
-              const shared = n.flags.find((f) => f === "shared");
-              return (
-                <g key={n.id} opacity={dim ? 0.25 : 1} style={{ cursor: picking ? "crosshair" : "pointer" }}
-                  onClick={(ev) => { ev.stopPropagation(); onCardClick(n.id, ev.shiftKey); }}>
-                  <rect x={x} y={y} width={CARD_W} height={CARD_H} rx={5} fill={s.fill}
-                    stroke={drawn ? DRAWN_STROKE : s.stroke} strokeWidth={n.id === selected ? 2.5 : 1}
-                    strokeDasharray={(drawn && !n.flags.includes("told")) || n.thread === -1 ? "4 3" : undefined} />
-                  {picked.includes(n.id) && (
-                    <>
-                      <rect x={x - 3} y={y - 3} width={CARD_W + 6} height={CARD_H + 6} rx={7} fill="none" stroke="#7ee0b8" strokeWidth={2} />
-                      <circle cx={x + CARD_W - 2} cy={y + 2} r={9} fill="#7ee0b8" />
-                      <text x={x + CARD_W - 2} y={y + 6} fill="#10261d" fontSize={11} fontWeight={700} textAnchor="middle">{picked.indexOf(n.id) + 1}</text>
-                    </>
-                  )}
-                  <text x={x + 10} y={y + 17} fill="#f6efd6" fontSize={13} fontWeight={600}>
-                    {n.label.length > 24 ? `${n.label.slice(0, 23)}…` : n.label}
-                    {n.flags.includes("main") ? " ★" : ""}
-                  </text>
-                  <text x={x + 10} y={y + 33} fill="#f6efd6" fillOpacity={0.6} fontSize={11}>
-                    {[beat ? `Beat ${beat.slice(5)}` : s.label, shared, n.sub, ...n.flags.filter((f) => f !== "main" && f !== beat && f !== shared)].filter(Boolean).join(" · ").slice(0, 32)}
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
+          <BoardCanvas layout={layout} edges={strings} selected={selected} neighbours={neighbours} picking={picking} picked={picked}
+            mentions={showMentions ? suggestions : []} ghosts={ghosts} onCard={onCardClick} onClear={() => setSelected(null)} />
         </div>
 
         <aside className="w-full shrink-0 lg:w-80 space-y-4 rounded border border-parchment/10 bg-ink/40 p-3 text-sm">
@@ -1033,13 +819,6 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
             <div>
               <p className="text-parchment/65">Click a card to see its strings and draw new ones.</p>
               <div className="mt-4 border-t border-parchment/10 pt-3">
-                {scope && (
-                  <div className="mb-4">
-                    <p className="font-semibold text-parchment">Add from the game</p>
-                    <p className="mb-2 text-[12px] text-parchment/55">A place, person, fight, item or lore the module already has. It joins the adventure&apos;s cast and places.</p>
-                    {scope.addFromGame}
-                  </div>
-                )}
                 <p className="font-semibold text-parchment">Add a card</p>
                 <p className="text-[12px] text-parchment/55">For someone or something the game data doesn&apos;t have yet: a faction, a god, a past event, a secret.</p>
                 <div className="mt-2 space-y-2">
@@ -1061,9 +840,8 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
                   {[KIND_STYLE[sel.kind].label, sel.sub, ...sel.flags].filter(Boolean).join(" · ")}
                   {sel.ref && <span className="ml-1 font-mono">({sel.ref.model}/{sel.ref.id})</span>}
                 </p>
-                {usedIn.length > 0 && <p className="mt-1 text-[12px] text-parchment/75">Also in: {usedIn.map((a) => a.name).join(", ")}</p>}
                 <p className="mt-2 text-[12px] uppercase tracking-wide text-parchment/50">
-                  {adventure ? (sel.thread === -1 ? "Not tied to a beat yet" : "") : sel.thread >= 0 ? `Thread: ${graph.threads[sel.thread].quests.join(" + ")}` : "Not in any story"}
+                  {sel.thread >= 0 ? `Thread: ${graph.threads[sel.thread].quests.join(" + ")}` : "Not in any story"}
                 </p>
                 {selEdges.length > 0 ? (
                   <ul className="mt-2 space-y-1 text-parchment/85">
@@ -1111,7 +889,7 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
                 <p className="font-semibold text-parchment">Ideas</p>
                 <div className="mt-2">
                   <StoryIdeas key={`${sel.id}:${openIdea?.idea.anchor === sel.id ? openIdea.key : ""}`} sel={sel}
-                    openIdea={openIdea?.idea.anchor === sel.id ? openIdea.idea : undefined} graph={graph} taken={whole.nodes.map((n) => n.id)} data={data!} patterns={patterns} fragments={fragments}
+                    openIdea={openIdea?.idea.anchor === sel.id ? openIdea.idea : undefined} graph={graph} taken={graph.nodes.map((n) => n.id)} data={data!} patterns={patterns} fragments={fragments}
                     tokens={tokens} busy={busy} onUse={(plan, idea) => void applyIdea(plan, idea)} />
                 </div>
               </div>
@@ -1137,11 +915,6 @@ export function StoryBoard({ moduleId, scope }: { moduleId: string; scope?: Stor
                     <select className={`${input} min-w-0 flex-1`} value={target} onChange={(e) => setTarget(e.target.value)}>
                       <option value="">Other card…</option>
                       {targets.map((n) => <option key={n.id} value={n.id}>{KIND_STYLE[n.kind].label}: {n.label}</option>)}
-                      {elsewhere.length > 0 && (
-                        <optgroup label="Not on this storyboard (adds it)">
-                          {elsewhere.map((n) => <option key={n.id} value={n.id}>{KIND_STYLE[n.kind].label}: {n.label}</option>)}
-                        </optgroup>
-                      )}
                     </select>
                     <button className={btn} onClick={() => setPicking(true)} title="Pick the other card on the board">Pick</button>
                   </div>

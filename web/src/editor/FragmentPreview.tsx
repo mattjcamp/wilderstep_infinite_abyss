@@ -116,7 +116,7 @@ export function FragmentPreview({ moduleId }: { moduleId: string }) {
         <h1 className="font-display text-3xl text-parchment">Fragment Preview</h1>
         <p className="mt-1 max-w-3xl text-sm text-parchment/80">
           {fragments.length} fragments, edited in
-          Story → Story Details. Each line shows five
+          Story Board → Story Details. Each line shows five
           random fills. Play only uses <b>Ready</b> lines. Tokens marked{" "}
           <span className="text-amber-300">sample</span> have no value in this module yet.
         </p>

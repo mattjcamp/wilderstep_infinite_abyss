@@ -39,9 +39,12 @@ const p = (page: NavPage): NavEntry => ({ kind: "page", page });
 
 /** Models left off the menu on purpose. Still reachable by URL
  *  (/editor/model?k=…). patterns: the raw Story Situations data —
- *  edited in Story Situations instead. Also off the menu: the Story
- *  Recipes page (p("recipes")), an empty placeholder. */
-export const HIDDEN_FROM_NAV: ModelKey[] = ["patterns"];
+ *  edited in Story Situations instead. fragments: Story Details. Writers
+ *  meet both as suggestions while they work on an adventure; the
+ *  libraries themselves (and the Story Situations page, p("rules")) are
+ *  linked from the Story Board. Also off the menu: the Story Recipes
+ *  page (p("recipes")), an empty placeholder. */
+export const HIDDEN_FROM_NAV: ModelKey[] = ["patterns", "fragments"];
 
 export const EDITOR_NAV_GROUPS: NavGroup[] = [
   {
@@ -58,7 +61,7 @@ export const EDITOR_NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "Story",
-    entries: [m("adventures"), m("fragments"), p("rules"), p("story")],
+    entries: [m("adventures"), p("story")],
   },
   {
     label: "Enemies",

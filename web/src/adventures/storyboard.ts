@@ -4,7 +4,7 @@
  *
  *   - its beats, and what the game data ties them to (givers, notice
  *     boards, goals);
- *   - the records it links to (cast and villain);
+ *   - the records it links to (its cast);
  *   - cards drawn on its storyboard (`adventure` on the card), and older
  *     drawn cards that belong to no adventure but are strung to one of
  *     the above.
@@ -74,28 +74,9 @@ export function storyboardGraph(a: Adventure, all: readonly Adventure[], g: Stor
   };
 }
 
-/** Cards strung by hand to this storyboard that aren't on it, with the
- *  string that says so. Other adventures' beats stay on their own. */
-export function nearbyCards(board: StoryGraph, g: StoryGraph): Array<{ id: string; label: string; because: string }> {
-  const on = new Set(board.nodes.map((n) => n.id));
-  const label = new Map(g.nodes.map((n) => [n.id, n.label]));
-  const out = new Map<string, { id: string; label: string; because: string }>();
-  for (const e of g.edges) {
-    if (!e.drawn || on.has(e.from) === on.has(e.to)) continue;
-    const id = on.has(e.from) ? e.to : e.from;
-    if (id.startsWith("quest:") || out.has(id)) continue;
-    out.set(id, { id, label: label.get(id) ?? id, because: `${label.get(e.from) ?? e.from} ${e.rel} ${label.get(e.to) ?? e.to}` });
-  }
-  return [...out.values()];
-}
-
 /** Strings on this storyboard whose other card is gone. */
 export function brokenStrings(board: StoryGraph, g: StoryGraph, story: StoryAnnotations): DrawnString[] {
   const on = new Set(board.nodes.map((n) => n.id));
   const known = new Set(g.nodes.map((n) => n.id));
   return story.strings.filter((s) => (on.has(s.from) && !known.has(s.to)) || (on.has(s.to) && !known.has(s.from)));
 }
-
-/** Drawn cards this story depends on that the game never mentions. */
-export const unbuiltCards = (board: StoryGraph) =>
-  board.nodes.filter((n) => n.flags.includes("drawn") && !n.flags.includes("told") && n.thread >= 0);

@@ -9,6 +9,7 @@ import { whereabouts } from "@/adventures/placing";
 import { MODELS } from "@/data_model/models";
 import { spriteUrl } from "@/data_model/spriteUrl";
 import type { StoryInput, StoryNodeKind } from "@/story/derive";
+import { SuggestNames } from "./StoryDetailsHelp";
 import { matchesQuery, PickerDialogFrame } from "./PickerDialog";
 
 export type Rec = Record<string, unknown>;
@@ -114,6 +115,7 @@ export function LinkPicker({ label, title, models, data, exclude, onPick, onCrea
               Create {MODELS[m].label.toLowerCase().replace(/s$/, "")} “{q.trim()}”
             </button>
           )) : undefined}>
+          {onCreate && !q.trim() ? models.filter((m) => CREATE_AS[m]).map((m) => <SuggestNames key={m} model={m} data={data} onPick={(name) => { onCreate(m, name); close(); }} />) : null}
           <ul className="grid gap-1 sm:grid-cols-2">
             {options.map((o) => (
               <li key={o.ref}>
