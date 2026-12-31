@@ -1,6 +1,6 @@
 /**
  * Adventures (adventures.json) — one complete story set in the
- * module's world: a premise, a villain, a cast, and beats.
+ * module's world: a premise, a cast, and beats.
  *
  * An adventure LINKS to game records and never copies them. Links use
  * the Story Board's card ids (npc:bjorn, map:town_1, enc:the_orc_king…),
@@ -38,34 +38,43 @@ export interface CastLink {
   note?: string;
 }
 
-export interface Villain {
-  name?: string;
-  /** What they want. */
-  goal?: string;
-  /** The villain as someone who talks: npc:… */
-  npc?: string;
-  /** The villain as a fight: enc:… or spawn:… */
-  fight?: string;
-}
-
 export interface Adventure {
   id: string;
   name: string;
   /** "main" carries the module's story; "side" stands on its own. */
   kind: "main" | "side";
-  /** Suggested party levels, free text ("1-3"). */
-  levels?: string;
+  /** What the story is about, and any notes. Players never see it. */
   premise?: string;
-  stakes?: string;
-  opening?: string;
-  ending?: string;
-  villain?: Villain;
   beats: Beat[];
   cast: CastLink[];
 }
 
+/** An adventure once had fields for its stakes, villain, opening, ending
+ *  and levels. They are notes, so they read as lines of the premise; the
+ *  villain's character and fight become cast links. */
+function withoutOldFields(raw: Rec): Rec {
+  const { stakes, villain, opening, ending, levels, ...rest } = raw;
+  const v = (villain ?? {}) as Rec;
+  const notes = [
+    ["Stakes", str(stakes)],
+    ["Villain", [str(v.name), str(v.goal)].filter(Boolean).join(". Wants: ")],
+    ["Opening", str(opening)],
+    ["Ending", str(ending)],
+    ["Party levels", str(levels)],
+  ].flatMap(([label, text]) => (text ? [`${label}: ${text}`] : []));
+  const cast = arr(raw.cast);
+  for (const [ref, role] of [[str(v.npc), "villain"], [str(v.fight), "boss"]]) {
+    if (!ref) continue;
+    const i = cast.findIndex((c) => c.ref === ref);
+    if (i < 0) cast.push({ ref, role });
+    else if (!str(cast[i].role)) cast[i] = { ...cast[i], role };
+  }
+  return { ...rest, cast, ...(notes.length ? { premise: [str(raw.premise), notes.join("\n")].filter(Boolean).join("\n\n") } : {}) };
+}
+
 /** Tolerant reader; fields this version doesn't know are kept. */
-export function normalizeAdventure(raw: Rec): Adventure {
+export function normalizeAdventure(from: Rec): Adventure {
+  const raw = withoutOldFields(from);
   return {
     ...raw,
     id: str(raw.id),
@@ -99,9 +108,9 @@ export function refName(ref: string, input: StoryInput): string {
   return str(recordOf(ref, input)?.name) || parseRef(ref)?.id || ref;
 }
 
-/** Every record an adventure links to, villain included. */
+/** Every record an adventure links to. */
 export function linkedRefs(a: Adventure): string[] {
-  return Array.from(new Set([...a.cast.map((c) => c.ref), a.villain?.npc ?? "", a.villain?.fight ?? ""].filter(Boolean)));
+  return Array.from(new Set(a.cast.map((c) => c.ref)));
 }
 
 /** The story graph with every linked record on it, placed or not. */
@@ -314,16 +323,6 @@ export function adventureChecks(a: Adventure, all: readonly Adventure[], g: Stor
 
   if (!str(a.premise)) add("overview", "No premise yet: what is wrong in the world?");
 
-  // Villain
-  const v = a.villain ?? {};
-  if (a.kind === "main" && !v.name && !v.npc && !v.fight) add("overview", "No villain yet.");
-  else if ((v.name || v.npc) && !v.fight) add("overview", `${v.name || refName(v.npc as string, input)} has no fight.`);
-  if (v.fight && recordOf(v.fight, input)) {
-    const target = parseRef(v.fight)?.id;
-    const sent = a.beats.some((b) => stepsOf(b).some((s) => s.kind === "kill" && field(s, "encounter_id") === target));
-    if (!sent && !nodes.get(v.fight)?.at.length) add("overview", `The fight with ${v.name || refName(v.fight, input)} isn't on a map, and no beat sends the party to it.`);
-  }
-
   // Beats
   if (!a.beats.length) add("beats", "No beats yet: the party has nothing to do.");
   if (a.kind === "main" && a.beats.length && !a.beats.some((b) => b.main_quest === true)) add("beats", "No beat ends this adventure: edit the last one and tick “Ends the main adventure”.");
@@ -352,15 +351,14 @@ export function adventureChecks(a: Adventure, all: readonly Adventure[], g: Stor
   const refs = new Set(linkedRefs(a));
   for (const ref of refs) {
     const name = refName(ref, input);
-    const where: AdventureCheck["tab"] = ref === v.npc || ref === v.fight ? "overview" : "cast";
     if (!recordOf(ref, input)) {
-      add(where, `${name} is linked but doesn't exist any more.`);
+      add("cast", `${name} is linked but doesn't exist any more.`);
       continue;
     }
     const n = nodes.get(ref);
-    if (ref.startsWith("dungeon:") && n && !n.at.length) add(where, `${name} has no entrance on a map the party can reach.`);
+    if (ref.startsWith("dungeon:") && n && !n.at.length) add("cast", `${name} has no entrance on a map the party can reach.`);
     if (ref.startsWith("lore:") && n && !n.at.length && !g.edges.some((e) => e.from === ref && e.rel === "found in") && !input.items.some((i) => `lore:${str(i.lore)}` === ref)) {
-      add(where, `${name} isn't placed anywhere the party can read it.`);
+      add("cast", `${name} isn't placed anywhere the party can read it.`);
     }
     const cell = g.edges.find((e) => e.from === ref && e.rel === "held prisoner in");
     if (cell && !g.edges.some((e) => e.to === ref && (e.rel === "meet" || e.rel === "free"))) {

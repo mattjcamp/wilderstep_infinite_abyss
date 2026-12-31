@@ -1,7 +1,7 @@
 /**
  * How a Story Detail (fragment) is edited: which fields each kind has,
  * which are dropdowns or long text, and what must be right to save.
- * Used by the record form in DM Mode → Story → Story Details, which is
+ * Used by the record form in DM Mode → Story Board → Story Details, which is
  * the source of truth for fragments.json.
  */
 

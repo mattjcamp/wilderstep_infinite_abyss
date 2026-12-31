@@ -51,7 +51,7 @@ import {
   type SheetColumn,
   type SheetRow,
 } from "@/story/rules";
-import { KIND_STYLE } from "./StoryBoard";
+import { KIND_STYLE } from "./BoardCanvas";
 
 const input = "rounded border border-parchment/20 bg-ink/60 px-2 py-1 text-parchment placeholder:text-parchment/40";
 const btn = "rounded border border-parchment/30 px-2 py-1 text-parchment hover:bg-ink/60 disabled:opacity-40";

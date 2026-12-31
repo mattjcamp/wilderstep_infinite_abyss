@@ -4,8 +4,8 @@
  * Adventures — DM Mode page for the complete stories set in a module's
  * world (adventures.json, src/adventures/adventure.ts). The list shows
  * each adventure and what it still needs; opening one gives four
- * views: Overview (premise, villain, opening, ending), Storyboard (the
- * Story Board, showing this adventure's cards), Beats (the
+ * views: Overview (name, kind, premise), Storyboard (this adventure as
+ * a corkboard, AdventureStoryboard), Beats (the
  * goals in order, stored in the adventure; "Edit" opens BeatEditor
  * for one of them) and Cast and places (links to game records, each
  * with a role).
@@ -40,22 +40,26 @@ import {
   type CastLink,
   type LinkModel,
 } from "@/adventures/adventure";
+import { NO_DETAILS, type StoryDetails } from "@/adventures/beatDetails";
 import { oldBeats, questsFromAdventures, slug } from "@/adventures/beats";
 import { withSpot } from "@/adventures/placing";
 import { aboutPerson } from "@/play/adventurePlaces";
 import { trackDraftWork } from "@/data_model/draft";
+import { normalizeFragments } from "@/fragments/types";
 import { inheritedRecords } from "@/data_model/ownRecords";
 import { getEditorModuleSource } from "@/data_model/sourceConfig";
 import { records, storyInputFromModule, type StoryGraph, type StoryInput } from "@/story/derive";
+import { normalizePatterns, type StoryPattern } from "@/story/ideas";
 import { planMakeReal } from "@/story/makeReal";
 import { editDraftRecords, loadModuleWithDrafts } from "@/story/questEdits";
 import { btn, CREATE_AS, Field, input, LinkPicker, panel, small, str, Text, Thumb, type CreateRecord, type Rec } from "./adventureForms";
+import { AdventureStoryboard } from "./AdventureStoryboard";
 import { BeatEditor } from "./BeatEditor";
 import { PersonPlace } from "./PersonPlace";
 import { GoalPlace } from "./SpotPicker";
-import { StoryBoard, type StoryBoardScope } from "./StoryBoard";
+import { StoryDetailsContext } from "./StoryDetailsHelp";
 import { deleteRecordConfirmMessage } from "./editorShell";
-import { editorMapHref, editorModelHref, editorStorySimHref } from "./moduleRoutes";
+import { editorMapHref, editorModelHref } from "./moduleRoutes";
 import { effectiveTagOrder } from "./mapTags";
 
 type Tab = AdventureCheck["tab"] | "storyboard";
@@ -103,13 +107,20 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
   const [monsters, setMonsters] = useState<Rec[]>([]);
   const [inheritedIds, setInheritedIds] = useState<ReadonlySet<string>>(new Set());
   const [firstTile, setFirstTile] = useState<Rec | undefined>(undefined);
+  const [patterns, setPatterns] = useState<StoryPattern[]>([]);
+  const [details, setDetails] = useState<StoryDetails>(NO_DETAILS);
   const [error, setError] = useState<string | null>(null);
   // Draft writes run one after another: each reads the draft the last
   // one wrote.
   const queue = useRef<Promise<void>>(Promise.resolve());
 
   const load = async () => {
-    const [m, layers] = await Promise.all([loadModuleWithDrafts(moduleId), getEditorModuleSource().loadModelLayers(moduleId, "adventures")]);
+    const src = getEditorModuleSource();
+    const [m, layers, settings] = await Promise.all([
+      loadModuleWithDrafts(moduleId), src.loadModelLayers(moduleId, "adventures"), src.resolveModuleFragmentSettings(moduleId).catch(() => NO_DETAILS.settings),
+    ]);
+    setPatterns(normalizePatterns(m.data.patterns));
+    setDetails({ fragments: normalizeFragments(records(m.data, "fragments")), settings: settings ?? NO_DETAILS.settings });
     setData(storyInputFromModule(m.data));
     setRaw(records(m.data, "adventures"));
     setMonsters(records(m.data, "monsters"));
@@ -173,6 +184,7 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
   };
 
   return (
+    <StoryDetailsContext.Provider value={details}>
     <div className={beat || (a && tab === "storyboard") ? "p-4" : "max-w-5xl p-4"}>
       <header className="flex flex-wrap items-center gap-2">
         {a ? <button type="button" className={btn} onClick={() => go("")}>← All adventures</button> : null}
@@ -198,21 +210,18 @@ export function AdventuresBrowse({ moduleId }: { moduleId: string }) {
             checks={(checks.get(a.id) ?? []).filter((c) => c.beat === beat.id).map((c) => c.message)}
             createRecord={createRecord}
             editMaps={(fn) => edit("maps", fn)}
+            editLore={(fn) => edit("lore", fn)}
             edit={(fn) => edit("adventures", (rs) => editBeatIn(rs, beat.id, fn))}
             endsMain={(on) => edit("adventures", (rs) => withFinale(rs, beat.id, on))} />
         </section>
       ) : a ? (
         <Detail key={a.id} a={a} tab={tab} checks={checks.get(a.id) ?? []} go={(t, b) => go(a.id, t, b)} createRecord={createRecord} ctx={ctx}
-          board={{
-            settled: () => queue.current,
-            onChanged: (what) => {
-              if (what === "records") void load().catch((e) => setError(String(e)));
-            },
-          }} />
+          patterns={patterns} firstTile={firstTile} />
       ) : (
         <List ctx={ctx} checks={checks} missing={openId} open={(id) => go(id)} create={create} inheritedIds={inheritedIds} />
       )}
     </div>
+    </StoryDetailsContext.Provider>
   );
 }
 
@@ -233,7 +242,6 @@ function List({ ctx, checks, missing, open, create, inheritedIds }: {
       <ul className="mt-4 space-y-2">
         {[...ctx.all].sort((x, y) => Number(x.kind === "side") - Number(y.kind === "side")).map((a) => {
           const n = checks.get(a.id)?.length ?? 0;
-          const villain = a.villain?.name || (a.villain?.npc && refName(a.villain.npc, ctx.data)) || (a.villain?.fight && refName(a.villain.fight, ctx.data));
           return (
             <li key={a.id}>
               <button type="button" className={`${panel} block w-full text-left hover:border-parchment/50`} onClick={() => open(a.id)}>
@@ -242,9 +250,9 @@ function List({ ctx, checks, missing, open, create, inheritedIds }: {
                   <span className="text-[13px] text-parchment/60">{a.kind === "main" ? "Main adventure" : "Side adventure"}{inheritedIds.has(a.id) ? " · from another module" : ""}</span>
                   <span className={`ml-auto text-[13px] ${n ? "text-amber-200" : "text-emerald-200"}`}>{n ? `${n} to fix` : "Nothing missing"}</span>
                 </span>
-                {a.premise ? <span className="mt-1 block text-sm text-parchment/80">{a.premise}</span> : null}
+                {a.premise ? <span className="mt-1 block text-sm text-parchment/80">{a.premise.split(/\n\s*\n/)[0]}</span> : null}
                 <span className="mt-1 block text-[13px] text-parchment/60">
-                  {[villain ? `Villain: ${villain}` : "", `${a.beats.length} beat${a.beats.length === 1 ? "" : "s"}`, `${linkedRefs(a).length} linked`, a.levels ? `Levels ${a.levels}` : ""].filter(Boolean).join(" · ")}
+                  {`${a.beats.length} beat${a.beats.length === 1 ? "" : "s"} · ${a.cast.length} linked`}
                 </span>
               </button>
             </li>
@@ -266,9 +274,9 @@ const editBeatIn = (adventures: Rec[], id: string, fn: (b: Rec) => Rec): Rec[] =
     return beats.some((b) => b.id === id) ? { ...a, beats: beats.map((b) => (b.id === id ? fn(b) : b)) } : a;
   });
 
-function Detail({ a, tab, checks, go, createRecord, ctx, board }: {
+function Detail({ a, tab, checks, go, createRecord, ctx, patterns, firstTile }: {
   a: Adventure; tab: Tab; checks: AdventureCheck[]; go: (t: Tab, beat?: string) => void; createRecord: CreateRecord; ctx: Ctx;
-  board: Pick<StoryBoardScope, "settled" | "onChanged">;
+  patterns: StoryPattern[]; firstTile?: Rec;
 }) {
   const { data, edit } = ctx;
   const change = (fn: (x: Adventure) => Adventure) => edit("adventures", (rs) => rs.map((r) => (r.id === a.id ? (fn(normalizeAdventure(r)) as unknown as Rec) : r)));
@@ -291,10 +299,9 @@ function Detail({ a, tab, checks, go, createRecord, ctx, board }: {
           <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => go(t)}
             className={`-mb-px border-b-2 px-3 py-1.5 text-sm ${tab === t ? "border-ember text-parchment" : "border-transparent text-parchment/65 hover:text-parchment"}`}>{label}</button>
         ))}
-        <Link href={editorStorySimHref(ctx.moduleId)} className="ml-auto px-2 text-[13px] text-parchment/65 underline hover:text-parchment">Story Board (whole module)</Link>
       </div>
       {checks.length ? (
-        <details className="mt-3 rounded border border-amber-200/30 bg-amber-200/5 px-3 py-2 text-sm text-parchment/85" open>
+        <details className="mt-3 rounded border border-amber-200/30 bg-amber-200/5 px-3 py-2 text-sm text-parchment/85" open={tab !== "storyboard"} key={tab === "storyboard" ? "closed" : "open"}>
           <summary className="cursor-pointer font-semibold text-amber-200">Still missing ({checks.length})</summary>
           <ul className="mt-1 list-disc space-y-0.5 pl-5">
             {checks.map((c) => (
@@ -304,19 +311,13 @@ function Detail({ a, tab, checks, go, createRecord, ctx, board }: {
         </details>
       ) : <p className="mt-3 text-sm text-emerald-200">Nothing missing: every beat and link checks out.</p>}
       <div className="mt-4">
-        {tab === "overview" ? <Overview a={a} change={change} createRecord={createRecord} ctx={ctx} />
+        {tab === "overview" ? <Overview a={a} change={change} />
           : tab === "beats" ? <Beats a={a} change={change} createRecord={createRecord} ctx={ctx} open={(id) => go("beats", id)} />
           : tab === "storyboard" ? (
-            <StoryBoard moduleId={ctx.moduleId} scope={{
-              adventure: a,
-              all: ctx.all,
-              settled: board.settled,
-              onChanged: board.onChanged,
-              addFromGame: (
-                <LinkPicker label="Choose…" title={`Add to ${a.name}`} models={["maps", "dungeons", "npcs", "encounters", "spawns", "items", "lore"]} data={data}
-                  exclude={new Set(linkedRefs(a))} onPick={(ref) => change((x) => ({ ...x, cast: [...x.cast, { ref }] }))} />
-              ),
-            }} />
+            <AdventureStoryboard moduleId={ctx.moduleId} a={a} all={ctx.all} data={data} patterns={patterns} firstTile={firstTile} change={change}
+              addRecord={(model, record) => edit(model, (rs) => [...rs, record])} openBeat={(id) => go("beats", id)} recordHref={(ref) => editHref(ctx.moduleId, ref)}
+              addFromGame={<LinkPicker label="+ Add from the game" title={`Add to ${a.name}`} models={["maps", "dungeons", "npcs", "encounters", "spawns", "items", "lore"]} data={data}
+                exclude={new Set(linkedRefs(a))} onPick={(ref) => change((x) => ({ ...x, cast: [...x.cast, { ref }] }))} />} />
           ) : <Cast a={a} change={change} createRecord={createRecord} ctx={ctx} />}
       </div>
     </>
@@ -330,51 +331,21 @@ interface ViewProps {
   ctx: Ctx;
 }
 
-function Overview({ a, change, createRecord, ctx }: ViewProps) {
-  const set = (k: keyof Adventure) => (v: string) => change((x) => ({ ...x, [k]: v || undefined }));
-  const setVillain = (k: "name" | "goal" | "npc" | "fight") => (v: string) => change((x) => ({ ...x, villain: { ...x.villain, [k]: v || undefined } }));
-  const v = a.villain ?? {};
-  const slot = (k: "npc" | "fight", label: string, models: LinkModel[]) => (
-    <div className="text-[13px] text-parchment/70">
-      <p className="font-semibold text-parchment/85">{label}</p>
-      <div className="mt-1 flex items-center gap-2">
-        {v[k] ? (
-          <>
-            <Thumb record={recordOf(v[k] as string, ctx.data)} />
-            <Link className="text-sm text-parchment underline" href={editHref(ctx.moduleId, v[k] as string)}>{refName(v[k] as string, ctx.data)}</Link>
-            <button type="button" className={small} onClick={() => setVillain(k)("")}>Unlink</button>
-          </>
-        ) : null}
-        <LinkPicker label={v[k] ? "Change…" : "Choose…"} title={label} models={models} data={ctx.data} onPick={setVillain(k)} onCreate={createRecord(setVillain(k))} />
-      </div>
-    </div>
-  );
+function Overview({ a, change }: Pick<ViewProps, "a" | "change">) {
   return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-[1fr_10rem_8rem]">
-        <Field label="Name"><Text value={a.name} onSave={(n) => n && change((x) => ({ ...x, name: n }))} /></Field>
+    <div className="max-w-3xl space-y-4">
+      <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
+        <Field label="Name" hint="Players see it in their quest log"><Text value={a.name} onSave={(n) => n && change((x) => ({ ...x, name: n }))} /></Field>
         <Field label="Kind">
           <select className={input} value={a.kind} onChange={(e) => { const kind = e.target.value as Adventure["kind"]; change((x) => ({ ...x, kind })); }}>
             <option value="main">Main adventure</option>
             <option value="side">Side adventure</option>
           </select>
         </Field>
-        <Field label="Party levels"><Text value={a.levels ?? ""} placeholder="1-3" onSave={set("levels")} /></Field>
       </div>
-      <Field label="Premise" hint="What is wrong in the world"><Text rows={3} value={a.premise ?? ""} onSave={set("premise")} /></Field>
-      <Field label="Stakes" hint="What happens if nobody acts"><Text rows={2} value={a.stakes ?? ""} onSave={set("stakes")} /></Field>
-      <section className={panel}>
-        <h2 className="font-display text-xl text-parchment">Villain</h2>
-        <div className="mt-2 grid gap-3 sm:grid-cols-2">
-          <Field label="Name"><Text value={v.name ?? ""} onSave={setVillain("name")} /></Field>
-          <Field label="What they want"><Text value={v.goal ?? ""} onSave={setVillain("goal")} /></Field>
-          {slot("npc", "Who the party talks to", ["npcs"])}
-          {slot("fight", "The fight", ["encounters", "spawns"])}
-        </div>
-      </section>
-      <Field label="Opening" hint="How the party is pulled in"><Text rows={3} value={a.opening ?? ""} onSave={set("opening")} /></Field>
-      <Field label="Ending" hint="What has changed when it is over"><Text rows={3} value={a.ending ?? ""} onSave={set("ending")} /></Field>
-      <p className="text-[13px] text-parchment/55">These are notes for the designer. Players see the adventure’s name in their quest log, and read the text on the beats, characters and lore.</p>
+      <Field label="Premise" hint="What is wrong in the world, and your own notes. Players never see it">
+        <Text rows={Math.max(8, (a.premise ?? "").split("\n").length + 5)} value={a.premise ?? ""} onSave={(v) => change((x) => ({ ...x, premise: v || undefined }))} />
+      </Field>
     </div>
   );
 }

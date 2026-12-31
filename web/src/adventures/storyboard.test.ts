@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeAdventure } from "./adventure";
 import { questsFromAdventures } from "./beats";
-import { brokenStrings, nearbyCards, storyboardGraph, unbuiltCards } from "./storyboard";
+import { brokenStrings, storyboardGraph } from "./storyboard";
 import { deriveStoryGraph, normalizeAnnotations, type StoryInput } from "../story/derive";
 
 const raw = [
@@ -62,9 +62,7 @@ describe("storyboardGraph", () => {
     expect(node("npc:ann").thread).toBe(0);
   });
 
-  it("lists cards strung to it from outside, broken strings and unbuilt cards", () => {
-    expect(nearbyCards(war, g).map((n) => n.id)).toEqual(["npc:bob", "card:theirs"]);
+  it("lists its broken strings", () => {
     expect(brokenStrings(war, g, story).map((s) => s.id)).toEqual(["s5"]);
-    expect(unbuiltCards(war).map((n) => n.id).sort()).toEqual(["card:orphan", "card:reason", "card:theft"]);
   });
 });

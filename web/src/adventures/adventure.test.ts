@@ -34,7 +34,7 @@ function small(over: Partial<StoryInput> = {}): StoryInput {
   };
 }
 const adventure = (over: Rec = {}): Adventure =>
-  normalizeAdventure({ id: "a", name: "A", kind: "main", premise: "An ogre took Bob.", villain: { name: "Ogre", fight: "enc:ogre" }, beats: [FIND, SLAY], cast: [], ...over });
+  normalizeAdventure({ id: "a", name: "A", kind: "main", premise: "An ogre took Bob.", beats: [FIND, SLAY], cast: [], ...over });
 const messages = (a: Adventure, input: StoryInput, all = [a]) => adventureChecks(a, all, adventureGraph(input, all), input).map((c) => c.message);
 
 describe("adventures", () => {
@@ -56,11 +56,9 @@ describe("adventures", () => {
 
   it("names what is missing", () => {
     const input = small();
-    expect(messages(adventure({ premise: "", villain: undefined, beats: [] }), input)).toEqual([
-      "No premise yet: what is wrong in the world?", "No villain yet.", "No beats yet: the party has nothing to do.",
+    expect(messages(adventure({ premise: "", beats: [] }), input)).toEqual([
+      "No premise yet: what is wrong in the world?", "No beats yet: the party has nothing to do.",
     ]);
-    expect(messages(adventure({ villain: { name: "Ogre" } }), input)).toContain("Ogre has no fight.");
-    expect(messages(adventure({ beats: [FIND] }), input).join()).toContain("isn't on a map, and no beat sends the party to it");
     expect(messages(adventure({ beats: [SLAY], cast: [{ ref: "npc:bob" }] }), small({ quests: small().quests.slice(1) })).join()).toContain("Bob is held prisoner in Cave");
     expect(messages(adventure({ beats: [FIND, { ...SLAY, main_quest: undefined }] }), input).join()).toContain("No beat ends this adventure");
     expect(messages(adventure({ cast: [{ ref: "npc:zed" }, { ref: "lore:tale" }] }), input)).toEqual([
@@ -68,8 +66,21 @@ describe("adventures", () => {
     ]);
   });
 
-  it("doesn't ask a side adventure for a villain, and flags a beat used twice", () => {
-    const a = adventure({ kind: "side", villain: undefined });
+  it("keeps the text of fields it no longer has in the premise, once", () => {
+    const old = {
+      premise: "The Skull is gone.", stakes: "The dead rise", opening: "A rumor", ending: "", levels: "1-3",
+      villain: { name: "The Orc King", goal: "The town", npc: "npc:bob", fight: "enc:ogre" }, cast: [{ ref: "npc:bob", role: "witness" }],
+    };
+    const a = adventure(old);
+    expect(a.premise).toBe("The Skull is gone.\n\nStakes: The dead rise\nVillain: The Orc King. Wants: The town\nOpening: A rumor\nParty levels: 1-3");
+    expect(a.cast).toEqual([{ ref: "npc:bob", role: "witness" }, { ref: "enc:ogre", role: "boss" }]);
+    expect(Object.keys(a)).not.toEqual(expect.arrayContaining(["villain"]));
+    expect(normalizeAdventure(a as unknown as Rec)).toEqual(a);
+    expect(old.cast).toHaveLength(1);
+  });
+
+  it("flags a beat used twice", () => {
+    const a = adventure({ kind: "side" });
     const b = adventure({ id: "b", name: "B", cast: [{ ref: "npc:ann" }] });
     expect(messages(a, small(), [a, b])).toEqual(["Find Bob has the same id (find_bob) as a beat of B.", "Slay has the same id (slay) as a beat of B."]);
     expect(alsoIn("npc:ann", a, [a, b]).map((x) => x.id)).toEqual(["b"]);
@@ -78,7 +89,7 @@ describe("adventures", () => {
   it("offers the records its beats involve, once", () => {
     const input = small();
     const a = adventure({ cast: [{ ref: "npc:ann" }] });
-    expect(linksFromBeats(a, adventureGraph(input, [a]), input).sort()).toEqual(["dungeon:cave", "map:town", "npc:bob"]);
+    expect(linksFromBeats(a, adventureGraph(input, [a]), input).sort()).toEqual(["dungeon:cave", "enc:ogre", "map:town", "npc:bob"]);
   });
 
   it("puts goals and openings in words", () => {

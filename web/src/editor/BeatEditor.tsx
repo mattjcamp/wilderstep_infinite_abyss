@@ -19,10 +19,12 @@ import { Field, input, LinkPicker, Num, panel, PREFIX, small, str, Text, type Cr
 import { BeatPreview } from "./BeatPreview";
 import { RewardsEditor, type Rewards } from "./BeatRewards";
 import { BoardPicker } from "./BoardPicker";
+import { UNWRITTEN } from "@/story/ideas";
 import { deleteRecordConfirmMessage } from "./editorShell";
 import { MapPickerField, MapTagOrderContext, type PickableMap } from "./MapPickerDialog";
 import { PersonPlace } from "./PersonPlace";
 import { GoalPlace, SpotButton, SpotText } from "./SpotPicker";
+import { SuggestLine } from "./StoryDetailsHelp";
 import { TagsPicker } from "./TagsPicker";
 
 type EditBeat = (fn: (b: Rec) => Rec) => void;
@@ -30,7 +32,7 @@ type EditMaps = (fn: (maps: Rec[]) => Rec[]) => void;
 const list = (v: unknown): Rec[] => (Array.isArray(v) ? (v as Rec[]) : []);
 const ids = (v: unknown): string[] => (Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === "string") : []);
 
-export function BeatEditor({ moduleId, adventure, beat, data, graph, monsters, mapTagOrder, checks, createRecord, edit, editMaps, endsMain }: {
+export function BeatEditor({ moduleId, adventure, beat, data, graph, monsters, mapTagOrder, checks, createRecord, edit, editMaps, editLore, endsMain }: {
   moduleId: string;
   adventure: Adventure;
   beat: Beat;
@@ -44,6 +46,7 @@ export function BeatEditor({ moduleId, adventure, beat, data, graph, monsters, m
   createRecord: CreateRecord;
   edit: EditBeat;
   editMaps: EditMaps;
+  editLore: EditMaps;
   /** Makes it the one beat that ends the main adventure. */
   endsMain: (on: boolean) => void;
 }) {
@@ -67,6 +70,12 @@ export function BeatEditor({ moduleId, adventure, beat, data, graph, monsters, m
     ...b,
     steps: stepsOf(b).map((s, n) => (n === i ? Object.fromEntries(Object.entries(fn(s)).filter(([, v]) => v !== undefined)) : s)),
   }));
+  const setMeetLine = (i: number, t: string) => edit((b) => {
+    const next: Rec = { ...b, steps: stepsOf(b).map((x, n) => (n === i ? { ...x, meet_dialog: t || undefined } : x)) };
+    // The start dialog was speaking for them; the line has its own place now.
+    if (!show.start && steps.length === 1) delete next.start_dialog;
+    return next;
+  });
   const addGoal = () => edit((b) => {
     const taken = new Set(stepsOf(b).map((s) => str(s.id)));
     let id = `${beat.id}_goal`;
@@ -101,6 +110,7 @@ export function BeatEditor({ moduleId, adventure, beat, data, graph, monsters, m
                 <Text live rows={3} value={str(beat.start_dialog)} onSave={set("start_dialog")} />
               </Field>
             ) : null}
+            {show.start && !str(beat.start_dialog) ? <SuggestLine use="ask" adventure={adventure} beat={beat} data={data} onPick={set("start_dialog")} /> : null}
           </Section>
 
           <Section title={steps.length > 1 ? "Goals" : "Goal"}>
@@ -115,14 +125,11 @@ export function BeatEditor({ moduleId, adventure, beat, data, graph, monsters, m
                 <Goal step={s} beat={beat} data={data} moduleId={moduleId} createRecord={createRecord} editMaps={editMaps} save={(fn) => setStep(i, fn)} />
                 {aboutPerson(s.kind) && s.npc_id ? (
                   <Field label={`What ${refName(`npc:${str(s.npc_id)}`, data)} says when ${s.kind === "free" ? "freed" : "met"}`}>
-                    <Text live rows={3} value={wordsWhenMet(str(s.meet_dialog), said)} onSave={(t) => edit((b) => {
-                      const next: Rec = { ...b, steps: stepsOf(b).map((x, n) => (n === i ? { ...x, meet_dialog: t || undefined } : x)) };
-                      // The start dialog was speaking for them; the line has its own place now.
-                      if (!show.start && steps.length === 1) delete next.start_dialog;
-                      return next;
-                    })} />
+                    <Text live rows={3} value={wordsWhenMet(str(s.meet_dialog), said)} onSave={(t) => setMeetLine(i, t)} />
                   </Field>
                 ) : null}
+                {aboutPerson(s.kind) && s.npc_id && !wordsWhenMet(str(s.meet_dialog), said) ? <SuggestLine use="met" adventure={adventure} beat={beat} data={data} onPick={(t) => setMeetLine(i, t)} /> : null}
+                {s.kind === "read_lore" && s.lore_id ? <LoreText loreId={str(s.lore_id)} adventure={adventure} beat={beat} data={data} editLore={editLore} /> : null}
                 <GoalMore step={s} several={steps.length > 1} beatName={str(beat.name)} data={data} moduleId={moduleId} save={(fn) => setStep(i, fn)} />
               </div>
             ))}
@@ -149,6 +156,7 @@ export function BeatEditor({ moduleId, adventure, beat, data, graph, monsters, m
                 <Text live rows={3} value={str(beat.end_dialog)} onSave={set("end_dialog")} />
               </Field>
             ) : null}
+            {show.end && !str(beat.end_dialog) ? <SuggestLine use="end" adventure={adventure} beat={beat} data={data} onPick={set("end_dialog")} /> : null}
             <RewardsEditor rewards={beat.rewards as Rewards | undefined} moduleId={moduleId} data={data} onUpdate={(r) => flag("rewards", r !== undefined, r)} />
             {show.finale ? <Check on={beat.main_quest === true} onChange={endsMain} label="Ends the main adventure" hint="Plays the finale. Only one beat can: ticking it unticks any other." /> : null}
           </Section>
@@ -342,6 +350,20 @@ function Goal({ step: s, beat, data, moduleId, save, createRecord, editMaps }: {
         : kind === "read_lore" && s.lore_id ? <LorePlace moduleId={moduleId} loreId={str(s.lore_id)} data={data} editMaps={editMaps} />
         : <GoalPlace moduleId={moduleId} step={s} data={data} onChange={save} />}
     </div>
+  );
+}
+
+/** The lore itself, as the party reads it. */
+function LoreText({ loreId, adventure, beat, data, editLore }: { loreId: string; adventure: Adventure; beat: Beat; data: StoryInput; editLore: EditMaps }) {
+  const lore = data.lore.find((l) => l.id === loreId);
+  if (!lore) return null;
+  const text = (Array.isArray(lore.paragraphs) ? lore.paragraphs : []).map(str).filter((p) => p && p !== UNWRITTEN).join("\n\n");
+  const save = (t: string) => editLore((ls) => ls.map((l) => (l.id === loreId ? { ...l, paragraphs: t.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean) } : l)));
+  return (
+    <>
+      <Field label="What it says" hint="The lore itself: it changes wherever the party reads it"><Text rows={Math.min(12, Math.max(4, Math.ceil(text.length / 90) + 1))} value={text} onSave={save} /></Field>
+      {!text ? <SuggestLine use="lore" adventure={adventure} beat={beat} data={data} onPick={save} /> : null}
+    </>
   );
 }
 
